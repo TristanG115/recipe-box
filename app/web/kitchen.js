@@ -39,7 +39,7 @@ function drawPics(){const e=$('#pix'),r=cur;if(!e)return;e.innerHTML=`<div class
   e.onclick=x=>{const f=x.target.closest('figure');if(!f)return;const n=+f.dataset.n;if(x.target.closest('[data-big]')){const D=dialog(`<img src="${picUrl(r.pics[n].id)}" alt="" style="max-height:74vh;border:0"><div class="row" style="justify-content:flex-end"><button class="go" id="px">Close</button></div>`);$('#px').onclick=()=>D.close()}else if(x.target.matches('.x')){const[g]=r.pics.splice(n,1);touch();drawPics();toast('Removed the picture','Undo',()=>{r.pics.splice(n,0,g);touch();if(cur===r&&view==='write')write()})}};
   e.onchange=x=>{if('pp'in x.target.dataset){r.pics[+x.target.closest('figure').dataset.n].print=x.target.checked;touch()}}}
 document.addEventListener('paste',e=>{const F=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(view==='write'&&F.length&&!$('#dlg').open){e.preventDefault();addPics(F)}});
-document.addEventListener('error',e=>{const i=e.target;if(i.tagName!=='IMG'||!i.src.includes('/pictures/'))return;if(i.closest('.pic'))i.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'This picture has not arrived yet.'}));else i.style.visibility='hidden'},true);
+document.addEventListener('error',e=>{const i=e.target;if(i.tagName!=='IMG'||!i.src.includes('/pictures/')&&i.src!=='data:,')return;if(i.closest('.pic'))i.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'This picture has not arrived yet.'}));else i.style.visibility='hidden'},true);
 const picsReady=async()=>{await document.fonts.ready;await Promise.all($$('#print img').map(i=>i.decode().catch(()=>{})))};
 
 /* ---- choosing a folder ---- */

@@ -5,7 +5,7 @@ class S(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
     def do_GET(s):
         hits.append(s.path); u = f'http://127.0.0.1:{s.server.server_port}/setup.exe'
-        b = data if s.path == '/setup.exe' else json.dumps({'tag_name': 'v99.0.0', 'assets': [{'name': 'RecipeBoxSetup.exe', 'browser_download_url': u, 'digest': 'sha256:' + hashlib.sha256(data).hexdigest()}]}).encode()
+        b = data if s.path == '/setup.exe' else json.dumps((lambda d: [d, {**d, 'tag_name': 'v1.5.0'}] if '?' in s.path else d)({'tag_name': 'v99.0.0', 'assets': [{'name': 'RecipeBoxSetup.exe', 'browser_download_url': u, 'digest': 'sha256:' + hashlib.sha256(data).hexdigest()}]})).encode()
         s.send_response(200); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b)
 h = http.server.ThreadingHTTPServer(('127.0.0.1', 0), S); threading.Thread(target=h.serve_forever, daemon=True).start()
 pids = lambda: {l.split('","')[1] for l in subprocess.run(['tasklist', '/fi', 'imagename eq Recipe Box.exe', '/fo', 'csv', '/nh'], capture_output=True, text=True).stdout.splitlines() if 'Recipe Box' in l}
@@ -17,11 +17,16 @@ def up(n=90):
     sys.exit('Recipe Box is not running')
 subprocess.Popen([exe], env={**os.environ, 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_UPDATE_API': f'http://127.0.0.1:{h.server_port}/latest'}); up(); before = pids()
 r = api('save', {'title': 'Keep me', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'rice'}], 'steps': ['Boil.']})
-u = api('update', {'force': True}); assert u['newer'] == '99.0.0' and u['auto'], u
-api('update/install')
-for _ in range(90):
-    time.sleep(1)
-    if pids() and not pids() & before: break
-else: sys.exit('It did not restart')
+u = api('update', {'force': True}); assert u['newer'] == '99.0.0' and u['ask'] and not u['auto'], u        # asks, unless told otherwise
+api('settings', {'updates': 'auto'}); assert api('update')['auto']
+def swap(**q):
+    before = pids(); api('update/install', q)
+    for _ in range(90):
+        time.sleep(1)
+        if pids() and not pids() & before: return up()
+    sys.exit('It did not restart')
+swap()
 up(); assert '/setup.exe' in hits and any(x['id'] == r['id'] for x in api('recipes')); assert api('update', {'force': True})['auto'] is False
+# going back runs the older installer, and then it stays there
+assert [x['version'] for x in api('update/older')] == ['1.5.0']; swap(back='1.5.0'); assert api('settings')['updates'] == 'stay' and not api('update', {'force': True})['ask'] and any(x['id'] == r['id'] for x in api('recipes'))
 print('UPDATE WORKED', before, '->', pids())

@@ -21,7 +21,7 @@ jobs:
         with: { node-version: 22 }
       - run: npm install --no-audit --no-fund
         working-directory: family-server
-      - run: pip install -r requirements.txt pytest && python -m pytest -q -rs
+      - run: pip install -r requirements.txt pytest playwright && python -m pytest -q -rs
   windows:
     needs: sharing
     runs-on: windows-latest

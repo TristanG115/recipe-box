@@ -7,7 +7,7 @@ from folderhost import Folder
 TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web')
 LATER = ('intro', 'sub', 'calories', 'cal', 'pics')               # fields added over time; empty ones do not count as a change
 LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{12,200})/?', re.I)
-SERVER = 4                                                 # the newest server this app knows; older ones still work
+SERVER = 5                                                 # the newest server this app knows; older ones still work
 state = {'busy': False, 'last': 0}
 _lock = threading.Lock()
 

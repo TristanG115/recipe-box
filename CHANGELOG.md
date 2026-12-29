@@ -2,6 +2,12 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.7.0 - 2026-12-28
+- Use your family's recipes on a phone, tablet or any computer. In Settings and help, find your family and choose "Use on a phone".
+- Six homemade styles for recipes and cookbooks: Scrapbook, Garden, Old recipe card, Strawberry, Baking day and Cross-stitch. Each page gets a drawing that suits the recipe.
+- Recipe Box looks for a newer version each time it opens, and asks before it updates. You can also skip one, stay on your version, or go back.
+- People you invite can join in a web browser, with nothing to install.
+
 ## 1.6.0 - 2026-12-28
 - Make cookbooks for a binder, for yourself or as gifts. Choose the recipes, and whether to print pictures, notes, history and scores.
 - Recipe Box remembers what you printed for each cookbook. Later it prints only new and changed pages, and tells you where they go.

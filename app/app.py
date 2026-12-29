@@ -270,7 +270,7 @@ def book(q):
     with lock:
         L = jload(BOOKS, []) or []; id = rid(q['id'] if q.get('delete') else q['book']['id']); out = [b for b in L if b['id'] != id]
         if not q.get('delete'):
-            b = {k: q['book'].get(k) for k in ('id', 'name', 'title', 'sub', 'style', 'both', 'parts', 'local', 'fams', 'mode', 'ids', 'sent', 'next', 'at', 'cover', 'toc')}
+            b = {k: q['book'].get(k) for k in ('id', 'name', 'title', 'sub', 'style', 'both', 'parts', 'local', 'fams', 'mode', 'ids', 'sent', 'next', 'at', 'cover', 'toc', 'pic')}
             n = next((n for n, x in enumerate(L) if x['id'] == id), len(L)); out.insert(n, b)
         jsave(BOOKS, out); return {}
 def today(): d = date.today(); return f'{d:%B} {d.day}, {d.year}'
@@ -350,7 +350,7 @@ def family_status():
             if i in got: got[i]['fams'].append(f.id)
             else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
     return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
-            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock')}, 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock')}, 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
 def family_do(q):
     f = next((f for f in families if f.id == q.get('family')), None)
     if not f: raise ValueError('You are not in that family.')
@@ -361,6 +361,12 @@ def family_do(q):
     if do in ('trash', 'restore'): d = f.ask(f"/v2/recipes/{rid(q['id'])}/{do}", {}); f.bin(); return d
     if do in ('close', 'keep'): d = f.ask('/v2/' + do, {'name': q.get('name', '')}); change(f.id, closing=d.get('until', '')); return d
     if do == 'admin': return admin(f, q)
+    if do in ('device', 'devices', 'deviceoff'):           # a phone signs in to every family on the same server at once
+        G1 = [x for x in families if conf(x.id).get('host') == host and conf(x.id).get('server', Y.SERVER) >= 5]
+        if do == 'device': C2 = [x.ask('/v2/devices', {}) for x in G1]; return {'link': f"{host}/app/#device={'.'.join(c['code'] for c in C2)}", 'until': C2[0]['until'], 'names': [conf(x.id)['name'] for x in G1]}
+        if do == 'devices': return {'devices': list({d['grp']: d for x in G1 for d in x.ask('/v2/devices')['devices']}.values())}
+        for x in G1: x.ask('/v2/devices/remove', {'group': q['who']})
+        return {}
     if do in ('remove', 'owner', 'creator'): return f.ask('/v2/people/' + do, {'id': q['who']})
     if do == 'cancel': return f.ask('/v2/invites/cancel', {'id': q['who']})
     if do == 'name': f.ask('/v2/name', {'name': q['name']}); change(f.id, name=q['name'][:60]); return {}
@@ -495,11 +501,16 @@ def api(path, q):
     if path == 'news': return U.news(None if q.get('all') else option().get('seen', '1.0.0'))
     if path == 'web': return W.get(q['url'])
     if path == 'update':
-        u = U.check(q.get('force')); u['auto'] = bool(u['newer']) and option().get('autoUpdate', True) and option().get('tried') != u['newer']
+        u = U.check(q.get('force')); o = option(); how = o.get('updates', 'ask')
+        u['auto'] = bool(u['newer']) and how == 'auto' and o.get('tried') != u['newer']
+        u['ask'] = bool(u['newer']) and (how == 'ask' and o.get('skipped') != u['newer'] or how == 'auto' and not u['auto']); u['items'] = U.lines(u['notes'])
         return u
     if path == 'update/install':
+        if q.get('back'):                                  # stay there: neither this version nor the older one should update by itself
+            got = U.install(q['back']); option(updates='stay', autoUpdate=False, seen=q['back']); return got
         option(tried=U.state['version'])                   # if it does not work, do not try again on every start
         return U.install()
+    if path == 'update/older': return [{'version': x['version'], 'date': x['date']} for x in U.older()]
     if path == 'feedback':
         if not q.get('text', '').strip(): raise ValueError('Type a few words first.')
         d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''))

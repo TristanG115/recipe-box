@@ -1,0 +1,23 @@
+{
+ "name": "Recipe Box",
+ "short_name": "Recipe Box",
+ "id": "/app/",
+ "start_url": "/app/",
+ "scope": "/app/",
+ "display": "standalone",
+ "background_color": "#dde5da",
+ "theme_color": "#3e5c22",
+ "icons": [
+  {
+   "src": "icon-180.png",
+   "sizes": "180x180",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}

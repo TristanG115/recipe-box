@@ -14,6 +14,8 @@ A very simple recipe app for Windows. Write a recipe, get one from a website, or
 |---|---|---|
 | ![](docs/history.png) | ![](docs/families.png) | ![](docs/find.png) |
 
+![Homemade styles](docs/styles.png)
+
 A short tour starts the first time you open it.
 
 ## Install
@@ -43,6 +45,20 @@ Choose **Cookbooks** on the first screen. Pick the recipes, what to show with th
 - Recipe Box remembers what was printed for each cookbook. Later it prints only the new and changed pages, with a sheet that says which to swap, add and take out.
 - A recipe keeps its page number for good. New ones go at the back, and extra pages are numbered 12b and 12c, so nothing else moves. The contents page sorts them by type.
 - You can keep several, such as one for yourself and one for each person you print for. They are kept on the computer that made them, and are part of its backups.
+
+## Use it on a phone
+
+![On a phone](docs/phone.png)
+
+The family server also runs a web version, for phones, tablets, Macs and anything else with a browser. It is free, and there is no app store.
+
+1. On your computer, open **Settings and help**, find your family, and choose **Use on a phone**.
+2. Point the phone's camera at the square and open the link.
+3. Add it to the home screen. On an iPhone: **Share**, then **Add to Home Screen**. On Android: the browser's menu, then **Install app**.
+
+You can read, cook from, write, change, score and print recipes there. It keeps a copy on the phone, so it opens without a signal and sends your changes later. It shows recipes shared with a family on a server, so anything kept only on your computer, or in a shared folder, is not there.
+
+Each phone gets a key of its own. If one is lost, choose **Use on a phone** again and remove it from the list. A phone can never manage other families on the server, or delete a whole family.
 
 ## Share recipes with family
 
@@ -95,7 +111,7 @@ npx wrangler secret put START_CODE
 
 **Update a server**
 
-Cloudflare made a copy of the server's code in your GitHub account. Open that copy, then **Actions**, **Update the family server**, **Run workflow**. Cloudflare puts the new version online by itself. If your copy has no such action, copy `family-server/src/index.js` from here over the one there.
+The web version is updated at the same time. Cloudflare made a copy of the server's code in your GitHub account. Open that copy, then **Actions**, **Update the family server**, **Run workflow**. Cloudflare puts the new version online by itself. If your copy has no such action, copy the `src` and `public` folders and the `"assets"` line of `wrangler.jsonc` from `family-server` here.
 
 **Look after every family on your server**
 
@@ -137,6 +153,8 @@ The built-in types and kinds are in `app/web/types.json`. A type someone makes i
 2. Add a section for it at the top of `CHANGELOG.md`. The app shows these lines after it updates.
 3. Push to `main`.
 
+If you changed anything in `app/web`, run `python tools/web.py` first. It rebuilds the web version, and the tests fail if it is old.
+
 GitHub Actions then does the rest, and stops if any step fails:
 
 - tests sharing against the real server code
@@ -146,7 +164,7 @@ GitHub Actions then does the rest, and stops if any step fails:
 
 A push that does not raise the version is tested the same way but not released.
 
-Installed copies update by themselves the next time they open. Each download is checked against the SHA-256 that GitHub lists before it runs.
+Installed copies look for a new version each time they open and ask before installing it. In **Settings and help** you can have it install by itself, stay on a version, or go back to an earlier one. Each download is checked against the SHA-256 that GitHub lists before it runs.
 
 ## Feedback
 
@@ -158,6 +176,8 @@ In the app: **Settings and help**, then the last section, then paste a Discord w
 |---|---|
 | `app/app.py` | Local server, storage, backups |
 | `app/web/kitchen.js` | Scores, calories, pictures, choosing and moving folders |
+| `app/web/art.js` | The drawings and backgrounds of the homemade styles |
+| `app/web/online.js`, `text.js`, `tools/web.py` | The web version |
 | `app/folderhost.py` | Families kept in a shared folder |
 | `app/family.py`, `family-server/` | Sharing: the app's side and the server's side |
 | `app/rparser.py`, `app/readers.py` | Turn text and old files into recipes |

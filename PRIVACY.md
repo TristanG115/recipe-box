@@ -6,7 +6,7 @@ It connects to the internet only for these things:
 
 | When | Where | What is sent | Turn it off |
 |---|---|---|---|
-| Recipe Box opens, or you check for a newer version | GitHub | A request for the newest version. GitHub sees your internet address, as any website does. | Work offline. Turning off "Install updates by themselves" stops installing, not looking. |
+| Recipe Box opens, or you check for a newer version | GitHub | A request for the newest version. GitHub sees your internet address, as any website does. | Work offline. Choosing "Stay on this version" stops asking, not looking. |
 | A recipe has a food the app does not know | The United States food database (FoodData Central) | The name of the food | Settings and help, Calories |
 | You get a recipe from a website | That website | An ordinary request for the page | Do not use it |
 | You join or create a family | The server or shared folder that family uses | Your name in the family, and the recipes, pictures, scores and notes you share | Do not join, or uncheck a recipe |
@@ -14,6 +14,8 @@ It connects to the internet only for these things:
 | You choose Write it in Gmail | Google | The invitation you are sending | Copy the invitation instead |
 
 **Families.** Each family lives on a server or in a folder that belongs to someone you know, not to this project. Whoever runs a server can read what is on it. See the README for how that works.
+
+**On a phone.** The web version comes from your family's own server and talks only to it. It keeps your recipes in that browser, along with one cookie that holds your sign-in. Signing out removes them.
 
 **Pictures.** They are made smaller before they are saved, and the hidden details that phones add, such as the place and time, are removed.
 

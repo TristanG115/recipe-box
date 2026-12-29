@@ -7,7 +7,7 @@ CODE = 'test-start-code-1234567890'; PHONE = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 
 @pytest.fixture(scope='module')
 def host(tmp_path_factory):
-    d = tmp_path_factory.mktemp('server'); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
+    d = tmp_path_factory.mktemp('server'); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copytree(os.path.join(HERE, 'public'), d / 'public'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
     (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\n')
     s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
     p = subprocess.Popen([os.path.abspath(WR), 'dev', '--port', str(port), '--ip', '127.0.0.1', '--local'], cwd=d, stdout=open(d / 'log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false'}, start_new_session=True)
@@ -191,3 +191,17 @@ def test_server_only_keeps_real_pictures(two, host, tmp_path):
     with pytest.raises(ValueError, match='too long'): put(fa, big, h(big))
     put(fa, t, h(t)); assert fb.ask(f'/v2/recipes/pie0001/pictures/{h(t)}') == t; c = PC(tmp_path, 'Cat'); fc = c.join(invite(fa, 'start'), 'Others')
     with pytest.raises(ValueError, match='No such picture'): fc.ask(f'/v2/recipes/pie0001/pictures/{h(t)}')                      # another family on the same server
+
+def test_phones(two, host, tmp_path):
+    a, b, fa, fb = two; code = fa.ask('/v2/devices', {})['code']; got = Y.call(host, '/v2/link', {'code': code, 'name': 'iPhone', 'group': 'g1'}); me = Y.call(host, '/v2/me', key=got['key'])
+    assert me['me'] == 'Ann' and me['creator'] and not me['admin'] and me['server'] == 5                       # acts as the person, but never as the server owner
+    with pytest.raises(ValueError, match='has been used'): Y.call(host, '/v2/link', {'code': code, 'name': 'x', 'group': 'g2'})
+    with pytest.raises(ValueError, match='not right'): Y.accept(f'{host}/join/{fa.ask("/v2/devices", {})["code"]}', 'Eve')          # a phone link is not an invitation
+    for p, d in (('/v2/devices', {}), ('/v2/people/creator', {'id': 'x'}), ('/v2/close', {'name': 'Bakers'}), ('/v2/devices/remove', {'group': 'g1'})):
+        with pytest.raises(ValueError, match='on your computer'): Y.call(host, p, d, got['key'])
+    with pytest.raises(ValueError, match='Not found'): Y.call(host, '/v2/admin/login', {'code': '1'}, got['key'])
+    assert [d['name'] for d in fa.ask('/v2/devices')['devices']] == ['iPhone'] and fb.ask('/v2/devices')['devices'] == []
+    fa.ask('/v2/devices/remove', {'group': 'g1'})
+    with pytest.raises(Y.Gone): Y.call(host, '/v2/me', key=got['key'])
+    k = Y.call(host, '/v2/link', {'code': fb.ask('/v2/devices', {})['code'], 'name': 'x', 'group': 'g'})['key']; ids = {p['name']: p['id'] for p in fa.ask('/v2/people')['people']}; fa.ask('/v2/people/remove', {'id': ids['Bob']})
+    with pytest.raises(Y.Gone): Y.call(host, '/v2/me', key=k)                                                  # removing a person removes their phones

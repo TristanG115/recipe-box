@@ -1,14 +1,24 @@
 /* Builds the printed page: styles, sizes, fitting, splitting onto extra pages, and marking ingredients. */
-const FONTS={Arial:'Arial,"Liberation Sans",sans-serif',Garamond:'"EB Garamond",Garamond,serif','Slab':'"Zilla Slab",serif',Typewriter:'"Courier Prime",monospace',Handwriting:'"Patrick Hand",cursive','Easy to read':'Hyper,Verdana,sans-serif'};
+const FONTS={Arial:'Arial,"Liberation Sans",sans-serif',Garamond:'"EB Garamond",Garamond,serif','Slab':'"Zilla Slab",serif',Typewriter:'"Courier Prime",monospace',Handwriting:'"Patrick Hand",cursive','Easy to read':'Hyper,Verdana,sans-serif','Brush':'"Caveat Brush",cursive','Tall and skinny':'"Amatic SC",cursive','Neat pen':'Kalam,cursive','Bubbly':'"Fuzzy Bubbles",cursive','Crayon':'Gaegu,cursive','Old cursive':'"Homemade Apple",cursive'};
 const G='#3f5a1f';
-const picUrl=id=>'/pictures/'+id+'.jpg';
+const picUrl=id=>typeof webApi==='function'?webApi.pic(id):'/pictures/'+id+'.jpg';
 const STYLES={
  classic:{name:'Classic',layout:3,cls:'',t:{font:'Arial',size:2.3,color:G,bold:1,align:'center'},i:{font:'Garamond',size:1.12,color:G,italic:1},d:{font:'Arial',size:1,color:'#111111'},mark:G,ing:30,gap:1.15,ig:.12},
  cookbook:{name:'Cookbook',layout:2,cls:'num',t:{font:'Garamond',size:2.9,color:'#7a1f2b',align:'left'},i:{font:'Garamond',size:1.12,color:'#222222'},d:{font:'Garamond',size:1.12,color:'#222222'},mark:'#7a1f2b',ing:33,gap:.7,ig:.25},
  card:{name:'Recipe card',layout:2,cls:'lines',t:{font:'Typewriter',size:1.7,color:'#1b2a4a',bold:1,align:'left'},i:{font:'Typewriter',size:.98,color:'#1b2a4a'},d:{font:'Typewriter',size:.98,color:'#1b2a4a'},mark:'#b3261e',ing:38,gap:.6,ig:.15},
  large:{name:'Large print',layout:2,cls:'box num',t:{font:'Easy to read',size:1.9,color:'#000000',bold:1,align:'left'},i:{font:'Easy to read',size:1,color:'#000000',bold:1},d:{font:'Easy to read',size:1,color:'#000000'},mark:'#8a1c14',ing:38,gap:.7,ig:.35,boost:1.45},
  gingham:{name:'Picnic',layout:2,cls:'check num',t:{font:'Slab',size:2.6,color:'#b3261e',bold:1,align:'center'},i:{font:'Slab',size:1.08,color:'#222222'},d:{font:'Slab',size:1.08,color:'#222222'},mark:'#b3261e',ing:34,gap:.7,ig:.25,top:.3},
- hand:{name:'Handwritten',layout:1,cls:'lines',t:{font:'Handwriting',size:2.4,color:'#24408e',align:'left'},i:{font:'Handwriting',size:1.2,color:'#24408e'},d:{font:'Handwriting',size:1.2,color:'#24408e'},mark:'#b3261e',ing:40,gap:.8,ig:.1}};
+ hand:{name:'Handwritten',layout:1,cls:'lines',t:{font:'Handwriting',size:2.4,color:'#24408e',align:'left'},i:{font:'Handwriting',size:1.2,color:'#24408e'},d:{font:'Handwriting',size:1.2,color:'#24408e'},mark:'#b3261e',ing:40,gap:.8,ig:.1},
+ /* the homemade ones, with drawings from art.js. pad: room for the drawings on a full page, in inches: top, sides, bottom */
+ scrap:{name:'Scrapbook',art:'scrap',layout:2,cls:'art scrap',t:{font:'Brush',size:3.1,color:'#c2413f',align:'left'},i:{font:'Neat pen',size:1.02,color:'#4a3428'},d:{font:'Neat pen',size:1.02,color:'#33261d'},mark:'#c2413f',ing:36,gap:.8,ig:.12,pad:[.85,.85,1],side:1.5},
+ garden:{name:'Garden',art:'garden',layout:2,cls:'art garden',t:{font:'Tall and skinny',size:4.2,color:'#5d7a45',bold:1,align:'center'},i:{font:'Crayon',size:1.14,color:'#4b5a3c',bold:1},d:{font:'Crayon',size:1.14,color:'#333b2b'},mark:'#cf6f7c',ing:35,gap:.8,ig:.05,pad:[.7,.8,1.35],side:1.2,both:1},
+ kitchen:{name:'Old recipe card',art:'kitchen',layout:2,cls:'art kitchen',t:{font:'Old cursive',size:2,color:'#2b3f63',align:'left'},i:{font:'Neat pen',size:1.04,color:'#2b3f63'},d:{font:'Neat pen',size:1.04,color:'#2b3f63'},mark:'#b8433f',ing:36,gap:.8,ig:.05,pad:[.45,.6,.6],side:1.35,head:1.05},
+ berry:{name:'Strawberry',art:'berry',layout:2,cls:'art berry',t:{font:'Bubbly',size:2.5,color:'#d9534f',bold:1,align:'left'},i:{font:'Bubbly',size:.96,color:'#7a4038',bold:1},d:{font:'Bubbly',size:.96,color:'#4a3430'},mark:'#d9534f',ing:36,gap:.7,ig:.2,pad:[1.15,1.02,1.1],side:1.1},
+ baking:{name:'Baking day',art:'baking',layout:2,cls:'art baking',t:{font:'Brush',size:3,color:'#35557a',align:'left'},i:{font:'Crayon',size:1.14,color:'#35557a',bold:1},d:{font:'Crayon',size:1.14,color:'#27323f'},mark:'#c65a4e',ing:35,gap:.7,ig:.08,pad:[1.05,1.08,1.05],side:1.1},
+ stitch:{name:'Cross-stitch',art:'stitch',layout:2,cls:'art stitch',t:{font:'Slab',size:2.3,color:'#b8433f',bold:1,align:'center'},i:{font:'Slab',size:1.06,color:'#41618f',bold:1},d:{font:'Slab',size:1.06,color:'#3b3426'},mark:'#b8433f',ing:34,gap:.7,ig:.2,pad:[.62,.85,1.5],side:1.1,both:1,head:.75}};
+/* homemade ones first, then the simple ones */
+const styleGroups=f=>[['Homemade',Object.entries(STYLES).filter(([,s])=>s.art)],['Simple',Object.entries(STYLES).filter(([,s])=>!s.art)]].map(([n,L])=>`<h3 class="sgh">${n}</h3><div class="styles">${L.map(([k,s])=>f(k,s)).join('')}</div>`).join('');
+const HOMEMADE=Object.keys(STYLES).filter(k=>STYLES[k].art);
 const SIZES={letter:{name:'Full page',w:8.5,h:11,m:.75,base:12.5,min:9},half:{name:'Half page',w:5.5,h:8.5,m:.45,base:11.5,min:8.5},card46:{name:'4 × 6 card',w:6,h:4,m:.25,base:10.5,min:7.5},card35:{name:'3 × 5 card',w:5,h:3,m:.2,base:10,min:7},custom:{name:'Other size'}};
 const PL={each:'each',pinch:'pinches',dash:'dashes',bunch:'bunches',box:'boxes'};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -61,12 +71,13 @@ const defLook=()=>({style:'classic',size:'letter',marks:false,nums:false,amounts
 function dims(k){if(k.size!=='custom')return SIZES[k.size]||SIZES.letter;
   const w=Math.min(11,Math.max(2.5,+k.w||5)),h=Math.min(17,Math.max(2,+k.h||7)),a=Math.sqrt(w*h);return{w,h,m:Math.min(.75,a*.075),base:a>8?12.5:a>5.5?11.5:10.5,min:a>8?9:a>5.5?8.5:7.5}}
 function css(k,pt){const s=STYLES[k.style]||STYLES.classic,z=dims(k),v={},m=k.margin??z.m;
-  const small=z.w<7;
+  const small=z.w<7,q=z.w/8.5,pad=s.pad&&[Math.min(1,q*1.05)*s.pad[0],Math.min(1,q*1.05)*s.pad[1],Math.min(1,q*(z.h<5?.85:1.05))*s.pad[2]];
   for(const [p,a] of [['t','t'],['i','i'],['d','d']]){const c={...s[p],...k[p]};
     let f=(c.size||1)*(k[p].scale||1);if(p==='t'&&small)f=1+(f-1)*.62;
     v[`--${a}f`]=FONTS[c.font]||FONTS.Arial;v[`--${a}s`]=f+'em';v[`--${a}c`]=c.color;v[`--${a}w`]=c.bold?700:400;v[`--${a}i`]=c.italic?'italic':'normal'}
   v['--ta']=k.t.align||s.t.align;v['--mc']=k.mark||s.mark;v['--ig']=(k.space??1)*s.ig*(small?.5:1)+'em';v['--sg']=(k.space??1)*(small?.55:1)+'em';v['--cg']=s.gap*(small?.7:1)*1.6+'em';v['--bg']=k.bg||'#fff';
-  return{style:Object.entries(v).map(([a,b])=>`${a}:${b.replace?b.replace(/"/g,"'"):b}`).join(';')+`;width:${z.w}in;height:${z.h}in;font-size:${pt}pt`,m,top:(s.top||0)}}
+  if(s.art){v['--side']=(s.side||0)*Math.min(1,q)+'in';v['--head']=(s.head||0)*Math.min(1,q)+'in';if(k.bg)v['--bg']=k.bg}
+  return{pad,style:Object.entries(v).map(([a,b])=>`${a}:${b.replace?b.replace(/"/g,"'"):b}`).join(';')+`;width:${z.w}in;height:${z.h}in;font-size:${pt}pt`,m,top:(s.top||0)}}
 /* part: {ing:[from,to], steps:[from,to], last:bool, first:bool} */
 function pageHTML(r,k,pt,part,ctx){
   const s=STYLES[k.style]||STYLES.classic,z=dims(k),c=css(k,pt),ed=ctx.edit?' contenteditable="plaintext-only" spellcheck="false"':'';
@@ -80,7 +91,7 @@ function pageHTML(r,k,pt,part,ctx){
   const nu=nut?`<div class="nu${side?'':' full'}" data-k="u"${ed}>${esc(r.nutrition)}</div>`:'';
   const px=part.first?(r.pics||[]).filter(p=>p.print):[],ph=Math.min(z.h*.42,z.h*.24*(k.pic||1)),pics=px.length?`<div class="px" style="height:${ph}in">${px.map(p=>`<img src="${picUrl(p.id)}" alt="" style="max-width:${(100-2*(px.length-1))/px.length}%">`).join('')}</div>`:'';
   const hs=part.last&&(r.book||typeof opt!=='function'||opt('printHistory'))?historyText(r):'';
-  return `<div class="pg ${s.cls}${k.marks?' clr':''}" style="${esc(c.style)}"><div class="in" style="inset:${c.m+c.top}in ${c.m}in ${c.m}in"><h1 class="pt"${part.first?` data-k="t"${ed}`:' style="font-size:1.25em"'}>${esc(r.title||'Untitled recipe')}${part.first?'':', continued'}</h1>${part.first&&(r.servings||r.time||r.batch||r.calt)?`<div class="srv">${esc([r.batch,r.servings&&yieldText(r.servings)+(r.time||r.calt?'.':''),r.time&&'Takes '+r.time+(r.servings||r.calt?'.':''),r.calt&&r.calt+(r.servings||r.time?'.':'')].filter(Boolean).join(' '))}</div>`:''}${part.first&&r.intro?`<div class="nt bt" data-k="b"${ed}>${esc(r.intro)}</div>`:''}${pics}<div class="bd" style="grid-template-columns:${g}">${il}${!twoCol&&il&&steps.length?'<div style="height:.7em"></div>':''}${steps.length||note?dl:''}${nu}</div>${hs?`<div class="hs">${esc(hs)}</div>`:''}</div></div>`}
+  return `<div class="pg ${s.cls}${k.marks?' clr':''}" style="${esc(c.style)}">${s.art?sheet(z.w*100,z.h*100,ART[s.art](z.w*100,z.h*100,r,{first:part.first})):''}<div class="in" style="inset:${c.pad?`${c.pad[0]+(k.margin!=null?k.margin-z.m:0)}in ${c.pad[1]+(k.margin!=null?k.margin-z.m:0)}in ${c.pad[2]}in`:`${c.m+c.top}in ${c.m}in ${c.m}in`}"><h1 class="pt"${part.first?` data-k="t"${ed}`:' style="font-size:1.25em"'}>${esc(r.title||'Untitled recipe')}${part.first?'':', continued'}</h1>${part.first&&(r.servings||r.time||r.batch||r.calt)?`<div class="srv">${esc([r.batch,r.servings&&yieldText(r.servings)+(r.time||r.calt?'.':''),r.time&&'Takes '+r.time+(r.servings||r.calt?'.':''),r.calt&&r.calt+(r.servings||r.time?'.':'')].filter(Boolean).join(' '))}</div>`:''}${part.first&&r.intro?`<div class="nt bt" data-k="b"${ed}>${esc(r.intro)}</div>`:''}${pics}<div class="bd" style="grid-template-columns:${g}">${il}${!twoCol&&il&&steps.length?'<div style="height:.7em"></div>':''}${steps.length||note?dl:''}${nu}</div>${hs?`<div class="hs">${esc(hs)}</div>`:''}</div></div>`}
 let bench;
 function fits(h){if(!bench){bench=document.createElement('div');bench.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden';document.body.append(bench)}
   bench.innerHTML=h;const e=bench.querySelector('.in');return e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1}
@@ -90,7 +101,7 @@ function layout(r,k,edit){
   if(r.hide){const h=r.hide;r={...r,...(h.intro&&{intro:''}),...(h.servings&&{servings:''}),...(h.time&&{time:''}),...(h.notes&&{notes:''}),...(h.nutrition&&{nutrition:''}),...(h.pics&&{pics:[]}),...(h.from&&{author:'',made:'',updated:'',editors:[]})}}
   r={...r,ingredients:r.ingredients.filter(x=>x.item||x.amount),steps:r.steps.filter(x=>x.trim())};ctx.ph=phrases(r.ingredients);
   const I=r.ingredients.length,S=r.steps.length,one={ing:[0,I],steps:[0,S],first:true,last:true};
-  const max=z.base*(s.boost||1),min=z.min*(s.boost?1.2:1);let pt=k.pt;
+  const max=z.base*(s.boost||(s.art&&z.w>=7?1.2:1)),min=z.min*(s.boost?1.2:1);let pt=k.pt;
   if(!pt){ if(fits(pageHTML(r,k,max,one,ctx)))pt=max;
     else if(fits(pageHTML(r,k,min,one,ctx))){let a=min,b=max;for(let n=0;n<7;n++){const m=(a+b)/2;fits(pageHTML(r,k,m,one,ctx))?a=m:b=m}pt=a}
     else pt=(min+max)/2 }
