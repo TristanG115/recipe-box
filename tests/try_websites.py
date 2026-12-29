@@ -10,3 +10,7 @@ for u in ('https://www.allrecipes.com/recipe/10813/best-chocolate-chip-cookies/'
     try:
         r = W.get(u); print('OK  ', r['title'], '|', r['servings'], '|', len(r['ingredients']), 'ingredients,', len(r['steps']), 'steps | first:', r['ingredients'][0])
     except ValueError as e: print('MISS', u, '|', e)
+
+import calories as C, tempfile
+f = C.Finder(os.path.join(tempfile.mkdtemp(), 'f.json'))
+for n in ('dragon fruit', 'quinoa', 'tempeh', 'kohlrabi'): print('FOOD', n, '->', f.find(n))

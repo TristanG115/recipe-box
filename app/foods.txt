@@ -1,0 +1,208 @@
+# names | calories in 100 g | grams in a cup | grams for one | grams in a can or package
+# Rounded from public USDA figures for typical, uncooked foods. The first name is the one shown.
+flour, all-purpose flour, white flour, self-rising flour, bread flour | 364 | 125
+whole wheat flour | 340 | 120
+cake flour, pastry flour | 362 | 115
+almond flour, almond meal | 600 | 96
+cornmeal, corn meal | 370 | 157
+cornstarch, corn starch | 381 | 128
+sugar, white sugar, granulated sugar, cane sugar | 387 | 200
+brown sugar | 380 | 213
+powdered sugar, confectioners sugar, icing sugar | 389 | 120
+honey | 304 | 339
+maple syrup, pancake syrup | 260 | 315
+corn syrup, karo | 283 | 341
+molasses | 290 | 337
+butter | 717 | 227 | 227
+margarine, oleo | 717 | 227 | 227
+shortening, crisco | 884 | 205
+lard | 902 | 205
+oil, vegetable oil, canola oil, corn oil, olive oil, salad oil, cooking oil, peanut oil | 884 | 218
+sesame oil | 884 | 218
+coconut oil | 892 | 218
+cooking spray, nonstick spray | 0 | 0
+egg | 143 | 243 | 50
+egg white | 52 | 243 | 33
+egg yolk | 322 | 243 | 17
+milk, whole milk | 61 | 244
+skim milk, nonfat milk | 34 | 245
+buttermilk | 40 | 245
+dry milk, powdered milk, milk powder | 362 | 68
+cream, heavy cream, whipping cream, heavy whipping cream | 340 | 238
+half and half, half-and-half | 131 | 242
+sour cream | 198 | 230
+cream cheese | 350 | 232 | | 227
+yogurt, plain yogurt | 61 | 245
+greek yogurt | 97 | 245
+evaporated milk | 134 | 252 | | 354
+sweetened condensed milk, condensed milk, eagle brand milk | 321 | 306 | | 397
+cheddar, cheddar cheese, cheese, american cheese, colby jack, monterey jack, pepper jack, velveeta | 400 | 113 | 21
+mozzarella, mozzarella cheese | 290 | 112 | 28
+parmesan, parmesan cheese, romano | 420 | 100
+swiss cheese, gruyere | 393 | 108 | 28
+ricotta, ricotta cheese | 174 | 246
+cottage cheese | 98 | 225
+feta, feta cheese | 264 | 150
+blue cheese | 353 | 135
+salt, kosher salt, sea salt, table salt | 0 | 292
+baking soda | 0 | 220
+baking powder | 53 | 221
+yeast, active dry yeast | 325 | 192 | 7 | 7
+cream of tartar | 258 | 144
+vanilla, vanilla extract, almond extract, extract | 288 | 208
+cinnamon | 247 | 125 | 3
+nutmeg, mace | 525 | 112
+ginger, ground ginger | 335 | 88
+cloves, ground cloves, allspice, pumpkin pie spice, apple pie spice | 270 | 100
+pepper, black pepper, white pepper | 251 | 111
+red pepper flakes, cayenne, cayenne pepper | 318 | 85
+paprika | 282 | 109
+chili powder | 282 | 128
+cumin | 375 | 96
+garlic powder, garlic salt | 331 | 155
+onion powder, onion salt | 341 | 110
+oregano, basil, thyme, rosemary, sage, marjoram, dill, tarragon, italian seasoning, herbs | 265 | 40
+bay leaf, bay leaves | 313 | 0 | 0.2
+parsley, cilantro, chives, mint | 33 | 50
+cajun seasoning, creole seasoning, seasoning, seasoning salt, old bay | 200 | 120
+taco seasoning | 322 | 120 | | 28
+mustard, yellow mustard, dijon mustard | 60 | 249
+dry mustard, ground mustard | 508 | 100
+cocoa, cocoa powder | 228 | 86
+chocolate chip, semisweet chocolate chip, milk chocolate chip | 480 | 170 | | 340
+chocolate, baking chocolate, unsweetened chocolate, semisweet chocolate | 550 | 170 | 28
+tapioca, instant tapioca, minute tapioca | 358 | 152
+gelatin, unflavored gelatin | 335 | 150 | 7 | 7
+jello, flavored gelatin | 381 | 180 | | 85
+pudding mix, instant pudding | 375 | 180 | | 96
+oat, rolled oat, oatmeal, quick oat, old-fashioned oat | 379 | 85
+rice, white rice, long grain rice, minute rice | 365 | 185
+brown rice, wild rice | 365 | 185
+cooked rice | 130 | 158
+pasta, macaroni, spaghetti, noodle, elbow macaroni, penne, rigatoni, fettuccine, linguine, lasagna noodle, egg noodle | 373 | 100 | 25 | 454
+bread | 266 | 45 | 27 | 567
+bread crumb, breadcrumb, panko | 395 | 108
+cracker, saltine, ritz cracker, oyster cracker | 440 | 60 | 3 | 113
+graham cracker | 430 | 84 | 14
+graham cracker crumb | 430 | 84
+stuffing mix, stuffing | 386 | 60 | | 170
+flour tortilla, tortilla | 312 | 0 | 49
+corn tortilla | 218 | 0 | 26
+hamburger bun, bun, roll, dinner roll | 279 | 0 | 45
+biscuit | 353 | 0 | 58 | 340
+walnut | 654 | 117
+pecan | 691 | 109
+almond | 579 | 110
+peanut | 567 | 146
+cashew, pine nut, macadamia nut, nut, mixed nut | 600 | 137
+peanut butter | 588 | 258
+coconut, shredded coconut, flaked coconut | 456 | 93
+coconut milk | 197 | 226 | | 400
+sesame seed, sunflower seed, poppy seed, flax seed | 560 | 142
+apple, granny smith apple | 52 | 125 | 182
+applesauce | 60 | 246
+banana | 89 | 225 | 118
+blueberry, blackberry | 55 | 148
+strawberry | 32 | 152 | 12
+raspberry | 52 | 123
+cranberry | 46 | 100
+dried cranberry, craisin | 325 | 120
+raisin, currant | 299 | 150
+date | 282 | 147 | 7
+cherry | 60 | 150 | 8
+dried cherry, dried apricot, dried fruit, prune | 290 | 140
+peach, nectarine, plum, apricot | 42 | 154 | 150
+pear | 57 | 140 | 178
+pineapple, crushed pineapple | 55 | 200 | 900 | 567
+orange, mandarin orange, tangerine | 47 | 180 | 131
+orange juice, apple juice, pineapple juice, juice | 46 | 248
+lemon | 29 | 212 | 58
+lemon juice, lime juice | 23 | 244 | 45
+lime | 30 | 200 | 67
+lemon zest, orange zest, lime zest, lemon peel, orange peel, zest | 60 | 96 | 6
+pumpkin, pumpkin puree | 34 | 245 | | 425
+grape | 69 | 151 | 5
+avocado | 160 | 150 | 150
+onion, yellow onion, white onion, red onion, sweet onion | 40 | 160 | 110
+green onion, scallion, shallot, leek | 40 | 100 | 15
+garlic | 149 | 136 | 3
+potato, russet potato, red potato, yukon gold potato | 77 | 150 | 190
+hash brown | 85 | 156 | | 850
+sweet potato, yam | 86 | 133 | 130
+carrot | 41 | 128 | 61
+celery | 14 | 101 | 40
+bell pepper, green pepper, red bell pepper, green bell pepper | 25 | 149 | 119
+jalapeno, serrano, green chile, chile | 29 | 120 | 14 | 113
+tomato, cherry tomato, roma tomato | 18 | 180 | 123 | 411
+diced tomato, crushed tomato, stewed tomato, canned tomato | 25 | 245 | | 411
+rotel, tomatoes and green chile | 18 | 245 | | 283
+tomato sauce | 24 | 245 | | 227
+tomato paste | 82 | 262 | | 170
+spaghetti sauce, pasta sauce, marinara, marinara sauce, pizza sauce | 50 | 257 | | 680
+ketchup, catsup | 101 | 272
+mushroom | 22 | 70 | 18 | 113
+spinach, kale, greens, collard greens | 25 | 30 | | 283
+broccoli | 34 | 91 | 600 | 283
+cauliflower | 25 | 107 | 575
+cabbage, coleslaw mix | 25 | 89 | 900 | 400
+lettuce | 15 | 40 | 500
+cucumber | 15 | 110 | 300
+zucchini, squash, yellow squash, eggplant | 18 | 124 | 196
+corn, sweet corn, whole kernel corn, creamed corn | 80 | 160 | 90 | 432
+pea, green pea | 81 | 145 | | 425
+green bean, string bean | 31 | 100 | | 411
+bean, black bean, kidney bean, pinto bean, navy bean, great northern bean, white bean, chili bean, chickpea, garbanzo bean, baked bean | 95 | 250 | | 425
+dried bean, dry bean, lentil, split pea | 345 | 192
+refried bean | 90 | 238 | | 454
+lima bean, butter bean | 100 | 170 | | 425
+asparagus, okra | 25 | 120 | 16
+olive, black olive, green olive | 116 | 135 | 4 | 170
+pickle, dill pickle | 12 | 155 | 65
+relish, pickle relish | 130 | 245
+ground beef, hamburger, hamburger meat, ground chuck, ground meat | 254 | 225
+beef, stew meat, stew beef, beef roast, chuck roast, pot roast, roast, steak, brisket, sirloin, round steak | 215 | 140
+pork, pork roast, pork shoulder, pork butt, pork chop, rib, pork loin | 215 | 140 | 170
+ham | 145 | 140 | | 454
+bacon | 400 | 0 | 27 | 454
+sausage, italian sausage, andouille, andouille sausage, breakfast sausage, kielbasa, smoked sausage, bratwurst | 320 | 138 | 85 | 454
+hot dog, frankfurter | 290 | 0 | 50 | 454
+pepperoni | 500 | 138 | 2
+chicken, chicken breast, chicken thigh, rotisserie chicken, cooked chicken | 145 | 140 | 174
+turkey, ground turkey, turkey breast | 150 | 140 | 450
+fish, cod, tilapia, catfish, halibut, haddock | 90 | 136 | 115
+salmon | 208 | 136 | 170
+tuna | 100 | 146 | | 142
+shrimp, crab, crabmeat, crawfish, lobster, clam, oyster, scallop | 85 | 140 | 10 | 170
+water, ice, ice water | 0 | 237 | 0
+broth, chicken broth, beef broth, vegetable broth, stock, chicken stock, beef stock, consomme | 6 | 240 | | 411
+bouillon, bouillon cube | 250 | 200 | 4
+wine, red wine, white wine, cooking wine, sherry | 83 | 235
+beer | 43 | 237 | 355 | 355
+rum, vodka, whiskey, bourbon, brandy, gin, tequila | 231 | 222
+liqueur, kahlua, amaretto, triple sec | 320 | 250
+vinegar, white vinegar, apple cider vinegar, balsamic vinegar | 21 | 239
+soy sauce | 53 | 255
+worcestershire, worcestershire sauce | 78 | 275
+hot sauce, tabasco | 12 | 240
+mayonnaise, mayo, miracle whip | 650 | 220
+ranch dressing, italian dressing, salad dressing, dressing | 350 | 250
+barbecue sauce, bbq sauce | 172 | 280
+salsa, picante sauce | 29 | 240
+cream of mushroom soup, cream of chicken soup, cream of celery soup, cream soup | 90 | 250 | | 298
+tomato soup | 70 | 250 | | 305
+onion soup mix, soup mix, ranch mix | 300 | 150 | 28 | 28
+coffee, tea, espresso | 1 | 237
+cola, soda, ginger ale, coke, sprite | 41 | 247 | 355 | 355
+marshmallow, mini marshmallow, marshmallow creme | 318 | 50 | 7 | 283
+jam, jelly, preserve, marmalade | 278 | 320
+cake mix, brownie mix, yellow cake mix, white cake mix, chocolate cake mix | 420 | 130 | | 432
+bisquick, baking mix, pancake mix | 370 | 120
+pie crust, pie shell, single pie crust, pastry shell | 457 | 0 | 225
+double pie crust | 457 | 0 | 450
+puff pastry, phyllo | 450 | 0 | 245 | 490
+cool whip, whipped topping | 318 | 75 | | 227
+whipped cream | 257 | 60
+ice cream | 207 | 133
+caramel, toffee bit, butterscotch chip | 440 | 170 | 10 | 311
+cookie, oreo, vanilla wafer, gingersnap | 475 | 85 | 11 | 400
+food coloring, food color | 0 | 240 | 0

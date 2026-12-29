@@ -3,7 +3,7 @@ name: Real websites
 on:
   workflow_dispatch:
   push:
-    paths: ['app/webimport.py', '.github/workflows/websites.yml']
+    paths: ['app/webimport.py', 'app/calories.py', '.github/workflows/websites.yml']
 permissions: { contents: read }
 jobs:
   try:
