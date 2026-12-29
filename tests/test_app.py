@@ -1,4 +1,5 @@
 import os, json, threading, hashlib, pytest
+import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import app, webimport as W, updater as U, feedback as F
 
@@ -123,3 +124,6 @@ def test_page_never_sees_keys():
     app.option(families=[{'id': 'abc', 'name': 'X', 'host': 'http://127.0.0.1:9', 'key': 'SECRET', 'role': 'owner', 'admin': True, 'me': 'Ann'}], foodKey='SECRET', feedbackLink='SECRET'); app.open_families()
     try: assert 'SECRET' not in json.dumps([app.api('settings', {}), app.api('family', {}), app.api('settings', {'families': []})]) and len(app.confs()) == 1
     finally: app.option(families=[], foodKey='', feedbackLink=''); app.open_families()
+def test_invitation_from_windows(monkeypatch):
+    for a, x in (('recipebox://join/a.workers.dev/abcdefghijklmnop', '#invite=https://a.workers.dev/join/abcdefghijklmnop'), ('recipebox://join/a.dev/abcdefghijklmnop/', '#invite=https://a.dev/join/abcdefghijklmnop'), ('recipebox://join/a.dev/x" --bad', ''), ('--updated', '')):
+        monkeypatch.setattr(sys, 'argv', ['app', a]); assert app.invited() == x

@@ -1,14 +1,14 @@
 """Two computers and the real family server code. Needs: npm install in family-server."""
-import os, shutil, socket, subprocess, time, urllib.request, urllib.error, json, pytest, family as Y
+import base64, hashlib, hmac, re, struct, os, shutil, socket, subprocess, time, urllib.request, urllib.error, json, pytest, family as Y
 HERE = os.path.join(os.path.dirname(__file__), '..', 'family-server')
 WR = os.environ.get('WRANGLER') or os.path.join(HERE, 'node_modules', '.bin', 'wrangler')
 pytestmark = pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
-CODE = 'test-start-code-1234567890'
+CODE = 'test-start-code-1234567890'; PHONE = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 
 @pytest.fixture(scope='module')
 def host(tmp_path_factory):
     d = tmp_path_factory.mktemp('server'); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
-    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\n')
+    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\n')
     s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
     p = subprocess.Popen([os.path.abspath(WR), 'dev', '--port', str(port), '--ip', '127.0.0.1', '--local'], cwd=d, stdout=open(d / 'log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false'}, start_new_session=True)
     for _ in range(60):
@@ -35,7 +35,7 @@ def invite(f, kind='join'): c = f.env.conf(f.id); return f"{c['host']}/{kind}/{f
 
 @pytest.fixture()
 def two(host, tmp_path):
-    a, b = PC(tmp_path, 'Ann'), PC(tmp_path, 'Bob'); fa = a.join(f'{host}/start/{CODE}', 'Bakers'); fb = b.join(invite(fa)); return a, b, fa, fb
+    a, b = PC(tmp_path, 'Ann'), PC(tmp_path, 'Bob'); fa = a.join(f'{host}/start/{CODE}', 'Bakers'); fb = b.join(invite(fa)); a.sync(); b.sync(); return a, b, fa, fb
 
 def test_sharing(two):
     a, b, fa, fb = two
@@ -52,7 +52,7 @@ def test_sharing(two):
 
 def test_invitations_and_removal(two, host, tmp_path):
     a, b, fa, fb = two; link = invite(fa)
-    urllib.request.urlopen(link).read()                                                                        # a chat app previewing the link does not use it up
+    t = urllib.request.urlopen(link).read().decode(); assert 'Join Bakers' in t and 'Ann invited you' in t and 'recipebox://join/127.0.0.1' in t                                                                        # a chat app previewing the link does not use it up
     c = PC(tmp_path, 'Cat'); c.join(link)
     with pytest.raises(ValueError, match='has been used'): PC(tmp_path, 'Dan').join(link)
     with pytest.raises(ValueError, match='already called'): PC(tmp_path, 'cat').join(invite(fa))
@@ -93,6 +93,80 @@ def test_server_guards(two, host):
         except urllib.error.HTTPError as e: return e.code
     assert req('GET', '/v2/recipes', k='x' * 43) == 401 and req('GET', '/v2/recipes', k='') == 401 and req('GET', '/v2/recipes', k=CODE) == 401 and req('GET', '/') == 200
     for m in ('DELETE', 'POST', 'PATCH'): assert req(m, '/v2/recipes/pie0001', b'{}') == 405
+    assert req('GET', '/join/wrongwrongwrong') == 404
     assert req('PUT', '/v2/recipes/pie0001', b'{"base":0,"data":{"title":""}}') == 400 and req('PUT', '/v2/recipes/pie0001', b'x' * 100001) == 413 and req('PUT', '/v2/recipes/pie0001', b'[') == 400
     assert req('POST', '/v2/recover', json.dumps({'code': 'wrong', 'family': fa.id}).encode()) == 403
     r = Y.call(host, '/v2/recover', {'code': CODE, 'family': fa.id}); assert Y.accept(f"{host}/join/{r['code']}", 'New owner')['role'] == 'owner'
+
+@pytest.fixture()
+def folder(tmp_path):
+    import folderhost as G
+    cloud = tmp_path / 'My Drive'; cloud.mkdir(); os.environ['RECIPEBOX_CLOUDS'] = str(cloud); a, b = PC(tmp_path, 'Ann'), PC(tmp_path, 'Bob')
+    def add(pc, c): pc.c[c['id']] = c; pc.f[c['id']] = Y.Family(c['id'], str(pc.d), pc); return pc.f[c['id']]
+    fa = add(a, G.create(str(cloud), 'Bakers', 'Ann')); found = G.find(); assert [x['name'] for x in found] == ['Bakers']
+    with pytest.raises(ValueError, match='already called'): G.join(found[0]['path'], 'ann')
+    fb = add(b, G.join(found[0]['path'], 'Bob')); a.sync(); b.sync(); yield a, b, fa, fb; del os.environ['RECIPEBOX_CLOUDS']
+
+@pytest.mark.parametrize('kind', ['two', 'folder'])
+def test_trash(kind, request):
+    a, b, fa, fb = request.getfixturevalue(kind); assert a.c[fa.id]['creator'] and not b.c[fb.id]['creator']
+    b.write('pie0001', 'Pie', 'Bake.'); b.sync(); a.sync(); assert 'pie0001' in fa.box['recipes']
+    with pytest.raises(ValueError, match='Only the person who created'): fb.ask('/v2/recipes/pie0001/trash', {})
+    fa.ask('/v2/recipes/pie0001/trash', {}); b.write('pie0001', 'Pie', 'Changed.'); b.sync(); a.sync()
+    assert list(fb.box['trash']) == ['pie0001'] and fb.box['trash']['pie0001']['title'] == 'Pie' and b.r['pie0001']['steps'] == ['Changed.'] and not fb.waiting(b.load())      # kept here, and not sent
+    with pytest.raises(ValueError, match='was deleted'): fb.ask('/v2/recipes/pie0001', {'base': 1, 'data': {'title': 'Pie'}}, 'PUT')
+    with pytest.raises(ValueError, match='Only the person who created'): fb.ask('/v2/recipes/pie0001/restore', {})
+    fa.ask('/v2/recipes/pie0001/restore', {}); b.sync(); a.sync(); assert not fb.box['trash'] and fa.box['recipes']['pie0001']['data']['steps'] == ['Changed.']
+
+def test_folder_family(folder, tmp_path):
+    a, b, fa, fb = folder; a.write('pie0001', 'Pie', 'Bake.'); a.write('mine001', 'Private', 'x.', to=[]); a.sync(); b.sync(); assert list(fb.box['recipes']) == ['pie0001']
+    b.save({**fb.box['recipes']['pie0001']['data'], 'id': 'pie0001', 'to': [fb.id], 'families': {fb.id: fb.base('pie0001')}}); b.write('pie0001', 'Pie', 'Bob way.'); b.sync(); a.sync(); assert a.r['pie0001']['steps'] == ['Bob way.']
+    # two computers save while neither has seen the other's file yet: both are kept, in the same order for everyone
+    d = os.path.join(a.c[fa.id]['folder'], 'versions', 'pie0001'); base = {'rev': 3, 'data': {**Y.shared(a.r['pie0001'])}}
+    for m, at, w in (('aaa', '2030-01-01T00:00:00Z', 'One'), ('bbb', '2030-01-01T00:00:05Z', 'Two')): json.dump({**base, 'at': at, 'by': m, 'member': m, 'data': {**base['data'], 'steps': [w]}}, open(os.path.join(d, f'000003-{m}.json'), 'w'))
+    open(os.path.join(d, '000009-half.json'), 'w').write('{"rev": 9, "da')                                      # a file that is still arriving
+    a.sync(); b.sync(); assert a.r['pie0001']['steps'] == b.r['pie0001']['steps'] == ['Two'] and [v['data']['steps'] for v in fa.ask('/v2/recipes/pie0001/versions')['versions']][:2] == [['Two'], ['One']]
+    a.k = [{'id': 'cook0001', 'recipe': 'pie0001', 'by': '', 'mine': True, 'sent': {}, **Y.tidy_cook({'stars': 4})}]; a.sync(); b.sync(); assert b.k[0]['stars'] == 4 and b.k[0]['by'] == 'Ann'
+    fa.ask('/v2/people/remove', {'id': b.c[fb.id]['member']}); b.sync(ok=False); assert 'not in this family' in fb.error
+
+def test_trash_is_emptied_after_30_days(folder):
+    a, b, fa, fb = folder; a.write('pie0001', 'Pie', 'Bake.'); a.sync(); b.sync(); b.save({**fb.box['recipes']['pie0001']['data'], 'id': 'pie0001', 'to': [fb.id], 'families': {}}); fa.ask('/v2/recipes/pie0001/trash', {})
+    p = os.path.join(a.c[fa.id]['folder'], 'trash', 'pie0001.json'); d = json.load(open(p)); d['until'] = '2020-01-01T00:00:00Z'; json.dump(d, open(p, 'w'))
+    b.sync(); assert 'pie0001' in fb.box['trash']                                                              # only the creator's app empties it
+    a.sync(); b.sync(); assert fb.box['gone'] == ['pie0001'] and 'pie0001' not in fb.box['recipes'] and b.r['pie0001']['to'] == [] and b.r['pie0001']['title'] == 'Pie'
+
+def test_owners_cannot_take_over(two, host, tmp_path):
+    a, b, fa, fb = two; c = PC(tmp_path, 'Cat'); fc = c.join(invite(fa)); ids = {p['name']: p['id'] for p in fa.ask('/v2/people')['people']}
+    fa.ask('/v2/people/owner', {'id': ids['Bob']}); fa.ask('/v2/people/owner', {'id': ids['Cat']})
+    for who in ('Ann', 'Cat'):
+        with pytest.raises(ValueError, match='can remove an owner'): fb.ask('/v2/people/remove', {'id': ids[who]})
+    with pytest.raises(ValueError, match='Only the person who created'): fb.ask('/v2/people/creator', {'id': ids['Bob']})
+    with pytest.raises(ValueError, match='Only the person who created'): fb.ask('/v2/close', {'name': 'Bakers'})
+    with pytest.raises(ValueError, match='exactly'): fa.ask('/v2/close', {'name': 'bakers'})
+    fa.ask('/v2/close', {'name': 'Bakers'}); b.sync(); assert b.c[fb.id]['closing']; fa.ask('/v2/keep', {}); b.sync(); assert not b.c[fb.id]['closing']
+    fa.ask('/v2/people/creator', {'id': ids['Bob']}); b.sync(); a.sync(); assert b.c[fb.id]['creator'] and not a.c[fa.id]['creator'] and any('handed' in e['what'] for e in fb.ask('/v2/people')['events'])
+
+def phone(step):
+    h = hmac.new(base64.b32decode(PHONE), struct.pack('>Q', step), hashlib.sha1).digest(); o = h[19] & 15; return f"{(struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 10**6:06d}"
+def test_server_owner_lock(two, host, tmp_path):
+    a, b, fa, fb = two; adm = lambda f, act, body=None, s='': f.ask('/v2/admin/' + act, body, more={'X-Admin-Session': s})
+    a.write('pie0001', 'Secret Pie', 'Bake.'); a.sync(); d = PC(tmp_path, 'Dee'); fd = d.join(invite(fa, 'start'), 'Friends')
+    for f in (fb, fd):                                                                                         # nobody else, not even another family's creator
+        with pytest.raises(ValueError, match='Not found'): adm(f, 'login', {'code': phone(int(time.time() // 30))})
+    with pytest.raises(ValueError, match='code from your phone'): adm(fa, 'families')
+    with pytest.raises(ValueError, match='not right'): adm(fa, 'login', {'code': '000000'})
+    now = int(time.time() // 30); s = adm(fa, 'login', {'code': phone(now)})['session']
+    with pytest.raises(ValueError, match='not right'): adm(fa, 'login', {'code': phone(now)})                  # a code seen over a shoulder is no use
+    with pytest.raises(ValueError, match='Not found'): adm(fd, 'families', s=s)
+    L = adm(fa, 'families', s=s); assert 'Secret Pie' not in json.dumps(L); fr = next(x for x in L['families'] if x['name'] == 'Friends' and x['id'] == fd.id); assert fr['people'] == 1
+    adm(fa, 'pause', {'family': fd.id, 'on': True}, s); d.write('rice001', 'Rice', 'Boil.'); d.sync(ok=False); assert 'paused' in fd.error; adm(fa, 'pause', {'family': fd.id, 'on': False}, s); d.sync()
+    with pytest.raises(ValueError, match='exactly'): adm(fa, 'close', {'family': fd.id, 'name': 'x'}, s)
+    assert adm(fa, 'close', {'family': fd.id, 'name': 'Friends'}, s)['until'] > time.strftime('%Y-%m-%d', time.gmtime(time.time() + 29 * 86400)); d.sync(); assert d.c[fd.id]['closing'] and 'rice001' in fd.box['recipes']
+    adm(fa, 'keep', {'family': fd.id}, s); d.sync(); assert not d.c[fd.id]['closing']
+    for n in range(4): fx = PC(tmp_path, f'X{n}').join(invite(fa, 'start'), 'Same'); ok = n < 2                 # one was already used today, then cancelled
+    ids = [x['id'] for x in adm(fa, 'families', s=s)['families'] if x['name'] == 'Same']
+    for i in ids[:3]: adm(fa, 'close', {'family': i, 'name': 'Same'}, s)
+    with pytest.raises(ValueError, match='Only 3 families'): adm(fa, 'close', {'family': ids[3], 'name': 'Same'}, s)
+    for _ in range(5):
+        with pytest.raises(ValueError): adm(fa, 'login', {'code': '111111'})
+    with pytest.raises(ValueError, match='Too many wrong codes'): adm(fa, 'login', {'code': phone(int(time.time() // 30) + 1)})

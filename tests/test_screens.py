@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); PORT = 8741; URL = f'http://1
 def page(tmp_path_factory):
     d = tmp_path_factory.mktemp('screens'); old = d / 'old drive'; old.mkdir()
     (old / 'stew.txt').write_text('Beef Stew\n\nServes 6\n\n2 lbs beef, cubed\n1/2 cup flour\n1 tsp salt\n4 cups broth\n\nCoat the beef in flour and brown it.\n\nAdd broth and simmer 2 hours.\n')
-    env = {**os.environ, 'RECIPEBOX_DATA': str(d / 'data'), 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_PORT': str(PORT), 'RECIPEBOX_ROOTS': str(old), 'RECIPEBOX_UPDATE_API': 'http://127.0.0.1:1/', 'RECIPEBOX_FOOD_API': 'http://127.0.0.1:1/'}
+    env = {**os.environ, 'RECIPEBOX_DATA': str(d / 'data'), 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_PORT': str(PORT), 'RECIPEBOX_ROOTS': str(old), 'RECIPEBOX_CLOUDS': str(d), 'RECIPEBOX_UPDATE_API': 'http://127.0.0.1:1/', 'RECIPEBOX_FOOD_API': 'http://127.0.0.1:1/'}
     p = subprocess.Popen([sys.executable, os.path.join(HERE, '..', 'app', 'app.py')], env=env)
     for _ in range(60):
         try: urllib.request.urlopen(URL + 'hello', timeout=1); break
@@ -79,3 +79,12 @@ def test_cooking_view_and_larger_words(page):
     g = page; g.click('.r:has-text("Sugar") >> text=More'); g.click('#menu >> text=Cook from it'); g.click('[data-t=i0]'); assert g.locator('.cb .off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
     g.click('[data-go=help]'); g.click('[data-v="1.5"]'); home(g); assert g.evaluate('document.documentElement.scrollWidth<=innerWidth+1'); g.click('.r [data-o] >> nth=0'); g.wait_for_selector('#ings'); assert g.evaluate("document.querySelector('.ing [data-c=item]').offsetWidth>120")
     home(g); g.click('[data-go=help]'); g.click('[data-v="1"]'); home(g)
+
+def test_family_in_a_shared_folder(page):
+    g = page; g.click('[data-go=help]'); g.click('#fc'); g.click('[data-k=folder]'); g.click('#cg'); g.wait_for_function("document.querySelector('#de').innerText.includes('your own name')")
+    g.fill('#mn', 'Ann'); g.fill('#fn1', 'Bakers'); g.click('#cg'); g.wait_for_selector('#fo'); g.click('#ix'); g.wait_for_selector('.famc h3:has-text("Bakers")'); g.click('[data-do=people]'); g.wait_for_selector('.where:has-text("Ann")'); g.click('#px')
+    home(g); g.wait_for_function("fam.recipes.some(r=>r.title==='Beef Stew')"); g.click('.r:has-text("Beef Stew") >> text=More'); g.click('#menu >> text=from Bakers'); g.click('#sy'); g.wait_for_function("fam.families[0].trash.length===1")
+    g.click('[data-go=help]'); g.click('[data-do=more]'); g.click('#menu >> text=Deleted'); g.click('[data-b]'); g.wait_for_selector('text=Nothing is in the trash'); g.click('#px'); home(g)
+def test_invitation_link_opens_the_join_window(page):
+    g = page; link = 'https://family.example.dev/join/abcdefghijklmnop'; g.goto('about:blank'); g.goto(URL + '#invite=' + link); g.wait_for_selector('#fl1'); assert g.input_value('#fl1') == link and 'family.example.dev' in g.inner_text('#jh') and '#' not in g.url; g.click('#jx')
+    g.goto('about:blank'); g.goto(URL + '#invite=javascript:alert(1)'); g.wait_for_selector('#add'); assert not g.locator('#fl1').count()

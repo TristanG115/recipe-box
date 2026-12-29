@@ -36,24 +36,42 @@ The files in `My Recipes` are copies for reading. Make changes in the app.
 
 ## Share recipes with family
 
-Shared recipes live on a small server that you own, on Cloudflare's free plan. One server can hold many families, and each is closed to the others.
+In the app, open **Settings and help**, then **Create a family**. It walks you through either way of keeping one:
 
-**Who can get in**
+| | Shared folder | Your own server |
+|---|---|---|
+| Kept in | Google Drive, OneDrive or Dropbox | Cloudflare's free plan |
+| People get in by | Being given the folder | Opening an invitation link |
+| Outside the app | Anyone with the folder can delete its files | Nobody but you can reach the files |
 
-- Nobody, until an owner invites them. Each invitation works once, for one person, for 7 days.
-- Each person gets their own key when they accept. An owner can remove someone, and their key stops working at once.
-- The server keeps only fingerprints of keys and invitations, so a copy of the database does not let anyone in.
-- Recipes can be added and changed but not deleted. Every version is kept.
+You can be in several families and choose which ones each recipe goes to.
+
+**Who can do what**
+
+- **Everyone** can add and change recipes. Every version is kept.
+- **Owners** can also invite people and remove members.
+- **The person in charge**, who created the family, is the only one who can delete a recipe or the family, or remove an owner. They can hand this over to someone else.
+- A deleted recipe or family waits 30 days first, and can be brought back until then.
+
+In a shared folder the app follows these rules, but the drive itself does not enforce them. Use a server if that matters.
+
+**How a server keeps people out**
+
+- Each invitation works once, for one person, for 7 days.
+- Each person gets their own key. When someone is removed, their key stops working at once.
+- Only fingerprints of keys and invitations are stored, so a copy of the database does not let anyone in.
 - Whoever runs the server can read its database, so use one run by someone you trust.
 
-**Set up the server, once**
+**Set up a server, once**
 
-1. Make a free account at [cloudflare.com](https://dash.cloudflare.com/sign-up).
-2. Make up a **start code**: at least 20 random letters and numbers, such as a password manager makes. Keep it to yourself.
+The app shows these steps too.
+
+1. Make a free account at [cloudflare.com](https://dash.cloudflare.com/sign-up) and at [github.com](https://github.com/signup).
+2. Make up a **start code**: at least 20 random letters and numbers. Keep it to yourself.
 3. Choose this button and sign in. When it asks for `START_CODE`, paste your code. Leave everything else as it is and deploy.
 
    [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TristanG115/recipe-box/tree/main/family-server)
-4. Open the address Cloudflare gives you, such as `https://family-recipes.you.workers.dev`. It should say the server is running.
+4. In the app, choose **Create a family**, then **On your own free server**, and paste the address Cloudflare gives you.
 
 Or from a terminal with Node.js installed:
 
@@ -65,24 +83,29 @@ npx wrangler deploy
 npx wrangler secret put START_CODE
 ```
 
-**Start your family**
+**Update a server**
 
-1. In Recipe Box, open **Settings and help** and find **Families**.
-2. Type your name. For the link, use your server address, then `/start/`, then your start code: `https://family-recipes.you.workers.dev/start/your-start-code`
-3. Name the family and choose **Start the family**.
-4. Choose **Invite someone** for each person, and send each their own link privately.
+Cloudflare made a copy of the server's code in your GitHub account. Open that copy, then **Actions**, **Update the family server**, **Run workflow**. Cloudflare puts the new version online by itself. If your copy has no such action, copy `family-server/src/index.js` from here over the one there.
 
-**Let friends run their own family**
+**Look after every family on your server**
 
-In your family, choose **More**, then **Let someone start their own family**, and send them that link. They get a separate, private collection on your server. They can also set up a server of their own with the steps above.
+In the family you started with your start code, choose **More**, then **Manage all families on this server**. It needs both that computer and a 6-digit code from your phone, and the app shows how to set that up. You can see each family's name, people and number of recipes, pause it, invite someone to take charge of it, or delete it after 30 days. You cannot see recipes there. No more than 3 families can be deleted in a day, and each family can see what you did.
 
-**If a family loses its only owner**
+It is off until you add the `ADMIN_TOTP` secret. Turn on two-step sign-in for your Cloudflare and GitHub accounts too, because whoever gets into those controls the server.
 
-The person who runs the server can make a new owner invitation. The family's number is in the `families` table of the database.
+If the person in charge loses their computer, that invitation is how they get back in. If it was you, and you lost the computer you manage the server from, open a terminal:
 
 ```
 curl -X POST https://YOUR-SERVER/v2/recover -d '{"code":"YOUR-START-CODE","family":"FAMILY-NUMBER"}'
 ```
+
+It replies with a code. To manage every family from the new computer, also create a family there with your start code. Your invitation link is `https://YOUR-SERVER/join/THAT-CODE`. The family's number is in the `families` table of the database in Cloudflare.
+
+To let a friend start a family on your server, choose **More**, then **Let someone start their own family**.
+
+**Send invitations from the server**
+
+Without any setup, the app writes the email for you to send from your own address. To have the server send it, you need a domain name and a [Resend](https://resend.com) account. Add two secrets to the server: `RESEND_KEY`, and `MAIL_FROM`, such as `Recipe Box <invite@yourdomain.com>`.
 
 ## Run from source
 
@@ -124,6 +147,7 @@ In the app: **Settings and help**, then the last section, then paste a Discord w
 | File | Does |
 |---|---|
 | `app/app.py` | Local server, storage, backups |
+| `app/folderhost.py` | Families kept in a shared folder |
 | `app/family.py`, `family-server/` | Sharing: the app's side and the server's side |
 | `app/rparser.py`, `app/readers.py` | Turn text and old files into recipes |
 | `app/scan.py` | Searches drives, read-only |
@@ -131,7 +155,7 @@ In the app: **Settings and help**, then the last section, then paste a Discord w
 | `app/calories.py`, `app/foods.txt` | Estimates calories |
 | `app/updater.py`, `app/feedback.py` | Updates and feedback |
 | `app/web/page.js` | Print styles, sizes, fitting, numbers, half and double |
-| `app/web/app.js`, `more.js`, `kitchen.js` | The screens |
+| `app/web/app.js`, `more.js`, `kitchen.js`, `family.js` | The screens |
 
 ## Calories
 

@@ -1,13 +1,13 @@
 """Recipe Box: a small local app. Runs only on this computer (127.0.0.1)."""
 import os, sys, json, re, time, uuid, shutil, threading, zipfile, subprocess, webbrowser, mimetypes, html, base64, io
-import urllib.request
+import urllib.request, urllib.error
 from datetime import date
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, 'lib')]
 import rparser as P, scan as S
 
-import webimport as W, updater as U, feedback as F, family as Y, calories as C
+import webimport as W, updater as U, feedback as F, family as Y, calories as C, folderhost as G
 from version import VERSION
 
 PORT = int(os.environ.get('RECIPEBOX_PORT', 8737))
@@ -196,7 +196,8 @@ def settle_choices():
         for r in recipes():
             if not isinstance(r.get('to'), list) and confs(): save({**r, 'to': [] if r.get('private') else default_to()})
 def join(q):
-    c = Y.accept(q.get('link'), q.get('me'), (q.get('name') or '').strip())
+    me, name = (q.get('me') or '').strip(), (q.get('name') or '').strip()
+    c = G.create(q['parent'], name, me) if q.get('parent') else G.join(q['folder'], me) if q.get('folder') else Y.accept(q.get('link'), me, name)
     if any(x['id'] == c['id'] for x in confs()): raise ValueError('You are already in that family.')
     first = not confs()
     with lock:
@@ -205,7 +206,7 @@ def join(q):
             want = q.get('all') and not r.get('private') and not (isinstance(r.get('to'), list) and not to and not first)
             save({**r, 'to': to + [c['id']] if want else to})
         option(families=confs() + [c], me=option().get('me') or c['me'], rejoin=False)
-    open_families(); sync(); return {'name': c['name']}
+    open_families(); sync(); return {'name': c['name'], 'id': c['id'], 'folder': c.get('folder', '')}
 def leave(id):
     f = next(f for f in families if f.id == id)
     try: f.ask('/v2/leave', {})
@@ -219,22 +220,47 @@ def family_status():
     L = recipes(); C1 = {c['id']: c for c in confs()}; got = {}
     for f in families:
         for i, c in f.box['recipes'].items():
+            if i in (f.box.get('trash') or {}): continue
             if i in got: got[i]['fams'].append(f.id)
             else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
     return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
-            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me')}, 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock')}, 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < Y.SERVER, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
 def family_do(q):
     f = next((f for f in families if f.id == q.get('family')), None)
     if not f: raise ValueError('You are not in that family.')
-    do = q['do']; host = conf(f.id)['host']
+    do = q['do']; host = conf(f.id).get('host', '')
     if do == 'people': return f.ask('/v2/people')
-    if do in ('invite', 'start'): d = f.ask('/v2/invites', {'kind': 'start' if do == 'start' else 'join', 'note': q.get('note', '')}); return {'link': f"{host}/{'start' if do == 'start' else 'join'}/{d['code']}", 'until': d['until']}
-    if do in ('remove', 'owner'): return f.ask('/v2/people/' + do, {'id': q['who']})
+    if do in ('invite', 'start'): d = f.ask('/v2/invites', {'kind': 'start' if do == 'start' else 'join'}); return {'link': f"{host}/{'start' if do == 'start' else 'join'}/{d['code']}", 'until': d['until']}
+    if do == 'mail': return f.ask('/v2/invites/mail', {'code': q['link'].rsplit('/', 1)[-1], 'email': q['email']})
+    if do in ('trash', 'restore'): d = f.ask(f"/v2/recipes/{rid(q['id'])}/{do}", {}); f.bin(); return d
+    if do in ('close', 'keep'): d = f.ask('/v2/' + do, {'name': q.get('name', '')}); change(f.id, closing=d.get('until', '')); return d
+    if do == 'admin': return admin(f, q)
+    if do in ('remove', 'owner', 'creator'): return f.ask('/v2/people/' + do, {'id': q['who']})
     if do == 'cancel': return f.ask('/v2/invites/cancel', {'id': q['who']})
     if do == 'name': f.ask('/v2/name', {'name': q['name']}); change(f.id, name=q['name'][:60]); return {}
     if do == 'auto': change(f.id, auto=bool(q['on'])); return {}
     if do == 'leave': leave(f.id); return {}
     raise KeyError(do)
+_admin = {}                                                # only ever in memory, and gone after 10 minutes
+def admin(f, q):
+    if q['act'] == 'login': d = f.ask('/v2/admin/login', {'code': q.get('code', '')}); _admin[f.id] = d['session']; return {'until': d['until']}
+    body = None if q['act'] == 'families' else {'family': q['which'], **{k: q[k] for k in ('on', 'name') if k in q}}
+    if q['act'] not in ('families', 'people', 'pause', 'invite', 'keep', 'close'): raise KeyError(q['act'])
+    try: d = f.ask('/v2/admin/' + q['act'], body, more={'X-Admin-Session': _admin.get(f.id, '')})
+    except Y.Login: return {'login': True}
+    if 'code' in d: d = {'link': f"{conf(f.id)['host']}/join/{d['code']}", 'until': d['until']}
+    return d
+def check_server(url):
+    m = re.match(r'\s*(https://[a-z0-9.-]+\.[a-z]+|http://127\.0\.0\.1:\d+)', url or '', re.I)
+    if not m: raise ValueError('That does not look like a server address. It should start with https://')
+    try:
+        with urllib.request.urlopen(urllib.request.Request(m[1] + '/', headers={'User-Agent': 'RecipeBox/' + VERSION}), timeout=15) as r1: t = r1.read(20000).decode('utf-8', 'replace')
+    except urllib.error.HTTPError as e: t = e.read(20000).decode('utf-8', 'replace')
+    except OSError: raise ValueError('That address could not be reached. A new server can take a minute to start, so try again.')
+    if 'Almost ready' in t: raise ValueError('The server is there, but its START_CODE is missing or shorter than 16 characters.')
+    if 'Family recipes' not in t: raise ValueError('Something else is at that address. Check that you copied the right one.')
+    return {'host': m[1]}
+
 def cook(q):
     """One time someone made a recipe: when, how it turned out, and which version it was."""
     with lock:
@@ -311,6 +337,8 @@ def api(path, q):
     if path == 'family': return family_status()
     if path == 'family/sync': sync(q.get('open', '')); return {}
     if path == 'family/join': return join(q)
+    if path == 'family/check': return check_server(q.get('url'))
+    if path == 'family/clouds': return {'places': G.places(), 'found': [x for x in G.find() if x['id'] not in {c['id'] for c in confs()}]}
     if path == 'family/do': return family_do(q)
     if path == 'cooks': return [c for c in cooks() if not c.get('deleted')]
     if path == 'cook': return cook(q)
@@ -356,7 +384,7 @@ def api(path, q):
         if what == 'recipe':
             f = os.path.join(MINE, os.path.basename((jload(os.path.join(REC, rid(q['id']) + '.json'), {}) or {}).get('file') or '?')); pick = f if os.path.isfile(f) else None
         elif 'id' in q: pick = job.found[int(q['id'])]['path']
-        t = pick or {'program': PROGRAM, 'feedback': NOTES}.get(what, MINE)
+        t = pick or {'program': PROGRAM, 'feedback': NOTES, 'family': conf(q.get('family', '')).get('folder') or MINE}.get(what, MINE)
         if sys.platform == 'win32': subprocess.Popen(f'explorer /select,"{t}"' if pick else f'explorer "{t}"')
         else: subprocess.Popen(['xdg-open', os.path.dirname(t) if pick else t])
         return {}
@@ -404,9 +432,15 @@ class H(BaseHTTPRequestHandler):
             msg = str(e) if isinstance(e, ValueError) else f'Something went wrong ({type(e).__name__}: {e})'
             s.out(400, json.dumps({'error': msg}).encode())
 
+def invited():
+    """recipebox://join/host/code, when someone presses the green button on an invitation page."""
+    for a in sys.argv[1:]:
+        m = re.fullmatch(r'recipebox://(join|start)/([a-z0-9.-]+\.[a-z]+)/([A-Za-z0-9_-]{12,200})/?', a, re.I)
+        if m: return f'#invite=https://{m[2]}/{m[1].lower()}/{m[3]}'
+    return ''
 def window():
     if os.environ.get('RECIPEBOX_NOWINDOW'): return
-    url = f'http://127.0.0.1:{PORT}/'
+    url = f'http://127.0.0.1:{PORT}/' + invited()
     for base in (os.environ.get('ProgramFiles(x86)'), os.environ.get('ProgramFiles')):
         for exe in ('Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'):
             p = os.path.join(base or '', exe)

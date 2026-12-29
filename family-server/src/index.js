@@ -1,8 +1,12 @@
 // Shared family recipes. One server can hold many families, each closed to the others.
 // Every person has their own key, made when they accept a one-time invitation. An owner can remove a person,
 // and their key stops working at once. Only fingerprints of keys and invitations are stored, never the real ones.
-// Recipes are add-only: every save is a new version, and there is no code here that changes or deletes one.
-const MAX_SIZE = 100_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7;
+// Every save of a recipe is a new version, and versions are never changed.
+// Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
+// The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
+const MAX_SIZE = 100_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 3;
+const APP = 'https://github.com/TristanG115/recipe-box/releases/latest/download/RecipeBoxSetup.exe';
+const html = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), inDays = n => new Date(Date.now() + n * 864e5).toISOString();
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const fail = (status, error, more) => json({ error, ...more }, status);
 const page = (text, status = 200) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Family recipes</title><body style="font:20px/1.5 sans-serif;max-width:640px;margin:60px auto;padding:0 20px">${text}`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' } });
@@ -18,6 +22,14 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, kind TEXT NOT NULL, family TEXT, role TEXT NOT NULL, by TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL, until TEXT NOT NULL, used TEXT)`,
   `CREATE TABLE IF NOT EXISTS versions (seq INTEGER PRIMARY KEY AUTOINCREMENT, family TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, member TEXT NOT NULL, data TEXT NOT NULL, UNIQUE (family, id, rev))`,
   `CREATE TABLE IF NOT EXISTS cooks (seq INTEGER PRIMARY KEY AUTOINCREMENT, family TEXT NOT NULL, cook TEXT NOT NULL, recipe TEXT NOT NULL, at TEXT NOT NULL, by TEXT NOT NULL, member TEXT NOT NULL, data TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS creators (family TEXT PRIMARY KEY, member TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS trash (family TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL, until TEXT NOT NULL, PRIMARY KEY (family, id))`,
+  `CREATE TABLE IF NOT EXISTS gone (family TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (family, id))`,
+  `CREATE TABLE IF NOT EXISTS closing (family TEXT PRIMARY KEY, by TEXT NOT NULL, at TEXT NOT NULL, until TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS paused (family TEXT PRIMARY KEY, at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, family TEXT NOT NULL, at TEXT NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS guard (id TEXT PRIMARY KEY, n INTEGER NOT NULL, who TEXT NOT NULL DEFAULT '', until TEXT NOT NULL DEFAULT '')`,
+  `CREATE INDEX IF NOT EXISTS events_family ON events (family, seq)`,
   `CREATE INDEX IF NOT EXISTS members_family ON members (family)`,
   `CREATE INDEX IF NOT EXISTS versions_family ON versions (family, seq)`,
   `CREATE INDEX IF NOT EXISTS cooks_family ON cooks (family, seq)`,
@@ -25,15 +37,103 @@ const TABLES = [
 let ready;
 const prepare = db => ready ??= db.batch(TABLES.map(t => db.prepare(t))).catch(e => { ready = undefined; throw e; });
 
+const note = (db, family, who, what) => db.prepare('INSERT INTO events (family, at, who, what) VALUES (?1, ?2, ?3, ?4)').bind(family, now(), who, what).run();
+// the creator is whoever started the family, or whoever they handed it to; if they have left, the longest-standing owner
+const creatorOf = async (db, family) => (await db.prepare(`SELECT id FROM members WHERE family = ?1 AND gone IS NULL AND role = 'owner'
+  ORDER BY (id = (SELECT member FROM creators WHERE family = ?1)) DESC, at, rowid LIMIT 1`).bind(family).first())?.id;
+// the only two places where anything is really deleted, and both check that 30 days have passed
+async function emptyTrash(db, family) {
+  const t = now(), { results } = await db.prepare('SELECT id FROM trash WHERE family = ?1 AND until <= ?2 LIMIT 10').bind(family, t).all();
+  for (const { id } of results) await db.batch([
+    db.prepare('INSERT OR IGNORE INTO gone (family, id, at) SELECT family, id, ?3 FROM trash WHERE family = ?1 AND id = ?2 AND until <= ?3').bind(family, id, t),
+    db.prepare('DELETE FROM versions WHERE family = ?1 AND id = ?2 AND EXISTS (SELECT 1 FROM trash WHERE family = ?1 AND id = ?2 AND until <= ?3)').bind(family, id, t),
+    db.prepare('DELETE FROM cooks WHERE family = ?1 AND recipe = ?2 AND EXISTS (SELECT 1 FROM trash WHERE family = ?1 AND id = ?2 AND until <= ?3)').bind(family, id, t),
+    db.prepare('DELETE FROM trash WHERE family = ?1 AND id = ?2 AND until <= ?3').bind(family, id, t)]);
+}
+async function finishClosing(db) {
+  const t = now(), { results } = await db.prepare('SELECT family FROM closing WHERE until <= ?1 LIMIT 3').bind(t).all();
+  for (const { family } of results) await db.batch([
+    ...['versions', 'cooks', 'trash', 'gone', 'invites', 'events', 'creators', 'paused', 'members'].map(x => db.prepare(`DELETE FROM ${x} WHERE family = ?1 AND EXISTS (SELECT 1 FROM closing WHERE family = ?1 AND until <= ?2)`).bind(family, t)),
+    db.prepare('DELETE FROM families WHERE id = ?1 AND EXISTS (SELECT 1 FROM closing WHERE family = ?1 AND until <= ?2)').bind(family, t),
+    db.prepare('DELETE FROM closing WHERE family = ?1 AND until <= ?2').bind(family, t)]);
+}
+
+// ---- the server owner ----
+async function phoneCode(secret32, step) {                  // the standard 6-digit code that authenticator apps show
+  let bits = ''; for (const c of secret32.toUpperCase().replace(/[^A-Z2-7]/g, '')) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0');
+  const raw = new Uint8Array(Math.floor(bits.length / 8)).map((_, i) => parseInt(bits.slice(i * 8, i * 8 + 8), 2)), msg = new DataView(new ArrayBuffer(8)); msg.setBigUint64(0, BigInt(step));
+  const k = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']), h = new Uint8Array(await crypto.subtle.sign('HMAC', k, msg.buffer)), o = h[19] & 15;
+  return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, '0');
+}
+const adminReady = env => (env.ADMIN_TOTP || '').replace(/[^A-Za-z2-7]/g, '').length >= 32;
+async function admin(req, env, db, me, p, b) {
+  const post = req.method === 'POST', t = now();
+  if (!me.admin) return fail(404, 'Not found');
+  if (!adminReady(env)) return fail(409, 'The extra lock is not set up on this server yet.', { setup: true });
+  if (post && p === '/v2/admin/login') {
+    await db.prepare("INSERT OR IGNORE INTO guard (id, n) VALUES ('tries', 0), ('step', 0)").run();
+    const g = await db.prepare("SELECT * FROM guard WHERE id = 'tries'").first();
+    if (g.n >= 5 && g.until > t) return fail(429, 'Too many wrong codes. Wait 15 minutes.');
+    if (g.n >= 5) await db.prepare("UPDATE guard SET n = 0 WHERE id = 'tries' AND until <= ?1").bind(t).run();
+    // counted before checking, so many guesses at once do not get around the limit
+    await db.prepare("UPDATE guard SET n = n + 1, until = ?1 WHERE id = 'tries'").bind(new Date(Date.now() + 9e5).toISOString()).run();
+    const step = Math.floor(Date.now() / 3e4), given = await print(clean(b.code).replace(/\s/g, ''));
+    for (const s of [step, step - 1, step + 1]) if (given === await print(await phoneCode(env.ADMIN_TOTP, s))) {
+      if (!(await db.prepare("UPDATE guard SET n = ?1 WHERE id = 'step' AND n < ?1").bind(s).run()).meta.changes) break;      // each code works once
+      const session = secret(32), until = new Date(Date.now() + 6e5).toISOString();
+      await db.batch([db.prepare("DELETE FROM guard WHERE id LIKE 's:%' AND until <= ?1").bind(t), db.prepare("UPDATE guard SET n = 0 WHERE id = 'tries'"),
+        db.prepare('INSERT INTO guard (id, n, who, until) VALUES (?1, 0, ?2, ?3)').bind('s:' + await print(session), me.id, until)]);
+      return json({ session, until });
+    }
+    return fail(403, 'That code is not right. Wait for the next one and try again.');
+  }
+  const s = await db.prepare('SELECT 1 FROM guard WHERE id = ?1 AND who = ?2 AND until > ?3').bind('s:' + await print(req.headers.get('X-Admin-Session') || '-'), me.id, t).first();
+  if (!s) return fail(403, 'Enter the code from your phone.', { login: true });
+  if (req.method === 'GET' && p === '/v2/admin/families') {
+    await finishClosing(db);
+    const { results } = await db.prepare(`SELECT f.id, f.name, f.at, (SELECT COUNT(*) FROM members m WHERE m.family = f.id AND m.gone IS NULL) AS people, (SELECT COUNT(DISTINCT v.id) FROM versions v WHERE v.family = f.id) AS recipes,
+      (SELECT MAX(v.at) FROM versions v WHERE v.family = f.id) AS last, (SELECT until FROM closing c WHERE c.family = f.id) AS closing, EXISTS (SELECT 1 FROM paused x WHERE x.family = f.id) AS paused FROM families f ORDER BY f.at`).all();
+    return json({ families: results });
+  }
+  const f = await db.prepare('SELECT id, name FROM families WHERE id = ?1').bind(clean(b.family)).first();
+  if (!post || !f) return fail(404, 'No such family');
+  if (p === '/v2/admin/people') return json({ creator: await creatorOf(db, f.id), people: (await db.prepare('SELECT id, name, role, at FROM members WHERE family = ?1 AND gone IS NULL ORDER BY at').bind(f.id).all()).results });
+  if (p === '/v2/admin/pause') { await (b.on ? db.prepare('INSERT OR IGNORE INTO paused (family, at) VALUES (?1, ?2)').bind(f.id, t) : db.prepare('DELETE FROM paused WHERE family = ?1').bind(f.id)).run(); await note(db, f.id, 'The server owner', b.on ? 'paused the family' : 'unpaused the family'); return json({}); }
+  if (p === '/v2/admin/invite') { await note(db, f.id, 'The server owner', 'made a new owner invitation'); return json(await invite(db, { kind: 'join', family: f.id, role: 'creator', by: 'The server owner' })); }
+  if (p === '/v2/admin/keep') { await db.prepare('DELETE FROM closing WHERE family = ?1').bind(f.id).run(); await note(db, f.id, 'The server owner', 'cancelled deleting the family'); return json({}); }
+  if (p === '/v2/admin/close') {
+    if (clean(b.name) !== f.name) return fail(400, 'Type the name of the family exactly.');
+    if ((await db.prepare('SELECT COUNT(*) AS n FROM closing WHERE at > ?1').bind(inDays(-1)).first()).n >= 3) return fail(429, 'Only 3 families can be deleted in a day. This protects everyone if a key is ever stolen.');
+    const until = inDays(TRASH_DAYS); await db.prepare('INSERT OR IGNORE INTO closing (family, by, at, until) VALUES (?1, ?2, ?3, ?4)').bind(f.id, 'The server owner', t, until).run();
+    await note(db, f.id, 'The server owner', 'asked for the family to be deleted in 30 days'); return json({ until });
+  }
+  return fail(405, 'Not allowed');
+}
+
+// ---- email, only if the person who runs the server has set it up ----
+const canMail = env => !!(env.RESEND_KEY && env.MAIL_FROM);
+async function mail(env, db, F, to, me, family, link) {
+  if (!/^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(to) || to.length > 200) return 'That does not look like an email address.';
+  const day = 'mail:' + F + now().slice(0, 10); await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(day, inDays(2)).run();
+  if (!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < 20').bind(day).run()).meta.changes) return 'Only 20 invitations can be emailed in a day.';
+  const say = `${me} invited you to share recipes with ${family} in Recipe Box.`;
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject: `${me} invited you to ${family}`,
+    text: `${say}\n\nOpen this link to join:\n${link}\n\nIt works once, for ${DAYS} days. If you do not know ${me}, ignore this email.`,
+    html: `<div style="font:18px/1.5 sans-serif"><p>${html(say)}</p><p><a href="${html(link)}" style="background:#3e5c22;color:#fff;padding:14px 22px;border-radius:8px;text-decoration:none;font-weight:bold">Join ${html(family)}</a></p><p>It works once, for ${DAYS} days. If you do not know ${html(me)}, ignore this email.</p></div>` }) });
+  return r.ok ? '' : 'The email could not be sent. Copy the link instead.';
+}
+
 async function invite(db, { kind, family = null, role = 'member', by, note = '' }) {
   const code = secret(18), until = new Date(Date.now() + DAYS * 864e5).toISOString();
   await db.prepare('INSERT INTO invites (code, kind, family, role, by, note, at, until) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(await print(code), kind, family, role, by, note, now(), until).run();
   return { code, until };
 }
-async function join(db, family, me, role, admin) {
+async function join(db, family, me, role, admin, creator) {
+  if (role === 'creator') { role = 'owner'; creator = true; await note(db, family.id, me, 'joined, and is now in charge of the family'); }      // a replacement for someone who lost their computer
   const key = secret(32), id = newId();
   await db.prepare('INSERT INTO members (id, family, name, key, role, admin, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(id, family.id, me, await print(key), role, admin ? 1 : 0, now()).run();
-  return json({ family, key, role, admin: !!admin, me });
+  if (creator) await db.prepare('INSERT OR REPLACE INTO creators (family, member) VALUES (?1, ?2)').bind(family.id, id).run(); else await note(db, family.id, me, 'joined');
+  return json({ family, key, role, admin: !!admin, creator: !!creator, me });
 }
 const out = r => ({ id: r.id, rev: r.rev, seq: r.seq, at: r.at, by: r.by, data: JSON.parse(r.data) });
 
@@ -46,8 +146,18 @@ async function handle(req, env) {
   const url = new URL(req.url), p = url.pathname, db = env.DB, get = req.method === 'GET', post = req.method === 'POST';
   if (!env.START_CODE || env.START_CODE.length < 16) return page('<h1>Almost ready</h1><p>Add a secret named START_CODE with at least 16 characters.</p>', 503);
   if (p === '/') return page('<h1>Family recipes</h1><p>This server is running. It is private: you need an invitation from the family to get in.</p>');
-  // opening the link must not use it up, because chat apps open links to preview them
-  if (/^\/(join|start)\//.test(p)) return page('<h1>You have an invitation</h1><p>In Recipe Box, open <b>Settings</b>, find <b>Families</b>, and paste this page\u2019s address there. It works once.</p>');
+  // opening the link only shows it; it is used up when the person joins inside the app, because chat apps open links to preview them
+  const land = p.match(/^\/(join|start)\/([A-Za-z0-9_-]{12,200})\/?$/);
+  if (land && get) {
+    await prepare(db); const start = land[1] === 'start';
+    const i = await db.prepare('SELECT i.*, f.name FROM invites i LEFT JOIN families f ON f.id = i.family WHERE i.code = ?1 AND i.kind = ?2').bind(await print(land[2]), land[1]).first();
+    if (!i && !start) return page('<h1>That link is not right</h1><p>Check that you copied all of it, or ask for a new one.</p>', 404);
+    if (i && (i.used || i.until <= now())) return page('<h1>This invitation has been used or has run out</h1><p>Each one works once. Ask for a new one.</p>', 410);
+    const go = `recipebox://${land[1]}/${url.host}/${land[2]}`, b1 = 'display:block;text-align:center;padding:18px;border-radius:10px;font-weight:bold;text-decoration:none;margin:14px 0;';
+    return page(`<h1>${start ? 'Start your own family' : `Join ${html(i.name)}`}</h1><p>${i ? html(i.by) + ' invited you to ' : 'You can '}${start ? 'start a private place for your family\u2019s recipes.' : 'share recipes in Recipe Box.'}</p>
+      <a href="${html(go)}" style="${b1}background:#3e5c22;color:#fff">Open in Recipe Box</a><p><b>New to Recipe Box?</b> It is free, for Windows. Install it first, then come back to this page and press the green button.</p><a href="${APP}" style="${b1}border:2px solid #3e5c22;color:#2d4517">Get Recipe Box</a>
+      <p style="color:#55604f;font-size:16px">If the button does nothing, copy this page\u2019s address. In Recipe Box, open Settings and help, choose Join a family, and paste it there.</p>`);
+  }
   if (!p.startsWith('/v2/')) return fail(404, 'Not found');
   const text = req.body ? await req.text() : '';
   if (text.length > MAX_SIZE) return fail(413, 'That is too long to share.');
@@ -57,13 +167,13 @@ async function handle(req, env) {
   if (post && (p === '/v2/start' || p === '/v2/join')) {
     const me = clean(b.me), kind = p.slice(4), code = clean(b.code, 200), fp = await print(code), t = now();
     if (!me) return fail(400, 'Type your name first.');
-    const admin = kind === 'start' && fp === await print(env.START_CODE), name = clean(b.name);
+    const isStarter = kind === 'start' && fp === await print(env.START_CODE), name = clean(b.name);
     if (kind === 'start') {
       if (!name) return fail(400, 'Give the family a name.');
       if ((await db.prepare('SELECT COUNT(*) AS n FROM families').first()).n >= MAX_FAMILIES) return fail(403, 'This server is full.');
     }
-    const inv = admin ? null : await db.prepare('SELECT * FROM invites WHERE code = ?1 AND kind = ?2 AND used IS NULL AND until > ?3').bind(fp, kind, t).first();
-    if (!admin && !inv) return fail(403, 'That invitation has been used, has run out, or is not right. Ask for a new one.');
+    const inv = isStarter ? null : await db.prepare('SELECT * FROM invites WHERE code = ?1 AND kind = ?2 AND used IS NULL AND until > ?3').bind(fp, kind, t).first();
+    if (!isStarter && !inv) return fail(403, 'That invitation has been used, has run out, or is not right. Ask for a new one.');
     if (kind === 'join') {
       const { results: M } = await db.prepare('SELECT name FROM members WHERE family = ?1 AND gone IS NULL').bind(inv.family).all();
       if (M.length >= MAX_PEOPLE) return fail(403, 'This family is full.');
@@ -73,13 +183,13 @@ async function handle(req, env) {
     if (inv && !(await db.prepare('UPDATE invites SET used = ?2 WHERE code = ?1 AND used IS NULL').bind(fp, t).run()).meta.changes) return fail(403, 'That invitation has already been used.');
     if (kind === 'join') return join(db, await db.prepare('SELECT id, name FROM families WHERE id = ?1').bind(inv.family).first(), me, inv.role, false);
     const f = { id: newId(), name }; await db.prepare('INSERT INTO families (id, name, at) VALUES (?1, ?2, ?3)').bind(f.id, name, t).run();
-    return join(db, f, me, 'owner', admin);
+    await note(db, f.id, me, 'started the family'); return join(db, f, me, 'owner', isStarter, true);
   }
   // for the person who runs the server, if a family loses its only owner
   if (post && p === '/v2/recover') {
     if (await print(clean(b.code, 200)) !== await print(env.START_CODE)) return fail(403, 'Not allowed');
     const f = await db.prepare('SELECT id, name FROM families WHERE id = ?1').bind(clean(b.family)).first();
-    return f ? json({ family: f, ...await invite(db, { kind: 'join', family: f.id, role: 'owner', by: 'server' }) }) : fail(404, 'No such family');
+    return f ? json({ family: f, ...await invite(db, { kind: 'join', family: f.id, role: 'creator', by: 'server' }) }) : fail(404, 'No such family');
   }
 
   const key = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
@@ -87,18 +197,43 @@ async function handle(req, env) {
   if (!me) return fail(401, 'You are not in this family any more. Ask an owner for a new invitation.', { gone: true });
   const F = me.family, owner = me.role === 'owner', people = async () => (await db.prepare('SELECT id, name, role, at FROM members WHERE family = ?1 AND gone IS NULL ORDER BY at').bind(F).all()).results;
 
-  if (get && p === '/v2/me') return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin });
-  if (get && p === '/v2/people') return json({ you: me.id, people: await people(), invites: owner ? (await db.prepare('SELECT substr(code, 1, 16) AS id, note, by, until FROM invites WHERE family = ?1 AND kind = \'join\' AND used IS NULL AND until > ?2 ORDER BY at').bind(F, now()).all()).results : [] });
+  if (p.startsWith('/v2/admin/')) return admin(req, env, db, me, p, b);
+  const top = await creatorOf(db, F), creator = top === me.id, paused = !!await db.prepare('SELECT 1 FROM paused WHERE family = ?1').bind(F).first();
+  if (get && p === '/v2/me') {
+    await finishClosing(db); const c = await db.prepare('SELECT until FROM closing WHERE family = ?1').bind(F).first();
+    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused });
+  }
+  if (!get && paused && p !== '/v2/keep' && p !== '/v2/leave') return fail(403, 'The person who runs this server has paused this family. Your recipes are safe.');
+  if (get && p === '/v2/people') return json({ you: me.id, creator: top, people: await people(), events: owner ? (await db.prepare('SELECT at, who, what FROM events WHERE family = ?1 ORDER BY seq DESC LIMIT 40').bind(F).all()).results : [], invites: owner ? (await db.prepare('SELECT substr(code, 1, 16) AS id, note, by, until FROM invites WHERE family = ?1 AND kind = \'join\' AND used IS NULL AND until > ?2 ORDER BY at').bind(F, now()).all()).results : [] });
   if (post && p === '/v2/invites') {
     if (b.kind === 'start') return me.admin ? json(await invite(db, { kind: 'start', by: me.name, note: clean(b.note) })) : fail(403, 'Only the person who runs this server can do that.');
-    return owner ? json(await invite(db, { kind: 'join', family: F, by: me.name, note: clean(b.note) })) : fail(403, 'Only an owner can invite people.');
+    if (!owner) return fail(403, 'Only an owner can invite people.');
+    const v = await invite(db, { kind: 'join', family: F, by: me.name, note: clean(b.note) }); await note(db, F, me.name, 'made an invitation'); return json(v);
+  }
+  if (post && p === '/v2/invites/mail') {
+    if (!owner || !canMail(env)) return fail(403, 'This server does not send email.');
+    if (!await db.prepare('SELECT 1 FROM invites WHERE code = ?1 AND family = ?2 AND used IS NULL AND until > ?3').bind(await print(clean(b.code, 200)), F, now()).first()) return fail(404, 'That invitation has been used or has run out.');
+    const no = await mail(env, db, F, clean(b.email, 200), me.name, me.family_name, `${url.origin}/join/${clean(b.code, 200)}`); return no ? fail(400, no) : json({});
   }
   if (post && ['/v2/invites/cancel', '/v2/people/remove', '/v2/people/owner', '/v2/name'].includes(p) && !owner) return fail(403, 'Only an owner can do that.');
   if (post && p === '/v2/invites/cancel') { await db.prepare('UPDATE invites SET used = ?3 WHERE family = ?1 AND substr(code, 1, 16) = ?2 AND used IS NULL').bind(F, clean(b.id), 'cancelled').run(); return json({}); }
   if (post && p === '/v2/name') { const n = clean(b.name); if (!n) return fail(400, 'Give the family a name.'); await db.prepare('UPDATE families SET name = ?2 WHERE id = ?1').bind(F, n).run(); return json({}); }
+  if (post && ['/v2/people/creator', '/v2/close', '/v2/keep'].includes(p) && !creator) return fail(403, 'Only the person who created this family can do that.');
+  if (post && p === '/v2/people/creator') {
+    const who = clean(b.id); if (!(await db.prepare("UPDATE members SET role = 'owner' WHERE family = ?1 AND id = ?2 AND gone IS NULL").bind(F, who).run()).meta.changes) return fail(404, 'No such person');
+    await db.prepare('INSERT OR REPLACE INTO creators (family, member) VALUES (?1, ?2)').bind(F, who).run(); await note(db, F, me.name, 'handed the family to ' + ((await people()).find(m => m.id === who)?.name || '')); return json({});
+  }
+  if (post && p === '/v2/close') {
+    if (clean(b.name) !== me.family_name) return fail(400, 'Type the name of the family exactly.');
+    const until = inDays(TRASH_DAYS); await db.prepare('INSERT OR IGNORE INTO closing (family, by, at, until) VALUES (?1, ?2, ?3, ?4)').bind(F, me.name, now(), until).run(); await note(db, F, me.name, 'asked for the family to be deleted in 30 days'); return json({ until });
+  }
+  if (post && p === '/v2/keep') { await db.prepare('DELETE FROM closing WHERE family = ?1').bind(F).run(); await note(db, F, me.name, 'cancelled deleting the family'); return json({}); }
   if (post && p === '/v2/people/owner') { await db.prepare("UPDATE members SET role = 'owner' WHERE family = ?1 AND id = ?2 AND gone IS NULL").bind(F, clean(b.id)).run(); return json({}); }
   if (post && (p === '/v2/people/remove' || p === '/v2/leave')) {
-    const who = p === '/v2/leave' ? me.id : clean(b.id), all = await people();
+    const who = p === '/v2/leave' ? me.id : clean(b.id), all = await people(), them = all.find(m => m.id === who);
+    if (!them) return fail(404, 'No such person');
+    if (who !== me.id && (who === top || (them.role === 'owner' && !creator))) return fail(403, 'Only the person who created this family can remove an owner.');
+    await note(db, F, me.name, who === me.id ? 'left' : 'removed ' + them.name);
     if (all.length > 1 && !all.some(m => m.role === 'owner' && m.id !== who)) return fail(409, 'Make someone else an owner first, so the family still has one.');
     await db.prepare('UPDATE members SET gone = ?3 WHERE family = ?1 AND id = ?2 AND gone IS NULL').bind(F, who, now()).run(); return json({});
   }
@@ -113,11 +248,26 @@ async function handle(req, env) {
       AND NOT EXISTS (SELECT 1 FROM versions n WHERE n.family = r.family AND n.id = r.id AND n.rev > r.rev) ORDER BY seq LIMIT 50`).bind(F, after).all();
     return json({ recipes: results.map(out), more: results.length === 50 });
   }
+  // the trash
+  if (get && p === '/v2/trash') {
+    await emptyTrash(db, F);
+    return json({ trash: (await db.prepare('SELECT id, title, by, at, until FROM trash WHERE family = ?1 ORDER BY at DESC LIMIT 500').bind(F).all()).results, gone: (await db.prepare('SELECT id FROM gone WHERE family = ?1').bind(F).all()).results.map(x => x.id) });
+  }
+  const x = p.match(/^\/v2\/recipes\/([a-z0-9]{6,40})\/(trash|restore)$/);
+  if (x && post) {
+    if (!creator) return fail(403, 'Only the person who created this family can delete a recipe or bring it back.');
+    if (x[2] === 'restore') { const was = await db.prepare('SELECT title FROM trash WHERE family = ?1 AND id = ?2').bind(F, x[1]).first(); if (!was) return fail(404, 'That recipe is not in the trash.'); await db.prepare('DELETE FROM trash WHERE family = ?1 AND id = ?2').bind(F, x[1]).run(); await note(db, F, me.name, 'brought back ' + was.title); return json({}); }
+    const v = await db.prepare('SELECT data FROM versions WHERE family = ?1 AND id = ?2 ORDER BY rev DESC LIMIT 1').bind(F, x[1]).first(); if (!v) return fail(404, 'No such recipe');
+    const title = clean(JSON.parse(v.data).title, 200), until = inDays(TRASH_DAYS);
+    if ((await db.prepare('INSERT OR IGNORE INTO trash (family, id, title, by, at, until) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(F, x[1], title, me.name, now(), until).run()).meta.changes) await note(db, F, me.name, 'deleted ' + title);
+    return json({ until });
+  }
   const m = p.match(/^\/v2\/recipes\/([a-z0-9]{6,40})(\/versions)?$/);
   if (m && m[2] && get) return json({ versions: (await db.prepare('SELECT * FROM versions WHERE family = ?1 AND id = ?2 ORDER BY rev DESC LIMIT 200').bind(F, m[1]).all()).results.map(out) });
   if (m && !m[2] && req.method === 'PUT') {
     const d = b.data, base = b.base;
     if (!d || typeof d !== 'object' || Array.isArray(d) || typeof d.title !== 'string' || !d.title.trim() || !Number.isInteger(base) || base < 0) return fail(400, 'Not a recipe');
+    if (await db.prepare('SELECT 1 FROM trash WHERE family = ?1 AND id = ?2 UNION SELECT 1 FROM gone WHERE family = ?1 AND id = ?2').bind(F, m[1]).first()) return fail(410, 'That recipe was deleted from this family.');
     if (await busy('versions')) return fail(429, 'Too many changes today. Try again tomorrow.');
     // only goes in when it builds on the newest version, so two people cannot overwrite each other
     let done = { meta: { changes: 0 } };
@@ -125,8 +275,8 @@ async function handle(req, env) {
       done = await db.prepare(`INSERT INTO versions (family, id, rev, at, by, member, data) SELECT ?1, ?2, ?3 + 1, ?4, ?5, ?6, ?7
         WHERE COALESCE((SELECT MAX(rev) FROM versions WHERE family = ?1 AND id = ?2), 0) = ?3`).bind(F, m[1], base, now(), me.name, me.id, JSON.stringify(d)).run();
     } catch (e) { if (!/UNIQUE/.test(String(e))) throw e; }
-    const top = await db.prepare('SELECT * FROM versions WHERE family = ?1 AND id = ?2 ORDER BY rev DESC LIMIT 1').bind(F, m[1]).first();
-    return done.meta.changes ? json(out(top)) : fail(409, 'Someone else changed this first.', { current: top && out(top) });
+    const newest = await db.prepare('SELECT * FROM versions WHERE family = ?1 AND id = ?2 ORDER BY rev DESC LIMIT 1').bind(F, m[1]).first();
+    return done.meta.changes ? json(out(newest)) : fail(409, 'Someone else changed this first.', { current: newest && out(newest) });
   }
 
   // the log of times a recipe was made

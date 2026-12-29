@@ -2,6 +2,13 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.4.0 - 2026-12-28
+- Start a family with step-by-step help, on your own free server or in a shared Google Drive, OneDrive or Dropbox folder.
+- Invite someone with one line you can copy, or by email. They press one button to join.
+- Only the person who created a family can delete a recipe from it. It waits 30 days in the trash and can be brought back.
+- See everyone in a family and what has happened in it.
+- The person who runs a server can look after all its families, with a second lock on their phone.
+
 ## 1.3.0 - 2026-12-28
 - Write down each time you make a recipe, how it turned out, and a score out of 5.
 - Find your 5-star recipes with Filter and sort, and see which change earned the better score.

@@ -6,7 +6,14 @@
 AppId={{7D0B8B52-6E0F-4B4B-9E1C-5B0C1D7A2F31}
 AppName=Recipe Box
 AppVersion={#AppVersion}
-AppPublisher=Recipe Box
+AppPublisher=TristanG115
+AppPublisherURL=https://github.com/TristanG115/recipe-box
+AppSupportURL=https://github.com/TristanG115/recipe-box/issues
+AppCopyright=TristanG115, MIT License
+VersionInfoVersion={#AppVersion}
+VersionInfoCompany=TristanG115
+VersionInfoDescription=Recipe Box Setup
+VersionInfoProductName=Recipe Box
 DefaultDirName={%USERPROFILE}\Recipe Box Program
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
@@ -43,6 +50,12 @@ Source: "..\dist\Recipe Box\*"; DestDir: "{app}"; Flags: ignoreversion recursesu
 [Icons]
 Name: "{userdesktop}\Recipe Box"; Filename: "{app}\Recipe Box.exe"
 Name: "{userprograms}\Recipe Box"; Filename: "{app}\Recipe Box.exe"
+
+[Registry]
+; lets the button on an invitation page open the app
+Root: HKCU; Subkey: "Software\Classes\recipebox"; ValueType: string; ValueData: "Recipe Box invitation"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\recipebox"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\recipebox\shell\open\command"; ValueType: string; ValueData: """{app}\Recipe Box.exe"" ""%1"""
 
 [Run]
 Filename: "{app}\Recipe Box.exe"; Description: "Open Recipe Box now"; Flags: postinstall nowait skipifsilent

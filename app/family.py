@@ -3,9 +3,11 @@ Nothing is ever lost: the server keeps every version, and if two people change t
 the other version is kept here as a separate recipe."""
 import os, re, json, hashlib, threading, time, urllib.request, urllib.error
 from version import VERSION
+from folderhost import Folder
 TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web')
 LATER = ('intro', 'sub', 'calories', 'cal')               # fields added over time; empty ones do not count as a change
 LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{12,200})/?', re.I)
+SERVER = 3                                                 # the newest server this app knows; older ones still work
 state = {'busy': False, 'last': 0}
 _lock = threading.Lock()
 
@@ -38,25 +40,27 @@ def tidy_cook(c):
     return {'date': d if re.fullmatch(r'\d{4}-\d\d-\d\d', d) else '', 'stars': st if isinstance(st, int) and 0 <= st <= 5 else 0, 'note': _s(c.get('note'), 2000), 'ver': _s(c.get('ver'), 40), 'deleted': bool(c.get('deleted'))}
 
 class Gone(ValueError): pass
-def call(host, path, body=None, key='', method=None):
+class Login(ValueError): pass
+def call(host, path, body=None, key='', method=None, more=None):
     q = urllib.request.Request(host + path, json.dumps(body).encode() if body is not None else None, method=method or ('POST' if body is not None else 'GET'),
-        headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/' + VERSION})
+        headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/' + VERSION, **(more or {})})
     try:
         with urllib.request.urlopen(q, timeout=20) as f: return json.load(f)
     except urllib.error.HTTPError as e:
         try: d = json.load(e)
         except ValueError: d = {}
         if e.code == 409 and 'current' in d: return d
+        if d.get('login'): raise Login(d['error'])
         raise (Gone if d.get('gone') else ValueError)(d.get('error') or 'The family server had a problem. It will try again later.')
     except (OSError, ValueError): raise ValueError('The family recipes could not be reached. It will try again later.')
 
 def accept(link, me, name=''):
     """Turns an invitation into this person's own key."""
-    m = LINK.fullmatch((link or '').strip())
+    m = LINK.search((link or '').strip())                  # a whole pasted message is fine, as long as the link is in it
     if not m: raise ValueError('That is not an invitation link. It should have /join/ or /start/ in it.')
     if not (me or '').strip(): raise ValueError('Type your name first, so the family knows who you are.')
     d = call(m[1], '/v2/' + m[2].lower(), {'code': m[3], 'me': me.strip(), 'name': name})
-    return {'id': d['family']['id'], 'name': d['family']['name'], 'host': m[1], 'key': d['key'], 'role': d['role'], 'admin': d['admin'], 'me': d['me'], 'auto': True}
+    return {'id': d['family']['id'], 'name': d['family']['name'], 'host': m[1], 'key': d['key'], 'role': d['role'], 'admin': d['admin'], 'creator': bool(d.get('creator')), 'me': d['me'], 'auto': True}
 
 class Family:
     """One family. env offers: load, save, new_id, conf(id), change(id, **), reasons, sent, cooks, save_cooks."""
@@ -68,11 +72,22 @@ class Family:
     def keep(s):
         with open(s.path + '.tmp', 'w', encoding='utf-8') as f: json.dump(s.box, f, ensure_ascii=False)
         os.replace(s.path + '.tmp', s.path)
-    def ask(s, path, body=None, method=None): c = s.env.conf(s.id); return call(c['host'], path, body, c['key'], method)
+    def ask(s, path, body=None, method=None, more=None):
+        c = s.env.conf(s.id)
+        if c.get('folder'): return Folder(c['folder'], c['member']).ask(path, body, method)
+        return call(c['host'], path, body, c['key'], method, more)
+    def off(s): return {*(s.box.get('trash') or {}), *(s.box.get('gone') or [])}
+    def bin(s):
+        """What the family's creator has deleted. It stays in the trash for 30 days."""
+        d = s.ask('/v2/trash'); s.box['trash'] = {x['id']: {k: str(x.get(k) or '')[:200] for k in ('title', 'by', 'until')} for x in d['trash']}; s.box['gone'] = [str(x)[:40] for x in d['gone']]
+        for i in s.box['gone']: s.box['recipes'].pop(i, None)
+        for r in s.env.load():                             # a copy on this computer is this person's own, so it stays
+            if r['id'] in s.box['gone'] and s.wants(r): s.env.save({**r, 'to': [x for x in r['to'] if x != s.id], 'families': {k: v for k, v in (r.get('families') or {}).items() if k != s.id}})
+        s.keep()
     def known(s, r): return (r.get('families') or {}).get(s.id) or {'rev': 0, 'hash': ''}
     def wants(s, r): return s.id in (r.get('to') or [])
     def base(s, id): c = s.box['recipes'].get(id); return {'rev': c['rev'], 'hash': mark(c['data'])} if c else None
-    def waiting(s, L): return [r for r in L if s.wants(r) and complete(r) and s.known(r)['hash'] != mark(r)]
+    def waiting(s, L): o = s.off(); return [r for r in L if s.wants(r) and r['id'] not in o and complete(r) and s.known(r)['hash'] != mark(r)]
     def linked(s, r, rev, h): return {**r, 'families': {**(r.get('families') or {}), s.id: {'rev': rev, 'hash': h}}}
     def pull(s):
         while True:
@@ -86,7 +101,7 @@ class Family:
         """Bring newer family versions into the copies on this computer."""
         for r in s.env.load():
             c = s.box['recipes'].get(r['id'])
-            if not c or not s.wants(r) or r['id'] == skip: continue
+            if not c or not s.wants(r) or r['id'] == skip or r['id'] in (s.box.get('trash') or {}): continue
             f = s.known(r); mine, theirs = mark(r), mark(c['data'])
             if mine == theirs:
                 if f != {'rev': c['rev'], 'hash': mine}: s.env.save(s.linked(r, c['rev'], mine))
@@ -123,8 +138,10 @@ class Family:
             s.env.save_cooks([{**x, 'sent': {**(x.get('sent') or {}), s.id: h}} if x['id'] == c['id'] else x for x in s.env.cooks()])
     def sync(s, skip=''):
         try:
-            d = s.ask('/v2/me'); s.env.change(s.id, name=str(d['family']['name'])[:60], role=d['role'], admin=d['admin'], me=str(d['me'])[:60])
-            s.pull(); s.settle(skip); s.push(); s.settle(skip); s.cooks(); s.error = ''
+            d = s.ask('/v2/me'); s.env.change(s.id, name=str(d['family']['name'])[:60], role=d['role'], admin=d['admin'], me=str(d['me'])[:60], creator=bool(d.get('creator')), server=int(d.get('server') or 2), mail=bool(d.get('mail')), lock=bool(d.get('lock')), closing=str(d.get('closing') or '')[:40], paused=bool(d.get('paused')))
+            s.pull()
+            if (d.get('server') or 2) >= 3: s.bin()
+            s.settle(skip); s.push(); s.settle(skip); s.cooks(); s.error = ''
         except ValueError as e: s.error = str(e)
         except Exception as e: s.error = f'The family recipes had a problem ({type(e).__name__}).'
 

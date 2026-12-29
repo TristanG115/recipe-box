@@ -122,3 +122,4 @@ button.path{display:inline;padding:2px 0;font-weight:400;font-size:16px;color:va
 .fgrid{grid-template-columns:repeat(7,minmax(0,1fr))}.narrow .fgrid{grid-template-columns:repeat(4,1fr)}
 .tiny .withside .cols{grid-template-columns:minmax(0,1fr)}.tiny .hd h1{font-size:28px}.tiny .fgrid{grid-template-columns:repeat(3,1fr)}.tiny .empty .ways{grid-template-columns:1fr}
 [hidden]{display:none!important}.withside aside{display:flex;flex-direction:column}.withside aside>*{flex:none}.old1 #rp{order:-1}.narrow .withside aside{display:grid}
+.steps{padding-left:28px;margin:14px 0}.steps>li{padding:10px 0 12px 6px}.steps>li::marker{font-weight:700;color:var(--leaf)}.ways+#de{margin:0}#dlg .where .row{gap:10px}
