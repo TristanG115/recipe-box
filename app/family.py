@@ -1,70 +1,82 @@
-"""Keeps local recipes and the shared family collection in step.
+"""Keeps local recipes and shared family collections in step. A person can be in several families.
 Nothing is ever lost: the server keeps every version, and if two people change the same recipe
 the other version is kept here as a separate recipe."""
 import os, re, json, hashlib, threading, time, urllib.request, urllib.error
 from version import VERSION
-TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'author', 'made', 'updated', 'web')
-LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/join/([^/\s]{12,200})', re.I)
-state = {'busy': False, 'error': '', 'last': 0}
+TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web')
+LATER = ('intro', 'sub', 'calories', 'cal')               # fields added over time; empty ones do not count as a change
+LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{12,200})/?', re.I)
+state = {'busy': False, 'last': 0}
 _lock = threading.Lock()
 
+def _s(v, n=20000): return v[:n] if isinstance(v, str) else str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else ''
 def tidy(r):
     """Only known fields, in the right shape. Used on anything that came from someone else."""
-    s = lambda v, n=20000: v[:n] if isinstance(v, str) else str(v) if isinstance(v, (int, float)) else ''
     d = lambda v: [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
-    o = {k: s(r.get(k)) for k in TEXT}; o['title'] = o['title'][:200].strip() or 'Untitled recipe'
+    o = {k: _s(r.get(k)) for k in TEXT}; o['title'] = o['title'][:200].strip() or 'Untitled recipe'
     if not re.match(r'https?://', o['web']): o['web'] = ''
-    o['ingredients'] = [{k: s(i.get(k), 500) for k in ('amount', 'unit', 'item')} for i in d(r.get('ingredients'))[:300]]
-    o['steps'] = [s(x) for x in r.get('steps')[:300]] if isinstance(r.get('steps'), list) else []
-    o['editors'] = [{k: s(e.get(k), 80) for k in ('name', 'date')} | ({'note': s(e.get('note'), 500)} if e.get('note') else {}) for e in d(r.get('editors'))[:60]]
+    o['ingredients'] = [{k: _s(i.get(k), 500) for k in ('amount', 'unit', 'item')} for i in d(r.get('ingredients'))[:300]]
+    o['steps'] = [_s(x) for x in r.get('steps')[:300]] if isinstance(r.get('steps'), list) else []
+    o['editors'] = [{k: _s(e.get(k), 80) for k in ('name', 'date')} | ({'note': _s(e.get('note'), 500)} if e.get('note') else {}) for e in d(r.get('editors'))[:60]]
+    c = r.get('cal'); o['cal'] = {_s(k, 600): v for k, v in list(c.items())[:300] if isinstance(v, (int, float)) and 0 <= v < 1e6} if isinstance(c, dict) else {}
     return o
 
 BODY = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'ingredients', 'steps', 'notes', 'nutrition')
 def body(r):
     """What counts as the recipe itself, for its history."""
     c = shared(r); return {k: c[k] for k in BODY}
+def body_mark(r): return hashlib.md5(json.dumps(body(r), sort_keys=True).encode()).hexdigest()[:16]
 
 def shared(r):
     """The part of a recipe the family sees. Page look and file locations stay on this computer."""
     o = tidy(r); o['ingredients'] = [i for i in o['ingredients'] if i['item'] or i['amount']]
     o['steps'] = [x for x in o['steps'] if x.strip()]; o['editors'] = [e for e in o['editors'] if e['name']]; return o
-def mark(r): return hashlib.md5(json.dumps({k: v for k, v in shared(r).items() if v or k not in ('intro', 'sub')}, sort_keys=True).encode()).hexdigest()
+def mark(r): return hashlib.md5(json.dumps({k: v for k, v in shared(r).items() if v or k not in LATER}, sort_keys=True).encode()).hexdigest()
 def complete(r): c = shared(r); return c['title'] != 'Untitled recipe' and bool(c['ingredients'] or c['steps'])
+def tidy_cook(c):
+    st = c.get('stars'); d = _s(c.get('date'), 10)
+    return {'date': d if re.fullmatch(r'\d{4}-\d\d-\d\d', d) else '', 'stars': st if isinstance(st, int) and 0 <= st <= 5 else 0, 'note': _s(c.get('note'), 2000), 'ver': _s(c.get('ver'), 40), 'deleted': bool(c.get('deleted'))}
 
-def call(link, path, body=None):
-    m = LINK.fullmatch(link or '')
-    if not m: raise ValueError('That is not a family link. It should have /join/ in it.')
-    q = urllib.request.Request(m[1] + path, json.dumps(body).encode() if body is not None else None, method='PUT' if body is not None else 'GET',
-        headers={'Authorization': 'Bearer ' + m[2], 'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/' + VERSION})
+class Gone(ValueError): pass
+def call(host, path, body=None, key='', method=None):
+    q = urllib.request.Request(host + path, json.dumps(body).encode() if body is not None else None, method=method or ('POST' if body is not None else 'GET'),
+        headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/' + VERSION})
     try:
         with urllib.request.urlopen(q, timeout=20) as f: return json.load(f)
     except urllib.error.HTTPError as e:
         try: d = json.load(e)
         except ValueError: d = {}
-        if e.code == 409: return d
-        raise ValueError(d.get('error') or 'The family server had a problem. It will try again later.')
+        if e.code == 409 and 'current' in d: return d
+        raise (Gone if d.get('gone') else ValueError)(d.get('error') or 'The family server had a problem. It will try again later.')
     except (OSError, ValueError): raise ValueError('The family recipes could not be reached. It will try again later.')
 
+def accept(link, me, name=''):
+    """Turns an invitation into this person's own key."""
+    m = LINK.fullmatch((link or '').strip())
+    if not m: raise ValueError('That is not an invitation link. It should have /join/ or /start/ in it.')
+    if not (me or '').strip(): raise ValueError('Type your name first, so the family knows who you are.')
+    d = call(m[1], '/v2/' + m[2].lower(), {'code': m[3], 'me': me.strip(), 'name': name})
+    return {'id': d['family']['id'], 'name': d['family']['name'], 'host': m[1], 'key': d['key'], 'role': d['role'], 'admin': d['admin'], 'me': d['me'], 'auto': True}
+
 class Family:
-    def __init__(s, path, load, save, new_id, options, reasons=lambda id: '', sent=lambda id: None):
-        s.path, s.load, s.save, s.new_id, s.options, s.reasons, s.sent = path, load, save, new_id, options, reasons, sent
+    """One family. env offers: load, save, new_id, conf(id), change(id, **), reasons, sent, cooks, save_cooks."""
+    def __init__(s, id, folder, env):
+        s.id, s.env, s.error = id, env, ''; s.path = os.path.join(folder, f'family {id}.json')
         try:
-            with open(path, encoding='utf-8') as f: s.box = json.load(f)
-        except (OSError, ValueError): s.box = {'after': 0, 'recipes': {}}
+            with open(s.path, encoding='utf-8') as f: s.box = json.load(f)
+        except (OSError, ValueError): s.box = {'after': 0, 'cooks': 0, 'recipes': {}}
     def keep(s):
         with open(s.path + '.tmp', 'w', encoding='utf-8') as f: json.dump(s.box, f, ensure_ascii=False)
         os.replace(s.path + '.tmp', s.path)
-    def forget(s): s.box = {'after': 0, 'recipes': {}}; s.keep()
-    def base(s, id):
-        c = s.box['recipes'].get(id); return {'rev': c['rev'], 'hash': mark(c['data'])} if c else None
-    def waiting(s, recipes): return [r for r in recipes if not r.get('private') and complete(r) and (r.get('family') or {}).get('hash') != mark(r)]
-    def status(s):
-        o = s.options(); L = s.load()
-        return {'on': bool(o.get('familyLink')), 'upload': o.get('upload', True), 'waiting': len(s.waiting(L)) if o.get('familyLink') else 0, **state,
-                'recipes': [{**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev']} for i, c in s.box['recipes'].items()]}
-    def pull(s, link):
+    def ask(s, path, body=None, method=None): c = s.env.conf(s.id); return call(c['host'], path, body, c['key'], method)
+    def known(s, r): return (r.get('families') or {}).get(s.id) or {'rev': 0, 'hash': ''}
+    def wants(s, r): return s.id in (r.get('to') or [])
+    def base(s, id): c = s.box['recipes'].get(id); return {'rev': c['rev'], 'hash': mark(c['data'])} if c else None
+    def waiting(s, L): return [r for r in L if s.wants(r) and complete(r) and s.known(r)['hash'] != mark(r)]
+    def linked(s, r, rev, h): return {**r, 'families': {**(r.get('families') or {}), s.id: {'rev': rev, 'hash': h}}}
+    def pull(s):
         while True:
-            d = call(link, f"/v1/recipes?after={s.box['after']}")
+            d = s.ask(f"/v2/recipes?after={s.box['after']}")
             for c in d['recipes']:
                 if re.fullmatch(r'[a-z0-9]{6,40}', c['id']): s.box['recipes'][c['id']] = {'rev': c['rev'], 'at': str(c['at'])[:40], 'by': str(c['by'])[:60], 'data': tidy(c['data'])}
                 s.box['after'] = max(s.box['after'], c['seq'])
@@ -72,35 +84,54 @@ class Family:
             if not d.get('more'): return
     def settle(s, skip):
         """Bring newer family versions into the copies on this computer."""
-        for r in s.load():
+        for r in s.env.load():
             c = s.box['recipes'].get(r['id'])
-            if not c or r.get('private') or r['id'] == skip: continue
-            f = r.get('family') or {'rev': 0, 'hash': ''}; mine, theirs = mark(r), mark(c['data'])
+            if not c or not s.wants(r) or r['id'] == skip: continue
+            f = s.known(r); mine, theirs = mark(r), mark(c['data'])
             if mine == theirs:
-                if f != {'rev': c['rev'], 'hash': mine}: s.save({**r, 'family': {'rev': c['rev'], 'hash': mine}})
+                if f != {'rev': c['rev'], 'hash': mine}: s.env.save(s.linked(r, c['rev'], mine))
             elif c['rev'] > f['rev']:
                 if mine != f['hash']:
-                    s.save({**r, 'id': s.new_id(), 'title': r['title'] + ' (my version)', 'family': None, 'private': True,
-                            'unsure': [f"{c['by']} changed this recipe at the same time as you. This is your version. Copy anything you want to keep into the other one."]})
-                s.save({**r, **c['data'], 'family': {'rev': c['rev'], 'hash': theirs}})
-    def push(s, link, name):
-        for r in s.waiting(s.load()):
-            d = call(link, '/v1/recipes/' + r['id'], {'base': (r.get('family') or {}).get('rev', 0), 'by': name, 'data': {**shared(r), 'why': s.reasons(r['id'])}})
+                    s.env.save({**r, 'id': s.env.new_id(), 'title': r['title'] + ' (my version)', 'families': {}, 'to': [],
+                                'unsure': [f"{c['by']} changed this recipe at the same time as you. This is your version. Copy anything you want to keep into the other one."]})
+                s.env.save(s.linked({**r, **c['data']}, c['rev'], theirs))
+    def push(s):
+        for r in s.waiting(s.env.load()):
+            d = s.ask('/v2/recipes/' + r['id'], {'base': s.known(r)['rev'], 'data': {**shared(r), 'why': s.env.reasons(r['id'], s.id)}}, 'PUT')
             c = d.get('current') or d
             s.box['recipes'][r['id']] = {'rev': c['rev'], 'at': c['at'], 'by': c['by'], 'data': tidy(c['data'])}
             if 'current' not in d:
-                s.sent(r['id'])
-                now = next((x for x in s.load() if x['id'] == r['id']), None)          # it may have been edited while uploading
-                if now: s.save({**now, 'family': {'rev': c['rev'], 'hash': mark(r)}})
+                s.env.sent(r['id'], s.id)
+                now = next((x for x in s.env.load() if x['id'] == r['id']), None)      # it may have been edited while uploading
+                if now: s.env.save(s.linked(now, c['rev'], mark(r)))
         s.keep()
+    def cooks(s):
+        while True:
+            d = s.ask(f"/v2/cooks?after={s.box.get('cooks', 0)}"); L = {c['id']: c for c in s.env.cooks()}
+            for c in d['cooks']:
+                if re.fullmatch(r'[a-z0-9]{6,40}', c['id']) and not (L.get(c['id']) or {}).get('mine'):
+                    L[c['id']] = {'id': c['id'], 'recipe': str(c['recipe'])[:40], 'by': str(c['by'])[:60], 'mine': bool(c.get('you')), 'sent': {s.id: ''}, **tidy_cook(c['data'])}
+                s.box['cooks'] = max(s.box.get('cooks', 0), c['seq'])
+            s.env.save_cooks(list(L.values())); s.keep()
+            if not d.get('more'): break
+        R = {r['id'] for r in s.env.load() if s.wants(r)} | set(s.box['recipes'])
+        for c in s.env.cooks():
+            h = mark({'title': json.dumps(tidy_cook(c), sort_keys=True)})
+            if not c.get('mine') or c['recipe'] not in R or c['recipe'] not in s.box['recipes'] or (c.get('sent') or {}).get(s.id) == h: continue
+            if c['deleted'] and s.id not in (c.get('sent') or {}): continue             # never shared, so nothing to take back
+            s.ask('/v2/cooks/' + c['id'], {'recipe': c['recipe'], 'data': tidy_cook(c)}, 'PUT')
+            s.env.save_cooks([{**x, 'sent': {**(x.get('sent') or {}), s.id: h}} if x['id'] == c['id'] else x for x in s.env.cooks()])
     def sync(s, skip=''):
-        o = s.options(); link = o.get('familyLink')
-        if not link or not _lock.acquire(blocking=False): return
-        state['busy'] = True
         try:
-            s.pull(link); s.settle(skip)
-            if o.get('upload', True): s.push(link, o.get('me') or 'Someone'); s.settle(skip)
-            state.update(error='', last=int(time.time()))
-        except ValueError as e: state['error'] = str(e)
-        except Exception as e: state['error'] = f'The family recipes had a problem ({type(e).__name__}).'
-        finally: state['busy'] = False; _lock.release()
+            d = s.ask('/v2/me'); s.env.change(s.id, name=str(d['family']['name'])[:60], role=d['role'], admin=d['admin'], me=str(d['me'])[:60])
+            s.pull(); s.settle(skip); s.push(); s.settle(skip); s.cooks(); s.error = ''
+        except ValueError as e: s.error = str(e)
+        except Exception as e: s.error = f'The family recipes had a problem ({type(e).__name__}).'
+
+def sync_all(families, skip=''):
+    if not families or not _lock.acquire(blocking=False): return
+    state['busy'] = True
+    try:
+        for f in families: f.sync(skip)
+        state['last'] = int(time.time())
+    finally: state['busy'] = False; _lock.release()

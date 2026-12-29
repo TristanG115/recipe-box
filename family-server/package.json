@@ -5,7 +5,7 @@
   "devDependencies": { "wrangler": "^4.177.0" },
   "cloudflare": {
     "bindings": {
-      "FAMILY_CODE": { "description": "A long random code that lets your family in. Use at least 20 letters and numbers, and keep it private." }
+      "START_CODE": { "description": "A long random code only you know, at least 20 letters and numbers. You use it once to start your family. Never share it." }
     }
   }
 }
