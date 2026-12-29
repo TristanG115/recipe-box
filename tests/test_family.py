@@ -19,7 +19,7 @@ def link(tmp_path_factory):
     os.killpg(p.pid, 15)
 
 class PC:
-    def __init__(s, d, link, name): s.r = {}; s.n = 0; s.name = name; s.o = {'familyLink': link, 'me': name}; s.f = Y.Family(str(d / f'{name}.json'), lambda: [json.loads(json.dumps(x)) for x in s.r.values()], s.save, s.new, lambda: s.o)
+    def __init__(s, d, link, name): s.r = {}; s.n = 0; s.name = name; s.o = {'familyLink': link, 'me': name}; s.why = {}; s.f = Y.Family(str(d / f'{name}.json'), lambda: [json.loads(json.dumps(x)) for x in s.r.values()], s.save, s.new, lambda: s.o, lambda i: s.why.get(i, ''), lambda i: s.why.pop(i, 0))
     def new(s): s.n += 1; return f'{s.name.lower()}copy{s.n:04}'
     def save(s, r): s.r[r['id']] = json.loads(json.dumps(r))
     def write(s, id, title, *steps, **k): s.save({**s.r.get(id, {}), 'id': id, 'title': title, 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'flour'}], 'steps': list(steps), **k})
@@ -32,14 +32,14 @@ def test_sharing(link, tmp_path):
     assert list(b.f.box['recipes']) == ['pie0001']                                   # not the private one, not the unnamed one
     assert not {'source', 'look'} & set(b.f.box['recipes']['pie0001']['data']) and a.f.status()['waiting'] == 0
     # Bob opens it and improves it; Ann gets that
-    b.save({**b.f.box['recipes']['pie0001']['data'], 'id': 'pie0001', 'family': b.f.base('pie0001')}); b.write('pie0001', 'Pie', 'Bake an hour.'); b.sync(); a.sync()
+    b.save({**b.f.box['recipes']['pie0001']['data'], 'id': 'pie0001', 'family': b.f.base('pie0001')}); b.write('pie0001', 'Pie', 'Bake an hour.'); b.why['pie0001'] = 'Was raw inside'; b.sync(); assert not b.why; a.sync()
     assert a.r['pie0001']['steps'] == ['Bake an hour.'] and a.r['pie0001']['look'] == {'bg': 'red'}
     # both change it at once: nobody's words are lost
     a.write('pie0001', 'Pie', 'Ann way.'); b.write('pie0001', 'Pie', 'Bob way.'); a.sync(); b.sync()
     assert b.r['pie0001']['steps'] == ['Ann way.'] and [r['steps'] for r in b.r.values() if r['title'] == 'Pie (my version)'] == [['Bob way.']]
     # deleting here leaves the family copy, and it does not come back by itself
     del a.r['pie0001']; a.sync(); assert 'pie0001' not in a.r and 'pie0001' in a.f.box['recipes']
-    v = Y.call(link, '/v1/recipes/pie0001/versions')['versions']; assert [x['rev'] for x in v] == [3, 2, 1] and v[0]['by'] == 'Ann'
+    v = Y.call(link, '/v1/recipes/pie0001/versions')['versions']; assert [x['rev'] for x in v] == [3, 2, 1] and v[0]['by'] == 'Ann' and v[1]['data']['why'] == 'Was raw inside'
     # uploading off
     a.o['upload'] = False; a.write('cake001', 'Cake', 'Mix.'); a.sync(); assert a.f.status()['waiting'] == 1 and 'cake001' not in a.f.box['recipes']
     # many at once arrive in pages

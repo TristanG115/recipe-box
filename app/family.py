@@ -3,7 +3,7 @@ Nothing is ever lost: the server keeps every version, and if two people change t
 the other version is kept here as a separate recipe."""
 import os, re, json, hashlib, threading, time, urllib.request, urllib.error
 from version import VERSION
-TEXT = ('title', 'servings', 'time', 'category', 'notes', 'nutrition', 'author', 'made', 'updated', 'web')
+TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'author', 'made', 'updated', 'web')
 LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/join/([^/\s]{12,200})', re.I)
 state = {'busy': False, 'error': '', 'last': 0}
 _lock = threading.Lock()
@@ -16,14 +16,19 @@ def tidy(r):
     if not re.match(r'https?://', o['web']): o['web'] = ''
     o['ingredients'] = [{k: s(i.get(k), 500) for k in ('amount', 'unit', 'item')} for i in d(r.get('ingredients'))[:300]]
     o['steps'] = [s(x) for x in r.get('steps')[:300]] if isinstance(r.get('steps'), list) else []
-    o['editors'] = [{k: s(e.get(k), 80) for k in ('name', 'date')} for e in d(r.get('editors'))[:60]]
+    o['editors'] = [{k: s(e.get(k), 80) for k in ('name', 'date')} | ({'note': s(e.get('note'), 500)} if e.get('note') else {}) for e in d(r.get('editors'))[:60]]
     return o
+
+BODY = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'ingredients', 'steps', 'notes', 'nutrition')
+def body(r):
+    """What counts as the recipe itself, for its history."""
+    c = shared(r); return {k: c[k] for k in BODY}
 
 def shared(r):
     """The part of a recipe the family sees. Page look and file locations stay on this computer."""
     o = tidy(r); o['ingredients'] = [i for i in o['ingredients'] if i['item'] or i['amount']]
     o['steps'] = [x for x in o['steps'] if x.strip()]; o['editors'] = [e for e in o['editors'] if e['name']]; return o
-def mark(r): return hashlib.md5(json.dumps(shared(r), sort_keys=True).encode()).hexdigest()
+def mark(r): return hashlib.md5(json.dumps({k: v for k, v in shared(r).items() if v or k not in ('intro', 'sub')}, sort_keys=True).encode()).hexdigest()
 def complete(r): c = shared(r); return c['title'] != 'Untitled recipe' and bool(c['ingredients'] or c['steps'])
 
 def call(link, path, body=None):
@@ -41,8 +46,8 @@ def call(link, path, body=None):
     except (OSError, ValueError): raise ValueError('The family recipes could not be reached. It will try again later.')
 
 class Family:
-    def __init__(s, path, load, save, new_id, options):
-        s.path, s.load, s.save, s.new_id, s.options = path, load, save, new_id, options
+    def __init__(s, path, load, save, new_id, options, reasons=lambda id: '', sent=lambda id: None):
+        s.path, s.load, s.save, s.new_id, s.options, s.reasons, s.sent = path, load, save, new_id, options, reasons, sent
         try:
             with open(path, encoding='utf-8') as f: s.box = json.load(f)
         except (OSError, ValueError): s.box = {'after': 0, 'recipes': {}}
@@ -80,10 +85,11 @@ class Family:
                 s.save({**r, **c['data'], 'family': {'rev': c['rev'], 'hash': theirs}})
     def push(s, link, name):
         for r in s.waiting(s.load()):
-            d = call(link, '/v1/recipes/' + r['id'], {'base': (r.get('family') or {}).get('rev', 0), 'by': name, 'data': shared(r)})
+            d = call(link, '/v1/recipes/' + r['id'], {'base': (r.get('family') or {}).get('rev', 0), 'by': name, 'data': {**shared(r), 'why': s.reasons(r['id'])}})
             c = d.get('current') or d
             s.box['recipes'][r['id']] = {'rev': c['rev'], 'at': c['at'], 'by': c['by'], 'data': tidy(c['data'])}
             if 'current' not in d:
+                s.sent(r['id'])
                 now = next((x for x in s.load() if x['id'] == r['id']), None)          # it may have been edited while uploading
                 if now: s.save({**now, 'family': {'rev': c['rev'], 'hash': mark(r)}})
         s.keep()

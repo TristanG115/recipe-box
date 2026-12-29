@@ -34,7 +34,7 @@ export default {
     }
     const m = p.match(/^\/v1\/recipes\/([a-z0-9]{6,40})(\/versions)?$/);
     if (m && m[2] && req.method === 'GET') {
-      const { results } = await env.DB.prepare('SELECT * FROM revisions WHERE id = ?1 ORDER BY rev DESC LIMIT 30').bind(m[1]).all();
+      const { results } = await env.DB.prepare('SELECT * FROM revisions WHERE id = ?1 ORDER BY rev DESC LIMIT 200').bind(m[1]).all();
       return json({ versions: results.map(out) });
     }
     if (m && !m[2] && req.method === 'PUT') {

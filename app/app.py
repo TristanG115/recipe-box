@@ -23,7 +23,7 @@ def documents():
 DATA = os.environ.get('RECIPEBOX_DATA') or os.path.join(documents(), 'Recipe Box')
 MINE, APP = os.path.join(DATA, 'My Recipes'), os.path.join(DATA, 'App data')   # one to look in, one to leave alone
 PROGRAM = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(HERE)
-REC, OLD, DEL, BAK, SAVED, NOTES = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback'))
+REC, OLD, DEL, BAK, SAVED, NOTES, HIST = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback', 'history'))
 FOUND, SET, REJ = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json'))
 lock = threading.RLock(); idle = 0; job = None
 
@@ -45,7 +45,7 @@ def setup():
         for n in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'search results.json', 'settings.json', 'rejected.json'):
             if os.path.exists(os.path.join(DATA, n)): os.replace(os.path.join(DATA, n), os.path.join(APP, n))
     first = not os.path.isdir(REC)
-    for d in (REC, OLD, DEL, BAK, SAVED, NOTES, MINE): os.makedirs(d, exist_ok=True)
+    for d in (REC, OLD, DEL, BAK, SAVED, NOTES, HIST, MINE): os.makedirs(d, exist_ok=True)
     if first: option(seen=VERSION)                         # a new install has nothing to catch up on
     backup()
 
@@ -63,6 +63,8 @@ def backup():
         with zipfile.ZipFile(t, 'w', zipfile.ZIP_DEFLATED) as z:
             for f in os.listdir(REC):
                 if f.endswith('.json'): z.write(os.path.join(REC, f), f)
+            for f in os.listdir(HIST):
+                if f.endswith('.json'): z.write(os.path.join(HIST, f), 'history/' + f)
         os.replace(t, b)
         trim(BAK)
     to = option().get('backupTo')
@@ -89,19 +91,61 @@ def readable(r):
     while os.path.exists(os.path.join(MINE, n)): n = f'{base} ({k}).html'; k += 1
     li = lambda x: ' '.join(v for v in (x.get('amount'), P.plural(x.get('unit'), x.get('amount')), x.get('item')) if v)
     body = ''.join(f'<li>{e(li(x))}</li>' for x in r.get('ingredients', []) if x.get('item'))
+    off = r.get('hide') or {}; get = lambda k, o=None: '' if off.get(o or k) else (r.get(k) or '')
+    top = ''.join(f'<p style="white-space:pre-wrap">{e(x)}</p>' for x in ('. '.join(v for v in (get('servings') and 'Makes ' + get('servings'), get('time') and 'Takes ' + get('time')) if v), get('intro')) if x)
     steps = ''.join(f'<p>{e(x)}</p>' for x in r.get('steps', []) if x.strip())
     with open(os.path.join(MINE, n), 'w', encoding='utf-8') as f:
         f.write(f'<!doctype html><meta charset="utf-8"><title>{e(r.get("title") or "")}</title><style>body{{font:18px/1.5 Arial,sans-serif;max-width:800px;margin:40px auto;padding:0 20px}}h1{{color:#3f5a1f}}ul{{color:#3f5a1f;font:italic 20px/1.5 Garamond,Georgia,serif;padding-left:20px}}</style>'
-                f'<h1>{e(r.get("title") or "")}</h1><ul>{body}</ul>{steps}<p style="white-space:pre-wrap">{e(r.get("notes") or "")}</p>')
+                f'<h1>{e(r.get("title") or "")}</h1>{top}<ul>{body}</ul>{steps}<p style="white-space:pre-wrap">{e(get("notes"))}</p>')
     r['file'] = n
 def recipes():
     out = [jload(os.path.join(REC, f)) for f in os.listdir(REC) if f.endswith('.json')]
     return sorted((r for r in out if r), key=lambda r: r['title'].lower())
-CORE = ('title', 'servings', 'time', 'ingredients', 'steps', 'notes')
+CORE = ('title', 'intro', 'servings', 'time', 'ingredients', 'steps', 'notes')
+def stamp(t=None): return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t or time.time()))
+def log(id): return jload(os.path.join(HIST, id + '.json'), []) or []
+def note_change(old, r, session, why):
+    """One history entry per sitting. Typing more in the same sitting updates that entry."""
+    E = log(r['id']); now = Y.body(r); me = (option().get('me') or '').strip()
+    if not E and old:                                      # start with whatever is known from before
+        for f in sorted(x for x in os.listdir(OLD) if x.startswith(r['id'] + ' ')):
+            o = jload(os.path.join(OLD, f))
+            if o and (not E or E[-1]['data'] != Y.body(o)): E.append({'at': stamp(o.get('changed')), 'by': '', 'why': '', 'data': Y.body(o)})
+        if not E or E[-1]['data'] != Y.body(old): E.append({'at': stamp(old.get('changed')), 'by': '', 'why': '', 'data': Y.body(old)})
+    last = E[-1] if E else None
+    if last and last.get('session') == session and time.time() - last.get('t', 0) < 6 * 3600:
+        if len(E) > 1 and E[-2]['data'] == now: E.pop()
+        else:
+            if last['data'] != now or last['why'] != why: last.pop('sent', None)
+            last.update(data=now, at=stamp(), t=time.time(), why=why, by=me)
+    elif not last or last['data'] != now: E.append({'at': stamp(), 't': time.time(), 'by': me, 'why': why, 'session': session, 'data': now})
+    else: return False
+    jsave(os.path.join(HIST, r['id'] + '.json'), E[-500:]); return len(E) > 1 and E[-1].get('session') == session
+def reasons(id): return '; '.join(e['why'] for e in log(id) if e.get('why') and e.get('session') and not e.get('sent'))[:1000]
+def sent(id):
+    with lock:
+        E = log(id)
+        if E: jsave(os.path.join(HIST, id + '.json'), [{**e, 'sent': True} for e in E])
+def history(id):
+    E = [{k: e.get(k, '') for k in ('at', 'by', 'why', 'data')} for e in log(id)]; away = ''
+    if id in family.box['recipes'] and option().get('familyLink'):
+        try:
+            for v in Y.call(option()['familyLink'], f'/v1/recipes/{id}/versions')['versions']:
+                E.append({'at': re.sub(r'\.\d+Z$', 'Z', str(v['at'])[:40]), 'by': str(v['by'])[:60], 'why': str(v['data'].get('why') or '')[:1000], 'data': Y.body(v['data'])})
+        except ValueError: away = 'The family could not be reached, so changes made on other computers may be missing.'
+    if not E:
+        r = jload(os.path.join(REC, id + '.json')) or (family.box['recipes'].get(id) or {}).get('data')
+        if r: E = [{'at': stamp(r.get('changed')) if r.get('changed') else '', 'by': '', 'why': '', 'data': Y.body(r)}]
+    E.sort(key=lambda e: e['at']); out = []
+    for e in E:                                            # the same change, seen here and online, is one change
+        if out and out[-1]['data'] == e['data']: out[-1]['by'] = out[-1]['by'] or e['by']; out[-1]['why'] = out[-1]['why'] or e['why']
+        else: out.append(e)
+    return {'entries': out, 'away': away}
 def today(): d = date.today(); return f'{d:%B} {d.day}, {d.year}'
 def save(r, by_hand=False):
     """by_hand: a person changed it on screen, so note who and when."""
-    r['id'] = rid(r.get('id') or uuid.uuid4().hex[:12]); p = os.path.join(REC, r['id'] + '.json'); noted = False
+    r['id'] = rid(r.get('id') or uuid.uuid4().hex[:12]); p = os.path.join(REC, r['id'] + '.json'); noted = logged = False
+    session, why = str(r.pop('session', '') or 'x')[:40], str(r.pop('why', '') or '').strip()[:500]
     if not isinstance(r.get('title'), str) or not isinstance(r.get('ingredients'), list) or not isinstance(r.get('steps'), list): raise ValueError('That is not a recipe.')
     with lock:
         old = jload(p)
@@ -109,29 +153,32 @@ def save(r, by_hand=False):
             r['family'] = old.get('family') if old else family.base(r['id'])
             r['created'] = (old or {}).get('created') or (0 if r['family'] else int(time.time()))
             was = old or (family.box['recipes'].get(r['id']) or {}).get('data'); o = option()
-            if was and o.get('track', True) and time.time() - r['created'] > 43200 and any(Y.shared(was)[k] != Y.shared(r)[k] for k in CORE):
+            if was and o.get('track', True) and (time.time() - r['created'] > 43200 or ((log(r['id']) or [{}])[0].get('by') or (o.get('me') or '').strip()) != (o.get('me') or '').strip()) and any(Y.shared(was)[k] != Y.shared(r)[k] for k in CORE):
                 r['updated'] = today(); noted = True; me = (o.get('me') or '').strip()
                 if me:
                     E = [e for e in r.get('editors') or [] if isinstance(e, dict)]; hit = next((e for e in E if (e.get('name') or '').lower() == me.lower()), None)
                     if hit: hit['date'] = today()
                     else: E.append({'name': me, 'date': today()})
                     r['editors'] = E
+        if by_hand: logged = note_change(old or (family.box['recipes'].get(r['id']) or {}).get('data'), r, session, why)
         if old:                                            # keep one earlier copy per day
             o = os.path.join(OLD, f"{r['id']} {date.today()}.json")
             if not os.path.exists(o): shutil.copy2(p, o)
         r['file'] = (old or {}).get('file', ''); readable(r)
         r['changed'] = int(time.time()); jsave(p, r)
-    return {**r, 'noted': noted}
+    return {**r, 'noted': noted, 'logged': logged}
 
 family = None
 def bring_in(raw, name):
     """Recipes from a file this app saved, or from one of its backups."""
-    got = []
+    got = []; past = {}
     try:
         if raw[:2] == b'PK':
             with zipfile.ZipFile(io.BytesIO(raw)) as z:
                 for i in z.infolist()[:5000]:
-                    if i.filename.endswith('.json') and i.file_size < 2_000_000: got.append(json.loads(z.read(i)))
+                    if not i.filename.endswith('.json') or i.file_size > 5_000_000: continue
+                    if i.filename.startswith('history/'): past[i.filename[8:-5]] = json.loads(z.read(i))
+                    else: got.append(json.loads(z.read(i)))
         else:
             d = json.loads(raw.decode('utf-8-sig')); got = d if isinstance(d, list) else [d]
         got = [g for g in got if isinstance(g, dict) and isinstance(g.get('ingredients'), list) and g.get('title')]
@@ -143,7 +190,10 @@ def bring_in(raw, name):
         r = {**Y.tidy(g), 'created': int(time.time())}
         if isinstance(g.get('unsure'), list): r['unsure'] = [str(u)[:500] for u in g['unsure'][:20]]
         if re.fullmatch(r'[a-z0-9]{6,40}', str(g.get('id') or '')) and g['id'] not in ids: r['id'] = g['id']; r['family'] = family.base(r['id'])
-        save(r); n += 1
+        save(r); n += 1; h = past.get(r.get('id'))
+        if isinstance(h, list) and not log(r['id']):
+            h = [{**{k: str(e.get(k) or '')[:1000] for k in ('at', 'by', 'why')}, 'data': Y.body(e['data'])} for e in h if isinstance(e, dict) and isinstance(e.get('data'), dict)]
+            jsave(os.path.join(HIST, r['id'] + '.json'), h)
     return {'added': n, 'same': len(got) - n}
 
 def decide(n, status, recipe=None):
@@ -184,7 +234,7 @@ def api(path, q):
     if path == 'places': return backup_places()
     if path == 'family': return family.status()
     if path == 'family/sync': threading.Thread(target=family.sync, args=(q.get('open', ''),), daemon=True).start(); return {}
-    if path == 'family/versions': return Y.call(option().get('familyLink'), f"/v1/recipes/{rid(q['id'])}/versions")
+    if path == 'history': return history(rid(q['id']))
     if path == 'import': return bring_in(base64.b64decode(q['data']), q.get('name', ''))
     if path == 'news': return U.news(None if q.get('all') else option().get('seen', '1.0.0'))
     if path == 'web': return W.get(q['url'])
@@ -221,9 +271,13 @@ def api(path, q):
     if path == 'scan': return job.state(int(q.get('since', 0))) if job else {'running': False, 'files': 0, 'total': 0, 'found': []}
     if path == 'decide': return decide(q['id'], q['status'], q.get('recipe'))
     if path == 'show':                                     # point to the original in File Explorer
-        t = job.found[int(q['id'])]['path'] if 'id' in q else {'program': PROGRAM, 'feedback': NOTES}.get(q.get('what'), MINE)
-        if sys.platform == 'win32': subprocess.Popen(f'explorer /select,"{t}"' if 'id' in q else f'explorer "{t}"')
-        else: subprocess.Popen(['xdg-open', os.path.dirname(t) if 'id' in q else t])
+        what = q.get('what'); pick = None                  # pick: the file to highlight inside its folder
+        if what == 'recipe':
+            f = os.path.join(MINE, os.path.basename((jload(os.path.join(REC, rid(q['id']) + '.json'), {}) or {}).get('file') or '?')); pick = f if os.path.isfile(f) else None
+        elif 'id' in q: pick = job.found[int(q['id'])]['path']
+        t = pick or {'program': PROGRAM, 'feedback': NOTES}.get(what, MINE)
+        if sys.platform == 'win32': subprocess.Popen(f'explorer /select,"{t}"' if pick else f'explorer "{t}"')
+        else: subprocess.Popen(['xdg-open', os.path.dirname(t) if pick else t])
         return {}
     if path == 'keep':                                     # copy an old file or folder somewhere safe
         f = job.found[int(q['id'])]; src = f['path']; dst = os.path.join(SAVED, os.path.basename(src))
@@ -280,7 +334,7 @@ def window():
 
 def start():
     global family
-    setup(); family = Y.Family(os.path.join(APP, 'family.json'), recipes, save, lambda: uuid.uuid4().hex[:12], option)
+    setup(); family = Y.Family(os.path.join(APP, 'family.json'), recipes, save, lambda: uuid.uuid4().hex[:12], option, reasons, sent)
 
 def main():
     global idle, job, family

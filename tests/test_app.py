@@ -80,3 +80,23 @@ def test_backup_and_import(tmp_path):
     with pytest.raises(ValueError): app.api('import', {'data': base64.b64encode(b'hello').decode()})
 def test_news():
     assert U.news('1.0.0')[0]['version'] == U.VERSION and U.news(U.VERSION) == [] and all(v['items'] for v in U.news())
+def test_history_keeps_each_change_and_reason():
+    app.api('settings', {'me': 'Ann'}); S = lambda **k: SOUP(title='Hist', **k)
+    r = app.api('save', S(session='a1')); assert not r['logged']; i = r['id']
+    r = app.api('save', S(id=i, session='a1', notes='typing')); assert len(app.log(i)) == 1                      # same sitting, same entry
+    flour = [{'amount': '3', 'unit': 'cup', 'item': 'beans'}]
+    r = app.api('save', S(id=i, session='b2', ingredients=flour, notes='typing')); assert r['logged']
+    r = app.api('save', S(id=i, session='b2', ingredients=flour, notes='typing', why='Too thin'))
+    E = app.api('history', {'id': i})['entries']; assert [e['why'] for e in E] == ['', 'Too thin'] and E[1]['by'] == 'Ann' and E[1]['data']['ingredients'][0]['amount'] == '3'
+    assert app.reasons(i) == 'Too thin'; app.sent(i); assert app.reasons(i) == ''
+    app.api('save', S(id=i, session='c3', ingredients=flour, notes='x')); r = app.api('save', S(id=i, session='c3', ingredients=flour, notes='typing')); assert not r['logged'] and len(app.log(i)) == 2   # changed back
+    assert 'why' not in json.load(open(os.path.join(app.REC, i + '.json'))) and 'session' not in json.load(open(os.path.join(app.REC, i + '.json')))
+def test_types():
+    import rparser as P
+    for a, b in {'Pies': ('Dessert', 'Pie'), 'desserts': ('Dessert', ''), 'Main Course': ('Main dish', ''), 'Cookies': ('Dessert', 'Cookies'), 'Soups': ('Soup', ''), 'grilling': ('Grilling', ''), 'Beverages': ('Drink', '')}.items():
+        r = P.sort_type({'category': a}); assert (r['category'], r.get('sub', '')) == b, a
+def test_backup_brings_history_back(tmp_path):
+    import base64
+    r = next(x for x in app.recipes() if x['title'] == 'Hist'); app.api('settings', {'backupTo': str(tmp_path)}); app.backup(); before = [e['why'] for e in app.log(r['id'])]
+    os.remove(os.path.join(app.REC, r['id'] + '.json')); os.remove(os.path.join(app.HIST, r['id'] + '.json')); d = tmp_path / 'Recipe Box backups'
+    assert app.api('import', {'data': base64.b64encode(open(d / os.listdir(d)[0], 'rb').read()).decode()})['added'] == 1 and [e['why'] for e in app.log(r['id'])] == before and before
