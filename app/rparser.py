@@ -1,5 +1,5 @@
 """Turns text (typed, scanned, or exported by old recipe programs) into recipes."""
-import re, html
+import re, html, os, json
 import xml.etree.ElementTree as ET
 
 UNITS = {
@@ -74,8 +74,26 @@ def is_ingredient(line):
     if p['unit']: return len(line) < 110
     return len(line) < 60 and not VERBS.match(p['item']) and not line.rstrip().endswith('.')
 
+_types = None
+def _key(s): return re.sub(r'(ies|y)$', 'y', re.sub(r'([^s])s$', r'\1', re.sub(r'[^a-z ]', '', s.lower().strip())))
+def sort_type(r):
+    """'Pies' becomes Dessert, Pie. Names it does not know are left as they are."""
+    global _types
+    if _types is None:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web', 'types.json'), encoding='utf-8') as f: _types = json.load(f)
+    c = (r.get('category') or '').strip()
+    if not c or r.get('sub'): return r
+    k = _key(c); also = {_key(a): b for a, b in _types['also'].items()}
+    if k in also: c = also[k]; k = _key(c)
+    for t, subs in _types['types'].items():
+        if _key(t) == k: r['category'] = t; return r
+    for t in ['Dessert'] + list(_types['types']):
+        for s in _types['types'][t]:
+            if _key(s) == k: r['category'], r['sub'] = t, s; return r
+    r['category'] = c[:1].upper() + c[1:]; return r
+
 def blank(title='Untitled recipe'):
-    return {'title': title, 'servings': '', 'time': '', 'category': '', 'author': '', 'made': '', 'updated': '', 'editors': [], 'ingredients': [], 'steps': [], 'notes': '', 'nutrition': ''}
+    return {'title': title, 'servings': '', 'time': '', 'intro': '', 'category': '', 'sub': '', 'author': '', 'made': '', 'updated': '', 'editors': [], 'ingredients': [], 'steps': [], 'notes': '', 'nutrition': ''}
 
 def nice(t):
     t = re.sub(r'\s+', ' ', t).strip(' *-_=#:\t')
@@ -272,4 +290,4 @@ def parse_any(text, name='', clue=False):
             r = parse_text(t); r['sure'] = n >= 5
             if name and len(parts) == 1 and (r['title'] == 'Untitled recipe' or n < 5): r['title'] = nice(re.sub(r'[_\-]+', ' ', name))
             got.append(r)
-    return [r for r in got if r['ingredients'] or r['steps']]
+    return [sort_type(r) for r in got if r['ingredients'] or r['steps']]

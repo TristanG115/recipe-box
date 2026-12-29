@@ -2,6 +2,17 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.2.0 - 2026-12-28
+- A quick tour shows you around. Skip it any time, and find it again in Settings.
+- Add notes at the start of a recipe as well as the end.
+- See the full history of a recipe: what changed, who changed it, when and why.
+- When you change a recipe, you can say why. It is up to you.
+- Give a recipe a type, such as Dessert, and a kind, such as Pie. Pick from the list or just start typing.
+- Filter and sort your recipes by type, person or time.
+- The writing screen starts simple. Turn on the extra parts you want at the side.
+- Click any file or folder name to open it in File Explorer.
+- Only one icon on the desktop now.
+
 ## 1.1.0 - 2026-12-28
 - Share recipes with your family. Everyone can add and improve them, and nobody can delete them.
 - Your recipes can upload by themselves, so they are safe even if this computer breaks.

@@ -57,7 +57,7 @@ def from_data(d):
     r = P.blank(_first(d.get('name')) or 'Untitled recipe')
     y = d.get('recipeYield'); y = y if isinstance(y, list) else [y]
     r['servings'] = max((clean(v) for v in y if v), key=len, default='')
-    r['category'] = _first(d.get('recipeCategory')).split(',')[0]
+    r['category'] = _first(d.get('recipeCategory')).split(',')[0]; P.sort_type(r)
     r['time'] = _time(d.get('totalTime')) or _time(d.get('cookTime'))
     au = d.get('author'); au = au[0] if isinstance(au, list) and au else au; r['author'] = _first(au.get('name') if isinstance(au, dict) else au)[:80]
     ing = d.get('recipeIngredient') or d.get('ingredients') or []
