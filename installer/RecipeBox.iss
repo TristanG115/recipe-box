@@ -34,6 +34,8 @@ Name: "{userdocs}\Recipe Box\My Recipes"; Flags: uninsneveruninstall
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
+; version 1.1 added a second icon that opened a folder; there is now only one
+Type: files; Name: "{userdesktop}\My Recipes.lnk"
 
 [Files]
 Source: "..\dist\Recipe Box\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -41,7 +43,6 @@ Source: "..\dist\Recipe Box\*"; DestDir: "{app}"; Flags: ignoreversion recursesu
 [Icons]
 Name: "{userdesktop}\Recipe Box"; Filename: "{app}\Recipe Box.exe"
 Name: "{userprograms}\Recipe Box"; Filename: "{app}\Recipe Box.exe"
-Name: "{userdesktop}\My Recipes"; Filename: "{userdocs}\Recipe Box\My Recipes"; Check: not WizardSilent
 
 [Run]
 Filename: "{app}\Recipe Box.exe"; Description: "Open Recipe Box now"; Flags: postinstall nowait skipifsilent
@@ -52,7 +53,7 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
 begin
   Result := 'The program goes here:' + NewLine + Space + WizardDirValue + NewLine + NewLine +
     'Your recipes are saved here:' + NewLine + Space + ExpandConstant('{userdocs}\Recipe Box\My Recipes') + NewLine + NewLine +
-    'Icons added to your desktop:' + NewLine + Space + 'Recipe Box  (opens the program)' + NewLine + Space + 'My Recipes  (opens the folder with your recipes)';
+    'One icon is added to your desktop:' + NewLine + Space + 'Recipe Box';
 end;
 
 procedure CurPageChanged(CurPageID: Integer);

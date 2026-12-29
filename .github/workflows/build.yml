@@ -48,6 +48,7 @@ jobs:
       - name: Install it and make sure it runs
         env: { RECIPEBOX_NOWINDOW: '1' }
         run: |
+          Set-Content "$([Environment]::GetFolderPath('Desktop'))\My Recipes.lnk" 'left by version 1.1'
           # -Wait would also wait for the app that the installer opens
           $p = Start-Process dist\RecipeBoxSetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
           if (-not $p.WaitForExit(180000)) { throw 'The installer did not finish' }
@@ -58,6 +59,7 @@ jobs:
           "Running: $h"
           $desk = [Environment]::GetFolderPath('Desktop')
           if (-not (Test-Path "$desk\Recipe Box.lnk")) { throw 'No desktop icon' }
+          if (Test-Path "$desk\My Recipes.lnk") { throw 'There should be only one icon' }
           if (-not (Test-Path "$docs\Recipe Box\My Recipes")) { throw 'No recipe folder in Documents' }
           Get-Process 'Recipe Box' | Stop-Process -Force
       - name: Make sure it can update itself
