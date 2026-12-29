@@ -344,6 +344,9 @@ def save(r, by_hand=False):
     return {**r, 'noted': noted, 'logged': logged}
 
 families = []
+def by_family():
+    """The first family whose server passes feedback on."""
+    f = next((f for f in families if next((c for c in confs() if c['id'] == f.id), {}).get('feedback')), None); return f and (lambda q: f.ask('/v2/feedback', q))
 def confs(): return option().get('families') or []
 def conf(id): return next((c for c in confs() if c['id'] == id), {})
 def change(id, **new):
@@ -526,7 +529,7 @@ def api(path, q):
         st = dict(option(**q))
         if q.get('backupTo'): backup(); st = dict(option())
         sends = bool(st.pop('feedbackLink', '')); st.pop('families', None); st['foodKey'] = bool(st.get('foodKey'))     # keys never go back to the page
-        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': sends, 'joined': bool(families)}
+        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': sends or bool(by_family()), 'ownLink': sends, 'joined': bool(families)}
     if path == 'places': return backup_places()
     if path == 'family': return family_status()
     if path == 'family/sync': sync(q.get('open', '')); return {}
@@ -565,9 +568,9 @@ def api(path, q):
     if path == 'update/older': return [{'version': x['version'], 'date': x['date']} for x in U.older()]
     if path == 'feedback':
         if not q.get('text', '').strip(): raise ValueError('Type a few words first.')
-        d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''))
-        left = F.send_waiting(NOTES, option().get('feedbackLink', ''))
-        return {'sent': left == 0, 'folder': d}
+        d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''), str(q.get('info') or ''))
+        left = F.send_waiting(NOTES, option().get('feedbackLink', ''), by_family())
+        return {'sent': left == 0, 'folder': d, 'why': F.why if 'email service' in F.why else ''}
     if path == 'line': return P.parse_line(q['text'])
     if path == 'parse':
         got = P.parse_any(q['text']) if not q.get('title') else []
@@ -712,7 +715,7 @@ def main():
     start()
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    threading.Thread(target=lambda: lost or F.send_waiting(NOTES, option().get('feedbackLink', '')), daemon=True).start()
+    threading.Thread(target=lambda: lost or F.send_waiting(NOTES, option().get('feedbackLink', ''), by_family()), daemon=True).start()
     if '--updated' not in sys.argv: window()                # after an update the open window reconnects by itself
     while idle < 20 or (job and job.running) or Y.state['busy']: time.sleep(30); idle += 1   # quits about 10 minutes after the window closes
 

@@ -118,7 +118,7 @@ const api=async(p,q={})=>{await start;switch(p){
   case'lists':return structuredClone(S.lists);case'list':S.lists=[{id:'shopping01',items:q.items.slice(0,500)}];await keep('lists');return{};
   case'web/page':return fetchPage(q.url);case'export':return exportAll();case'import':return bringIn(q);
   case'push/key':return ask(helper('timers'),'/v2/push');case'timer/set':return ask(helper('timers'),'/v2/timers',q);case'timer/stop':return call('/v2/timers/stop',q);
-  case'feedback':await ask(helper('feedback'),'/v2/feedback',{text:q.text,screen:`${q.screen}. ${gadget()}, version ${VER}`});return{sent:true};
+  case'feedback':await ask(helper('feedback'),'/v2/feedback',{text:q.text,info:q.info,...(q.image?{image:q.image}:{})});return{sent:true};
   case'theme':{const id=q.delete?q.id:q.theme.id,i=S.themes.findIndex(t=>t.id===id);if(q.delete){if(i>=0)S.themes.splice(i,1)}else i<0?S.themes.push(q.theme):S.themes[i]=q.theme;await keep('themes');return{}}
   case'family/peek':{const m=(q.link||'').match(/https?:\/\/[^/\s]+\/join\/[A-Za-z0-9_-]{12,200}/);if(!m||new URL(m[0]).origin!==location.origin)return{name:''};const h=new DOMParser().parseFromString(await(await fetch(m[0])).text(),'text/html').querySelector('h1')?.textContent||'';return{name:/^Join /.test(h)?h.slice(5):''}}
   case'news':return q.all?await(await fetch('news.json')).json():[];case'places':case'drives':return[];case'scan':return{running:false,files:0,total:0,found:[]};case'update':return{current:'',newer:''};case'show':return{}}throw Error('That only works in Recipe Box on Windows.')};

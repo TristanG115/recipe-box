@@ -22,7 +22,7 @@ FILES = {}                                                 # where each test ser
 def host(tmp_path_factory):
     d = tmp_path_factory.mktemp('server'); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copytree(os.path.join(HERE, 'public'), d / 'public'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
     web = HTTPServer(('127.0.0.1', 0), Outside); threading.Thread(target=web.serve_forever, daemon=True).start(); OUT = f'127.0.0.1:{web.server_port}'
-    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nFEEDBACK_WEBHOOK="http://{OUT}/hook"\n')
+    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nFEEDBACK_WEBHOOK="http://{OUT}/hook"\nRESEND_KEY="k"\nFEEDBACK_EMAIL="owner@example.com"\nTEST_MAIL="http://{OUT}/mail"\n')
     s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
     p = subprocess.Popen([os.path.abspath(WR), 'dev', '--port', str(port), '--ip', '127.0.0.1', '--local'], cwd=d, stdout=open(d / 'log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false'}, start_new_session=True)
     for _ in range(60):
@@ -251,7 +251,7 @@ def test_reading_other_websites_safely(two, host):
     assert page(o + '/blocked')[0] == 502 and page(o + '/inside')[0] == 400 and page(o + '/recipe', 'x' * 40)[0] == 401
     for u in ('http://localhost/', 'http://127.0.0.1:1/', 'http://10.0.0.1/', 'http://[::1]/', 'file:///etc/passwd', 'https://x.internal/', 'https://user:pass@example.com/', 'https://example.com:8443/', 'nonsense'): assert page(u)[0] == 400, u
 
-def test_a_timer_reaches_a_closed_phone(two, host):
+def test_a_timer_reaches_a_closed_phone(two, host, tmp_path):
     a, b, fa, fb = two; o = 'http://' + FILES['outside']; sub = {'endpoint': o + '/push/one', 'keys': {'p256dh': 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'auth': 'BTBZMqHH6r4Tts7J_aSIgg'}}; key = fa.ask('/v2/push')['key']; assert len(key) == 87 and fb.ask('/v2/push')['key'] == key
     at = time.time() + 2; fa.ask('/v2/timers', {'id': 'A' * 28, 'label': 'Pie, step 2', 'at': at * 1000, 'sub': sub}); fa.ask('/v2/timers', {'id': 'B' * 28, 'label': 'Soup', 'at': at * 1000, 'sub': {**sub, 'endpoint': o + '/push/two'}}); fa.ask('/v2/timers/stop', {'id': 'B' * 28})
     for _ in range(80):
@@ -263,6 +263,12 @@ def test_a_timer_reaches_a_closed_phone(two, host):
     for bad in ({'at': 0}, {'id': 'short'}, {'sub': {**sub, 'endpoint': 'https://evil.example.com/x'}}):
         with pytest.raises(ValueError, match='could not be set'): fa.ask('/v2/timers', {'id': 'C' * 28, 'label': 'x', 'at': at * 1000 + 60000, 'sub': sub, **bad})
     assert fa.ask('/v2/feedback', {'text': 'Hello there', 'screen': 'Home'})['sent'] and any(x[1] == '/hook' and b'Hello there' in x[3] for x in heard)
+    pic = '/9j/' + 'A' * 800_000; assert fa.ask('/v2/feedback', {'text': 'Too\nsmall', 'info': 'Version: 9', 'image': pic, 'to': 'someone@else.com'})['sent']
+    m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert m['to'] == ['owner@example.com'] and m['subject'].endswith(': Too small') and 'Version: 9' in m['text'] and 'From: Ann, ' in m['text'] and m['attachments'][0] == {'filename': 'screen.jpg', 'content': pic}
+    with pytest.raises(ValueError, match='picture'): fa.ask('/v2/feedback', {'text': 'x', 'image': '<svg>'})
+    # and from the computer, with a note that was waiting
+    import feedback as F; F.keep(str(tmp_path / 'n'), 'From the computer', 'data:image/png;base64,iVBORw0KGgo=', 'Home', 'Screen: Home, Pie'); assert F.send_waiting(str(tmp_path / 'n'), '') == 1 and F.send_waiting(str(tmp_path / 'n'), '', lambda q: fa.ask('/v2/feedback', q)) == 0
+    m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert 'Screen: Home, Pie' in m['text'] and m['attachments'][0]['filename'] == 'screen.png'
 
 def test_a_server_can_update_itself(tmp_path):
     y = open(os.path.join(HERE, '.github', 'workflows', 'update.yml'), encoding='utf-8').read(); assert 'workflow_dispatch' in y and all(x in y for x in ('src', 'public', 'settings.mjs'))

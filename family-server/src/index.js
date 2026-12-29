@@ -171,7 +171,7 @@ async function handle(req, env) {
   if (!p.startsWith('/v2/')) return fail(404, 'Not found');
   const text = req.body ? await req.text() : '';
   const pic = p.match(/^\/v2\/recipes\/([a-z0-9]{6,40})\/pictures\/([0-9a-f]{32})$/);        // a picture travels as plain base64 text, not JSON
-  if (text.length > (pic ? PIC_SIZE : p.startsWith('/v2/shelf/') ? SHELF_SIZE : MAX_SIZE)) return fail(413, 'That is too long to share.');
+  if (text.length > (pic ? PIC_SIZE : p === '/v2/feedback' ? PIC_SIZE + 20_000 : p.startsWith('/v2/shelf/') ? SHELF_SIZE : MAX_SIZE)) return fail(413, 'That is too long to share.');
   let b = {}; if (text && !pic) { try { b = JSON.parse(text); } catch { return fail(400, 'That could not be read.'); } if (!b || typeof b !== 'object') return fail(400, 'That could not be read.'); }
   // a timer is known only to the phone that made it, so its long random name is enough to stop it
   if (post && p === '/v2/timers/stop') { if (env.TIMERS && /^[A-Za-z0-9_-]{22,60}$/.test(b.id || '')) await env.TIMERS.get(env.TIMERS.idFromName(b.id)).fetch('https://timer/', { method: 'POST', body: '{"stop":true}' }); return json({}); }
@@ -236,13 +236,19 @@ async function handle(req, env) {
   const top = await creatorOf(db, F), creator = top === me.id, paused = !!await db.prepare('SELECT 1 FROM paused WHERE family = ?1').bind(F).first();
   if (get && p === '/v2/me') {
     await finishClosing(db); const c = await db.prepare('SELECT until FROM closing WHERE family = ?1').bind(F).first();
-    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) });
+    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) ? 2 : 0 });
   }
   // a few things are limited to so many a day for each person, so a stolen key could not be used to bother anyone else
   const spare = async (what, max) => { const id = `${what}:${me.id}${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
   if (post && p === '/v2/page') { if (!await spare('page', 150)) return fail(429, 'That is a lot of websites for one day. Try again tomorrow.'); const r = await getPage(env, clean(b.url, 2000)); return r.res || fail(r.status, r.error, { blocked: r.blocked }); }
   if (get && p === '/v2/food') return json(await spare('food', 100) ? await food(env, clean(url.searchParams.get('q'), 80)) : { wait: true, foods: [] });
-  if (post && p === '/v2/feedback') { if (!canNote(env)) return fail(404, 'Feedback is not set up on this server.'); if (!clean(b.text, 4000)) return fail(400, 'Type a few words first.'); if (!await spare('note', 20)) return fail(429, 'Thank you. That is enough for one day.'); return await sendNote(env, String(b.text).slice(0, 1700), clean(b.screen, 200)) ? json({ sent: true }) : fail(502, 'That could not be sent. Try again later.'); }
+  if (post && p === '/v2/feedback') {
+    const image = String(b.image || ''), info = [b.info, b.screen && 'Screen: ' + clean(b.screen, 200)].filter(Boolean).join('\n').slice(0, 3000);      // "screen" is from version 1.9 and 1.10 on a phone
+    if (!canNote(env)) return fail(404, 'Feedback is not set up on this server.'); if (!clean(b.text, 4000)) return fail(400, 'Type a few words first.'); if (image && !/^(\/9j\/|iVBOR)[A-Za-z0-9+/]+=*$/.test(image)) return fail(400, 'That picture could not be read.');
+    if (!await spare('note', 20)) return fail(429, 'Thank you. That is enough for one day.');
+    const r = await sendNote(env, { text: String(b.text).trim().slice(0, 6000), info, image, who: me.name, family: me.family_name });
+    return r.ok ? json({ sent: true }) : fail(502, 'That could not be sent. Try again later.' + (me.admin && r.why ? ' The email service said: ' + r.why : ''));
+  }
   if (get && p === '/v2/push') return env.TIMERS ? json({ key: (await pushKeys(db)).public }) : fail(404, 'Timers are not set up on this server.');
   if (post && p === '/v2/timers') {
     const s = b.sub, at = Number(b.at);

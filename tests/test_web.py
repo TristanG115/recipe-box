@@ -46,6 +46,10 @@ def test_a_phone(browser, two, host):
     assert g.evaluate("webApi('family').then(f=>webApi.ver(f.recipes[0]))") == Y.body_mark(a.r['pie0001'])
     g.click('.r .n'); g.click('#ce'); g.wait_for_selector('#ings'); assert wide(); g.fill('#steps textarea', 'Bake the flour for an hour.'); g.click('#se'); g.wait_for_selector('.r')
     until(g, "webApi('family').then(f=>!f.busy&&!f.waiting&&f.recipes[0].steps[0].includes('hour'))"); a.sync(); assert a.r['pie0001']['steps'] == ['Bake the flour for an hour.']
+    # feedback, with what went wrong and a picture
+    from test_family import heard
+    g.evaluate("trouble('Could not open https://a.example/x?secret=1')"); g.click('[data-go=help]'); g.click('.fbk.here'); g.fill('#ft2', 'The words are small'); g.set_input_files('#fp3', files=[{'name': 'a.png', 'mimeType': 'image/png', 'buffer': g.screenshot()}]); g.wait_for_selector('text=Added'); assert 'iPhone' in g.locator('#dlg pre').text_content() and wide(); g.click('#fg'); g.wait_for_selector('#toast:has-text("Sent")')
+    m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert 'The words are small' in m['text'] and 'Device: iPhone' in m['text'] and 'https://a.example/x' in m['text'] and 'secret' not in m['text'] and m['attachments']; g.click('[data-go=home]'); g.wait_for_selector('.r')
     # follow along
     g.click('.r >> text=More'); g.evaluate('homeQuiet().then(freshList)'); assert g.locator('#menu').count() == 1          # a redraw waits for an open menu
     g.click('#menu >> text=Follow along'); g.click('.ctabs >> text=Directions'); g.click('.st'); assert g.locator('.st.off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')

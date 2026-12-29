@@ -149,7 +149,13 @@ The web version is updated at the same time. Cloudflare made a copy of the serve
 
 **Hear what people think, from phones too**
 
-If you want the web version to have a **Send feedback** button, add a secret named `FEEDBACK_WEBHOOK` to your server in Cloudflare, with the webhook link of a private Discord channel. This is optional.
+Everyone in a family on your server can press **Send feedback**, on a computer or a phone, and you get it by email with the picture. You do not need a domain name.
+
+1. Make a free account at [Resend](https://resend.com) **with the email address that should get the feedback**. Without a domain, Resend delivers only to that address.
+2. In Resend, open **API Keys**, choose **Create API Key**, and copy it.
+3. In Cloudflare, open your server's Worker, then **Settings**, then **Variables and Secrets**. Add two, both of the type **Secret**: `RESEND_KEY` with the key, and `FEEDBACK_EMAIL` with the same email address.
+
+Keep both out of the code, because the copy of the server in your GitHub account may be public. If the first email is missing, look in the spam folder. Or, for a private Discord channel, add the secret `FEEDBACK_WEBHOOK` with its webhook link. Each person can send 20 a day.
 
 **Look after every family on your server**
 
@@ -206,7 +212,7 @@ Installed copies look for a new version each time they open and ask before insta
 
 ## Feedback
 
-In the app: **Settings and help**, then the last section, then paste a Discord webhook link. It is stored on that computer only.
+Feedback goes to whoever runs your family's server. Setting that up is under **Hear what people think** above. Without a family it is saved on that computer, and it is sent once the computer joins one. A single computer can use a Discord channel instead: **Settings and help**, then the last section.
 
 ## Where things are
 

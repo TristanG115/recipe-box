@@ -2,6 +2,10 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.11.0 - 2026-12-29
+- Send feedback now reaches the person who runs your family's server, from computers and phones. Before you send, "What else is sent" shows exactly what goes with it.
+- On a phone you can add a picture to your feedback.
+
 ## 1.10.0 - 2026-12-29
 - Make a recipe from a post. Paste a link from Pinterest, TikTok, Instagram, YouTube or another app, or paste the words under the post. Recipe Box takes just the recipe, leaves out the rest and keeps the link.
 - Search looks inside recipes too. Type "potato" for recipes with potato in the name, then the ones that use potatoes.
