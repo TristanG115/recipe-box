@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); PORT = 8741; URL = f'http://1
 def page(tmp_path_factory):
     d = tmp_path_factory.mktemp('screens'); old = d / 'old drive'; old.mkdir()
     (old / 'stew.txt').write_text('Beef Stew\n\nServes 6\n\n2 lbs beef, cubed\n1/2 cup flour\n1 tsp salt\n4 cups broth\n\nCoat the beef in flour and brown it.\n\nAdd broth and simmer 2 hours.\n')
-    env = {**os.environ, 'RECIPEBOX_DATA': str(d / 'data'), 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_PORT': str(PORT), 'RECIPEBOX_ROOTS': str(old), 'RECIPEBOX_CLOUDS': str(d), 'RECIPEBOX_UPDATE_API': 'http://127.0.0.1:1/', 'RECIPEBOX_FOOD_API': 'http://127.0.0.1:1/'}
+    env = {**os.environ, **({'RECIPEBOX_BROWSER': __import__('shutil').which('google-chrome') or ''} if sys.platform != 'win32' else {}), 'RECIPEBOX_DATA': str(d / 'data'), 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_PORT': str(PORT), 'RECIPEBOX_ROOTS': str(old), 'RECIPEBOX_CLOUDS': str(d), 'RECIPEBOX_UPDATE_API': 'http://127.0.0.1:1/', 'RECIPEBOX_FOOD_API': 'http://127.0.0.1:1/'}
     p = subprocess.Popen([sys.executable, os.path.join(HERE, '..', 'app', 'app.py')], env=env)
     for _ in range(60):
         try: urllib.request.urlopen(URL + 'hello', timeout=1); break
@@ -146,3 +146,13 @@ def test_follow_along_remembers_and_ends_with_a_score(page):
     g = page; api('save', {'title': 'Toast Points', 'ingredients': [{'amount': '2', 'unit': 'slice', 'item': 'bread'}], 'steps': ['Toast it.', 'Butter it.']}); home(g); g.evaluate('home()'); g.click('.r:has-text("Toast Points") >> text=More'); g.click('#menu >> text=Follow along'); assert g.inner_text('#cmd') == 'I made this' and g.locator('.st.now').inner_text().strip().startswith('1.')
     g.click('[data-t=i0]'); g.click('[data-t=d0]'); assert g.locator('.st.now').inner_text().strip().startswith('2.'); g.reload(); g.wait_for_selector('#cc'); assert 'Toast Points' in g.inner_text('#ck'); g.click('#cc'); assert g.locator('.cb .off').count() == 2
     g.click('[data-t=d1]'); assert 'All done' in g.inner_text('#cf'); g.click('#cmd'); g.click('[data-s5="4"]'); g.click('#s5k'); g.wait_for_selector('.r:has-text("Toast Points") .st5'); assert 'Toast Points' not in g.inner_text('#ck')
+
+def test_a_book_for_a_printer(page):
+    g = page; home(g); g.click('[data-go=book]'); g.click('#bn1'); g.click('#by [data-s=garden]'); g.wait_for_timeout(700); g.click('#kbk'); g.click('[data-pk=soft]'); g.wait_for_selector('#de:has-text("at least 32")'); g.click('[data-pk=coil]'); g.wait_for_selector('#pko', timeout=120000); g.click('#kx1')
+    d = os.path.join(os.environ['RECIPEBOX_DATA_TEST'] if 'RECIPEBOX_DATA_TEST' in os.environ else os.path.dirname(api('settings')['mine']), 'Books to print'); F = sorted(os.listdir(d)); assert [f.rsplit(' - ', 1)[1] for f in F] == ['cover.pdf', 'inside.pdf']
+    size = lambda f: {tuple(float(x) for x in m.split()) for m in __import__('re').findall(r'/MediaBox\s*\[([^]]+)\]', open(os.path.join(d, f), 'rb').read().decode('latin-1'))}
+    assert all(abs(b[2] - 630) < 1 and abs(b[3] - 810) < 1 for b in size(F[1])) and all(abs(b[2] - 1242) < 1 and abs(b[3] - 810) < 1 for b in size(F[0])); g.click('#kx'); home(g)
+
+def test_times_in_directions(page):
+    g = page; f = lambda t: [x['sec'] for x in g.evaluate('t=>findTimes(t)', t)]
+    for t, w in {'Bake for 10 to 12 minutes at 350F.': [600], 'Rest 1 hour and 30 minutes, then stir 45 seconds.': [5400, 45], 'Simmer 1 1/2 hours.': [5400], 'Cook ½ hour': [1800], '45 Minuten backen, 2-3 Std. ruhen.': [2700, 7200], 'Cuire 25 minutes': [1500], 'Hornear 1 hora': [3600], '30分焼く': [1800], 'Выпекать 20 минут': [1200], 'Bake at 350F in a 9x13 pan. Add 2 eggs.': [], 'Microwave 2 min. Stir. Microwave 2 min.': [120]}.items(): assert f(t) == w, (t, f(t))

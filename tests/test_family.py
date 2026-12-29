@@ -1,22 +1,35 @@
 """Two computers and the real family server code. Needs: npm install in family-server."""
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import base64, hashlib, hmac, re, struct, os, shutil, socket, subprocess, time, urllib.request, urllib.error, json, pytest, family as Y
 HERE = os.path.join(os.path.dirname(__file__), '..', 'family-server')
 WR = os.environ.get('WRANGLER') or os.path.join(HERE, 'node_modules', '.bin', 'wrangler')
 pytestmark = pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 CODE = 'test-start-code-1234567890'; PHONE = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 
+heard = []                                                 # what other websites were sent
+class Outside(BaseHTTPRequestHandler):
+    """Stands in for a recipe website, a phone maker's message service, and a feedback channel."""
+    def log_message(s, *a): pass
+    def do_GET(s):
+        if s.path == '/away': s.send_response(302); s.send_header('Location', '/recipe'); s.end_headers(); return
+        if s.path == '/inside': s.send_response(302); s.send_header('Location', 'http://169.254.169.254/secret'); s.end_headers(); return
+        ok = s.path == '/recipe'; b = '<html lang="de"><h1>Apfelkuchen</h1><h2>Zutaten</h2><ul><li>200 g Mehl</li><li>2 EL Zucker</li><li>3 Äpfel</li></ul><h2>Zubereitung</h2><ol><li>Alles gut mischen.</li><li>45 Minuten backen.</li></ol></html>'.encode('latin-1')
+        s.send_response(200 if ok else 403); s.send_header('Content-Type', 'text/html; charset=iso-8859-1'); s.end_headers(); s.wfile.write(b if ok else b'')
+    def do_POST(s): heard.append((time.time(), s.path, dict(s.headers), s.rfile.read(int(s.headers.get('Content-Length') or 0)))); s.send_response(201); s.end_headers()
 FILES = {}                                                 # where each test server's files are
 @pytest.fixture(scope='module')
 def host(tmp_path_factory):
     d = tmp_path_factory.mktemp('server'); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copytree(os.path.join(HERE, 'public'), d / 'public'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
-    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\n')
+    web = HTTPServer(('127.0.0.1', 0), Outside); threading.Thread(target=web.serve_forever, daemon=True).start(); OUT = f'127.0.0.1:{web.server_port}'
+    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nFEEDBACK_WEBHOOK="http://{OUT}/hook"\n')
     s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
     p = subprocess.Popen([os.path.abspath(WR), 'dev', '--port', str(port), '--ip', '127.0.0.1', '--local'], cwd=d, stdout=open(d / 'log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false'}, start_new_session=True)
     for _ in range(60):
         try: urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=2); break
         except OSError: time.sleep(1)
     else: pytest.fail((d / 'log').read_text())
-    FILES[f'http://127.0.0.1:{port}'] = d; yield f'http://127.0.0.1:{port}'
+    FILES[f'http://127.0.0.1:{port}'] = d; FILES['outside'] = OUT; yield f'http://127.0.0.1:{port}'
     os.killpg(p.pid, 15)
 
 class PC:
@@ -28,6 +41,12 @@ class PC:
     def picture(s, i): return s.__dict__.setdefault('p', {}).get(i, '')
     def add_picture(s, t, i=''):
         got = hashlib.sha256(t.encode()).hexdigest()[:32]; assert not i or i == got; s.__dict__.setdefault('p', {})[got] = t; return got
+    def shelf(s): return s.__dict__.setdefault('st', {})
+    def save_shelf(s, o): s.st = o
+    def things(s): return json.loads(json.dumps(s.__dict__.setdefault('t', {})))
+    def put_thing(s, k, d): s.t.pop(k, 0) if d is None else s.t.update({k: d})
+    def thing_pics(s, d): return [i['v'] for i in (d or {}).get('items', []) if i.get('k') == 'p']
+    def homes(s): return list(s.f)
     def new_id(s): s.n += 1; return f'{s.name.lower()}copy{s.n:04}'
     def save(s, r): s.r[r['id']] = json.loads(json.dumps(r))
     def save_cooks(s, L): s.k = L
@@ -195,7 +214,7 @@ def test_server_only_keeps_real_pictures(two, host, tmp_path):
 
 def test_phones(two, host, tmp_path):
     a, b, fa, fb = two; code = fa.ask('/v2/devices', {})['code']; got = Y.call(host, '/v2/link', {'code': code, 'name': 'iPhone', 'group': 'g1'}); me = Y.call(host, '/v2/me', key=got['key'])
-    assert me['me'] == 'Ann' and me['creator'] and not me['admin'] and me['server'] == 5                       # acts as the person, but never as the server owner
+    assert me['me'] == 'Ann' and me['creator'] and not me['admin'] and me['server'] == 6 and me['timers'] and me['feedback']                       # acts as the person, but never as the server owner
     with pytest.raises(ValueError, match='has been used'): Y.call(host, '/v2/link', {'code': code, 'name': 'x', 'group': 'g2'})
     with pytest.raises(ValueError, match='not right'): Y.accept(f'{host}/join/{fa.ask("/v2/devices", {})["code"]}', 'Eve')          # a phone link is not an invitation
     for p, d in (('/v2/devices', {}), ('/v2/people/creator', {'id': 'x'}), ('/v2/close', {'name': 'Bakers'}), ('/v2/devices/remove', {'group': 'g1'})):
@@ -206,3 +225,48 @@ def test_phones(two, host, tmp_path):
     with pytest.raises(Y.Gone): Y.call(host, '/v2/me', key=got['key'])
     k = Y.call(host, '/v2/link', {'code': fb.ask('/v2/devices', {})['code'], 'name': 'x', 'group': 'g'})['key']; ids = {p['name']: p['id'] for p in fa.ask('/v2/people')['people']}; fa.ask('/v2/people/remove', {'id': ids['Bob']})
     with pytest.raises(Y.Gone): Y.call(host, '/v2/me', key=k)                                                  # removing a person removes their phones
+
+def test_things_follow_a_person_and_styles_can_be_shared(two, tmp_path):
+    a, b, fa, fb = two; pic = base64.b64encode(b'\xff\xd8\xff\xe0' + b'p' * 40).decode(); p = a.add_picture(pic)
+    a.t = {'book/book0001': {'id': 'book0001', 'title': 'Ours'}, 'theme/mytheme01': {'id': 'mytheme01', 'name': 'Leafy', 'items': [{'k': 'p', 'v': p}]}, 'list/shopping01': {'id': 'shopping01', 'items': [{'t': 'Milk'}]}}
+    d = fa.ask('/v2/devices', {}); k = Y.call(a.c[fa.id]['host'], '/v2/link', {'code': d['code'], 'name': 'Phone', 'group': 'g1'}); ph = PC(tmp_path, 'Phone'); ph.c[fa.id] = {**a.c[fa.id], 'key': k['key']}; fp = ph.f[fa.id] = Y.Family(fa.id, str(ph.d), ph)
+    a.sync(); ph.sync(); assert ph.t == a.t and ph.picture(p) == pic
+    ph.t['list/shopping01'] = {'id': 'shopping01', 'items': []}; ph.sync(); a.sync(); assert a.t['list/shopping01']['items'] == []
+    del ph.t['book/book0001']; ph.sync(); a.sync(); assert 'book/book0001' not in a.t
+    b.sync(); assert not b.t and not b.st['others'][fa.id]                                                 # nobody else sees any of it
+    raw = fb.ask('/v2/shelf?after=0')['shelf']; assert raw and all(x['data'] is None and not x['mine'] for x in raw)
+    a.st['items']['theme/mytheme01']['share'] = [fa.id]; a.sync(); b.sync(); assert b.st['others'][fa.id]['theme/mytheme01'] == {'by': 'Ann', 'data': a.t['theme/mytheme01']} and b.picture(p) == pic and not b.t
+    with pytest.raises(ValueError, match='Only the person'): fb.ask('/v2/shelf/theme/mytheme01', {'data': {'id': 'x'}, 'shared': True}, 'PUT')
+    a.t['theme/mytheme01']['name'] = 'Leafier'; a.sync(); b.sync(); assert b.st['others'][fa.id]['theme/mytheme01']['data']['name'] == 'Leafier'
+    ph.sync(); assert ph.st['items']['theme/mytheme01']['share'] == [fa.id]; ph.st['items']['theme/mytheme01']['share'] = []; ph.sync(); b.sync(); a.sync(); assert not b.st['others'][fa.id] and 'theme/mytheme01' in a.t and not a.st['items']['theme/mytheme01']['share']
+
+def test_reading_other_websites_safely(two, host):
+    a, b, fa, fb = two; o = 'http://' + FILES['outside']; key = a.c[fa.id]['key']
+    def page(u, k=key):
+        q = urllib.request.Request(host + '/v2/page', json.dumps({'url': u}).encode(), {'Authorization': 'Bearer ' + k, 'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(q) as f: return f.status, f.headers, f.read()
+        except urllib.error.HTTPError as e: return e.code, e.headers, e.read()
+    s, h, t = page(o + '/away'); assert s == 200 and h['Content-Type'] == 'text/plain' and h['X-Content-Type-Options'] == 'nosniff' and h['X-Page-Url'].endswith('/recipe') and 'Äpfel' in t.decode('latin-1')
+    assert page(o + '/blocked')[0] == 502 and page(o + '/inside')[0] == 400 and page(o + '/recipe', 'x' * 40)[0] == 401
+    for u in ('http://localhost/', 'http://127.0.0.1:1/', 'http://10.0.0.1/', 'http://[::1]/', 'file:///etc/passwd', 'https://x.internal/', 'https://user:pass@example.com/', 'https://example.com:8443/', 'nonsense'): assert page(u)[0] == 400, u
+
+def test_a_timer_reaches_a_closed_phone(two, host):
+    a, b, fa, fb = two; o = 'http://' + FILES['outside']; sub = {'endpoint': o + '/push/one', 'keys': {'p256dh': 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'auth': 'BTBZMqHH6r4Tts7J_aSIgg'}}; key = fa.ask('/v2/push')['key']; assert len(key) == 87 and fb.ask('/v2/push')['key'] == key
+    at = time.time() + 2; fa.ask('/v2/timers', {'id': 'A' * 28, 'label': 'Pie, step 2', 'at': at * 1000, 'sub': sub}); fa.ask('/v2/timers', {'id': 'B' * 28, 'label': 'Soup', 'at': at * 1000, 'sub': {**sub, 'endpoint': o + '/push/two'}}); fa.ask('/v2/timers/stop', {'id': 'B' * 28})
+    for _ in range(80):
+        if any(x[1] == '/push/one' for x in heard): break
+        time.sleep(.1)
+    t, _, h, body = next(x for x in heard if x[1] == '/push/one'); assert -.2 < t - at < 2.5 and h['Content-Encoding'] == 'aes128gcm' and h['Urgency'] == 'high' and h['Authorization'].startswith('vapid t=') and h['Authorization'].endswith(key) and b'Pie' not in body
+    claims = json.loads(base64.urlsafe_b64decode(h['Authorization'].split('.')[1] + '==')); assert claims['aud'] == o and claims['exp'] < time.time() + 86400
+    fa.ask('/v2/timers/stop', {'id': 'A' * 28}); time.sleep(.6); assert not any(x[1] == '/push/two' for x in heard)
+    for bad in ({'at': 0}, {'id': 'short'}, {'sub': {**sub, 'endpoint': 'https://evil.example.com/x'}}):
+        with pytest.raises(ValueError, match='could not be set'): fa.ask('/v2/timers', {'id': 'C' * 28, 'label': 'x', 'at': at * 1000 + 60000, 'sub': sub, **bad})
+    assert fa.ask('/v2/feedback', {'text': 'Hello there', 'screen': 'Home'})['sent'] and any(x[1] == '/hook' and b'Hello there' in x[3] for x in heard)
+
+def test_a_server_can_update_itself(tmp_path):
+    y = open(os.path.join(HERE, '.github', 'workflows', 'update.yml'), encoding='utf-8').read(); assert 'workflow_dispatch' in y and all(x in y for x in ('src', 'public', 'settings.mjs'))
+    if not shutil.which('node'): pytest.skip('node is not installed')
+    w = tmp_path / 'wrangler.jsonc'; w.write_text('{\n  "name": "ours",\n  "main": "src/index.js",\n  "d1_databases": [{ "binding": "DB", "database_name": "our-db","database_id": "1234-abcd" }]\n}\n')
+    for _ in range(2): subprocess.run(['node', os.path.join(HERE, 'tools', 'settings.mjs'), str(w), os.path.join(HERE, 'wrangler.jsonc')], check=True)
+    t = w.read_text(); assert '"name": "ours"' in t and '"database_name": "our-db", "database_id": "1234-abcd"' in t and t.count('database_id') == 1 and 'KitchenTimer' in t

@@ -3,17 +3,11 @@ import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import app, webimport as W, updater as U, feedback as F
 
-PAGE = '''<html><head><title>x</title><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"My life story"},
-{"@type":["Recipe"],"name":"Baker&#39;s Oatmeal Cookies","recipeYield":["24","24 cookies"],"recipeCategory":"Dessert","totalTime":"PT1H15M","author":[{"@type":"Person","name":"Ann Baker"}],"recipeIngredient":["1 1/2 cups brown sugar, packed","3 cups old-fashioned oats","1 tsp salt"],
-"recipeInstructions":[{"@type":"HowToSection","name":"Dough","itemListElement":[{"@type":"HowToStep","text":"Mix the <b>brown sugar</b> and salt."},{"@type":"HowToStep","text":"Stir in the oats."}]},{"@type":"HowToStep","text":"Bake 10 minutes."}],
-"nutrition":{"@type":"NutritionInformation","calories":"120 kcal","fatContent":"5 g"}}]}</script></head><body><p>When I was a girl...</p></body></html>'''
-MICRO = '''<div itemscope itemtype="http://schema.org/Recipe"><h1 itemprop="name">Fudge</h1><ul><li itemprop="ingredients">2 cups sugar</li><li itemprop="ingredients">1 cup <a href="#">milk</a></li></ul><div itemprop="recipeInstructions"><p>Boil it.</p><p>Cool it.<img src=x></p></div></div>'''
-PLAIN = '<nav>Home 2 cups</nav><h1>Chili</h1><p>I love fall.</p><h3>Ingredients</h3><ul><li>2 lbs beef</li><li>3 cans beans</li><li>1 tsp cumin</li></ul><h3>Directions</h3><p>Brown the beef.</p><p>Add the rest and simmer.</p><footer>Share this</footer>'
 got = {}
 class Site(BaseHTTPRequestHandler):
     def log_message(s, *a): pass
     def do_GET(s):
-        body = {'/r': PAGE.encode(), '/setup.exe': b'NEW'}.get(s.path)
+        body = {'/r': b'<h1>caf\xc3\xa9</h1>', '/setup.exe': b'NEW'}.get(s.path)
         if s.path == '/latest':
             u = f'http://127.0.0.1:{s.server.server_port}'
             body = json.dumps({'tag_name': 'v99.0.0', 'body': '', 'assets': [{'name': 'RecipeBoxSetup.exe', 'browser_download_url': u + '/setup.exe', 'digest': 'sha256:' + got.get('sha', '')}]}).encode()
@@ -24,18 +18,10 @@ class Site(BaseHTTPRequestHandler):
 def site():
     h = HTTPServer(('127.0.0.1', 0), Site); threading.Thread(target=h.serve_forever, daemon=True).start(); yield f'http://127.0.0.1:{h.server_port}'; h.shutdown()
 
-def test_website_takes_only_the_recipe(site):
-    r = W.get(site + '/r')
-    assert r['title'] == "Baker's Oatmeal Cookies" and r['servings'] == '24 cookies' and r['web'].endswith('/r')
-    assert r['ingredients'][0] == {'amount': '1 1/2', 'unit': 'cup', 'item': 'brown sugar, packed'}
-    assert r['steps'] == ['Mix the brown sugar and salt.', 'Stir in the oats.', 'Bake 10 minutes.'] and '120 Calories' in r['nutrition'] and r['time'] == '1 hour 15 minutes' and r['author'] == 'Ann Baker'
-def test_older_and_plain_pages():
-    r = W.parse_page(MICRO); assert r['title'] == 'Fudge' and len(r['ingredients']) == 2 and r['steps'] == ['Boil it.', 'Cool it.']
-    r = W.parse_page(PLAIN); assert r['title'] == 'Chili' and [i['item'] for i in r['ingredients']] == ['beef', 'beans', 'cumin'] and len(r['steps']) == 2
-def test_website_errors_are_plain(site):
-    with pytest.raises(ValueError, match='would not let'): W.get(site + '/blocked')
-    with pytest.raises(ValueError, match='web address'): W.get('apple pie')
-    with pytest.raises(ValueError, match='No recipe'): W.parse_page('<p>hello</p>')
+def test_fetching_a_page(site):
+    u, page = W.fetch(site + '/r'); assert u.endswith('/r') and page == '<h1>café</h1>' and app.api('web/page', {'url': site + '/r'})['html'] == page
+    with pytest.raises(ValueError, match='would not let'): W.fetch(site + '/blocked')
+    with pytest.raises(ValueError, match='web address'): W.fetch('apple pie')
 
 def test_saving_keeps_a_readable_copy():
     app.start(); mine = lambda: sorted(os.listdir(app.MINE))

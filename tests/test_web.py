@@ -52,6 +52,12 @@ def test_a_phone(browser, two, host):
     # paste a new one with no signal, open the app again, and send it later
     g.wait_for_function("navigator.serviceWorker.controller!==null"); ctx.set_offline(True); g.click('#add'); g.click('[data-way=new]'); g.click('#paste'); g.fill('#tx', TEXTS[0]); g.click('#ok'); g.wait_for_function("document.querySelector('.title')?.value==='Beef Stew'"); g.wait_for_timeout(800); g.reload(); g.wait_for_selector('.r:has-text("Beef Stew")'); assert g.locator('.r').count() == 2
     ctx.set_offline(False); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting&&f.recipes.length===2)"); b.sync(); assert {r['data']['title'] for r in fb.box['recipes'].values()} == {'Pie “à la mode”', 'Beef Stew'}
+    # a recipe from a website, the shopping list, and a timer
+    g.click('#add'); g.click('[data-way=web]'); g.fill('#wu', f"Look at this! http://{FILES['outside']}/recipe"); g.click('#wg'); until(g, "document.querySelector('.title')?.value==='Apfelkuchen'"); assert g.input_value('.ing [data-c=item]') == 'Mehl' and wide(); g.click('#se'); g.wait_for_selector('.r:has-text("Apfelkuchen")')
+    g.click('.r:has-text("Apfelkuchen") >> text=More'); g.click('#menu >> text=shopping'); g.click('#kd1'); g.wait_for_selector('#shb:has-text("(3)")'); g.click('#shb'); g.fill('#kn1', '1 l Milch'); g.click('#ka1'); until(g, "document.querySelectorAll('.buyl .check').length===4"); assert wide() and g.evaluate('shopText()').split('\n')[0] == 'Mehl (200 g)'
+    assert g.locator('#kr1').count() == 1; g.click('#kc1'); g.click('[data-go=home]'); g.click('.r:has-text("Apfelkuchen") .n'); g.click('#cg'); g.click('.tb'); g.click('[data-rg=open]'); g.wait_for_selector('.cb + .tmz .tm:has-text("44:5")'); assert wide(); g.evaluate('timers[0].end=Date.now()+200'); g.wait_for_selector('#ring >> text=Apfelkuchen, step 2'); g.click('#rs1'); until(g, "!document.querySelector('#ring')&&!timers.length"); g.click('#cx')
+    # a copy of everything goes out, and comes back in without doubles
+    n = g.evaluate("webApi('export').then(async x=>{const b=await asB64(x.blob);window.saved=b;return(await webApi('import',{data:b})).added})"); assert n == 0; import base64, app; got = app.bring_in(base64.b64decode(g.evaluate('saved')), 'x.zip'); assert got['added'] >= 3
     # an installed iPhone app starts with nothing but the cookie
     g.evaluate("new Promise(ok=>{const q=indexedDB.open('recipe-box');q.onsuccess=()=>{const t=q.result.transaction('kv','readwrite');t.objectStore('kv').clear();t.oncomplete=ok}})"); g.goto(host + '/app/'); g.wait_for_selector('.r:has-text("Pie")')
     g.click('[data-go=help]'); g.wait_for_selector('.famc'); assert wide() and not g.locator('#mv1').is_visible() and not g.locator('[data-do=phone]').count()
@@ -80,3 +86,14 @@ def test_new_versions_arrive_by_themselves(browser, two, host):
         g.click('#cx'); g.wait_for_function('window.NEWER===1'); g.wait_for_selector('#cc'); g.click('#cc'); assert g.locator('.cb .off').count() == 1                   # and it still knows the place
         assert g.locator('.tag.fam').first.inner_text() == 'Bakers'
     finally: (d / 'art.js').write_text(js, encoding='utf-8'); (d / 'sw.js').write_text(sw, encoding='utf-8'); ctx.close()
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_cookbooks_styles_and_timers_travel(browser, two, host):
+    a, b, fa, fb = two; a.write('pie0001', 'Pie', 'Bake 45 minutes.'); a.t = {'book/book0001': {'id': 'book0001', 'title': 'From the computer', 'style': 'scrap', 'parts': {}, 'fams': [fa.id], 'local': True, 'mode': 'all', 'ids': [], 'sent': {}, 'next': 1}}; b.t = {'theme/mytheme01': {'id': 'mytheme01', 'name': 'Bobs', 'base': 'garden', 'items': [], 'c': {}, 'f': {}}}; a.sync(); b.sync(); b.st['items']['theme/mytheme01']['share'] = [fb.id]; b.sync()
+    ctx = browser.new_context(viewport={'width': 390, 'height': 844}); ctx.grant_permissions(['notifications'], origin=host); g = ctx.new_page(); g.goto(f"{host}/app/#device={fa.ask('/v2/devices', {})['code']}"); g.click('#i1'); g.wait_for_selector('.r'); until(g, "webApi('books').then(b=>b.length===1&&b[0].title==='From the computer')")
+    g.click('[data-go=book]'); g.wait_for_selector('.r:has-text("From the computer")'); g.click('[data-go=home]'); until(g, "themes.some(t=>t.name==='Bobs'&&t.from==='Bakers')"); assert 'Bobs, from Bob' in g.evaluate("STYLES.mytheme01.name")
+    g.evaluate("webApi('book',{book:{...({id:'book0001',title:'Changed on the phone'})}}).then(()=>webApi('family/sync'))"); until(g, "webApi('family').then(f=>!f.busy)"); g.wait_for_timeout(300); a.sync(); assert a.t['book/book0001']['title'] == 'Changed on the phone'
+    # the phone's own service is not reachable from a test, so the subscription is a stand-in; the rest is real
+    sub = {'endpoint': f"http://{FILES['outside']}/push/three", 'keys': {'p256dh': 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'auth': 'BTBZMqHH6r4Tts7J_aSIgg'}}
+    g.evaluate("s=>{wakeMe=async()=>s;set.ring='push'}", sub); g.evaluate("startTimer(4,'Pie')"); g.wait_for_timeout(1000); g.goto('about:blank'); g.wait_for_timeout(6000); from test_family import heard; assert any(x[1] == '/push/three' for x in heard)
+    ctx.close()

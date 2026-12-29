@@ -8,14 +8,16 @@ It connects to the internet only for these things:
 |---|---|---|---|
 | Recipe Box opens, or you check for a newer version | GitHub | A request for the newest version. GitHub sees your internet address, as any website does. | Work offline. Choosing "Stay on this version" stops asking, not looking. |
 | A recipe has a food the app does not know | The United States food database (FoodData Central) | The name of the food | Settings and help, Calories |
-| You get a recipe from a website | That website | An ordinary request for the page | Do not use it |
+| You get a recipe from a website | That website | An ordinary request for the page. On a phone, your family's server asks for the page and passes it to you without keeping it. | Do not use it |
 | You join or create a family | The server or shared folder that family uses | Your name in the family, and the recipes, pictures, scores and notes you share | Do not join, or uncheck a recipe |
+| You have cookbooks, styles or a shopping list, and are in a family on a server | That family's server | Those things, so they are also on your phone. Nobody else in the family can see them, except a style you share. | Use a shared folder instead of a server |
+| You choose notifications for timers on a phone | The family's server, and the company behind your browser (Apple, Google or Mozilla) | When the timer ends and its name. The name is locked so that company cannot read it. The server forgets it afterward. | Choose another way for timers to ring |
 | You press Send in Send feedback | Whoever set up your copy, through Discord, if they turned that on. Otherwise it stays on your computer. | What you typed, and a picture of the screen if you leave that checked | Do not press Send |
 | You choose Write it in Gmail | Google | The invitation you are sending | Copy the invitation instead |
 
 **Families.** Each family lives on a server or in a folder that belongs to someone you know, not to this project. Whoever runs a server can read what is on it. See the README for how that works.
 
-**On a phone.** The web version comes from your family's own server and talks only to it. It keeps your recipes in that browser, along with one cookie that holds your sign-in. Signing out removes them.
+**On a phone.** The web version comes from your family's own server and talks only to it. It also keeps your timers. It keeps your recipes in that browser, along with one cookie that holds your sign-in. Signing out removes them.
 
 **Pictures.** They are made smaller before they are saved, and the hidden details that phones add, such as the place and time, are removed.
 

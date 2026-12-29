@@ -7,8 +7,8 @@ from folderhost import Folder
 TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web')
 LATER = ('intro', 'sub', 'calories', 'cal', 'pics')               # fields added over time; empty ones do not count as a change
 LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{12,200})/?', re.I)
-SERVER = 5                                                 # the newest server this app knows; older ones still work
-state = {'busy': False, 'last': 0}
+SERVER = 6                                                 # the newest server this app knows; older ones still work
+state = {'busy': False, 'again': False, 'last': 0}
 _lock = threading.Lock()
 
 def _s(v, n=20000): return v[:n] if isinstance(v, str) else str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else ''
@@ -81,7 +81,9 @@ class Family:
     def off(s): return {*(s.box.get('trash') or {}), *(s.box.get('gone') or [])}
     def bin(s):
         """What the family's creator has deleted. It stays in the trash for 30 days."""
-        d = s.ask('/v2/trash'); s.box['trash'] = {x['id']: {k: str(x.get(k) or '')[:200] for k in ('title', 'by', 'until')} for x in d['trash']}; s.box['gone'] = [str(x)[:40] for x in d['gone']]
+        s.turn = t = getattr(s, 'turn', 0) + 1; d = s.ask('/v2/trash')
+        if t != s.turn: return                             # someone pressed something meanwhile, and that newer answer counts
+        s.box['trash'] = {x['id']: {k: str(x.get(k) or '')[:200] for k in ('title', 'by', 'until')} for x in d['trash']}; s.box['gone'] = [str(x)[:40] for x in d['gone']]
         for i in s.box['gone']: s.box['recipes'].pop(i, None)
         for r in s.env.load():                             # a copy on this computer is this person's own, so it stays
             if r['id'] in s.box['gone'] and s.wants(r): s.env.save({**r, 'to': [x for x in r['to'] if x != s.id], 'families': {k: v for k, v in (r.get('families') or {}).items() if k != s.id}})
@@ -157,21 +159,71 @@ class Family:
             if c['deleted'] and s.id not in (c.get('sent') or {}): continue             # never shared, so nothing to take back
             s.ask('/v2/cooks/' + c['id'], {'recipe': c['recipe'], 'data': tidy_cook(c)}, 'PUT')
             s.env.save_cooks([{**x, 'sent': {**(x.get('sent') or {}), s.id: h}} if x['id'] == c['id'] else x for x in s.env.cooks()])
+    def shelf(s):
+        """This person's own cookbooks, styles and shopping list, so their computer and phone have the same ones.
+        Each has one home family it travels through. A style can also be shared, and then others in that family see it."""
+        st = s.env.shelf(); things = s.env.things(); items = st.setdefault('items', {}); theirs = st.setdefault('others', {}).setdefault(s.id, {}); m = lambda d: hashlib.md5(json.dumps(d, sort_keys=True).encode()).hexdigest()
+        while True:
+            d = s.ask(f"/v2/shelf?after={s.box.get('shelf', 0)}")
+            for x in d['shelf']:
+                s.box['shelf'] = max(s.box.get('shelf', 0), x['seq'])
+                if x['kind'] not in ('book', 'theme', 'list') or not re.fullmatch(r'[a-z0-9]{6,40}', x['id']): continue
+                k = x['kind'] + '/' + x['id']; new = x['data'] if isinstance(x['data'], dict) else None
+                if not x['mine']:
+                    if x['kind'] == 'theme' and new: theirs[k] = {'by': str(x['by'])[:60], 'data': new}
+                    else: theirs.pop(k, None)
+                    continue
+                i = items.setdefault(k, {'home': s.id, 'sent': {}, 'share': []}); was = i['sent'].get(s.id); now = things.get(k)
+                told = i.setdefault('told', {})
+                if told.get(s.id, False) == (s.id in i['share']) or s.id not in told and not i['share']: i['share'] = [f for f in i['share'] if f != s.id] + ([s.id] if x['shared'] else [])      # unless it was just changed here
+                told[s.id] = bool(x['shared'])
+                if was is None and now is not None and m(now) != m(new): i['sent'][s.id] = ''; continue      # made in both places: this one is sent
+                if was is not None and (m(now) if now is not None else 'gone') != was: continue                # changed here since, so this one is sent
+                s.env.put_thing(k, new); i['sent'][s.id] = m(new) if new is not None else 'gone'
+                if new is None: things.pop(k, None)
+                else: things[k] = new
+            if not d.get('more'): break
+        for k in {*things, *items}:
+            i = items.get(k); now = things.get(k)
+            if not i:
+                if now is None: continue
+                i = items[k] = {'home': s.id, 'sent': {}, 'share': []}
+            if i['home'] not in s.env.homes(): i['home'] = s.id
+            if s.id != i['home'] and s.id not in i['share'] and not (i.get('told') or {}).get(s.id): continue
+            h = m(now) if now is not None else 'gone'; shared = s.id in i['share']
+            if i['sent'].get(s.id) == h and (i.get('told') or {}).get(s.id, False) == shared: continue
+            if now is None and s.id not in i['sent']: continue
+            for p in s.env.thing_pics(now):
+                w = f"/v2/recipes/{k.split('/')[1]}/pictures/{p}"
+                if p not in i.setdefault('pics', {}).get(s.id, []) and s.env.picture(p): s.ask(w, s.env.picture(p), 'PUT'); i['pics'].setdefault(s.id, []).append(p)
+            s.ask('/v2/shelf/' + k, {'data': now, 'shared': shared}, 'PUT'); i['sent'][s.id] = h; i.setdefault('told', {})[s.id] = shared
+        for k, d in [(k, d) for k, d in things.items() if (items.get(k) or {}).get('home') == s.id] + [(k, x['data']) for k, x in theirs.items()]:
+            for p in s.env.thing_pics(d):
+                if not s.env.picture(p):
+                    try: s.env.add_picture(s.ask(f"/v2/recipes/{k.split('/')[1]}/pictures/{p}"), p)
+                    except Gone: raise
+                    except ValueError: pass                # the style still works without it
+        s.env.save_shelf(st); s.keep()
     def sync(s, skip=''):
         try:
-            d = s.ask('/v2/me'); s.env.change(s.id, name=str(d['family']['name'])[:60], role=d['role'], admin=d['admin'], me=str(d['me'])[:60], creator=bool(d.get('creator')), server=int(d.get('server') or 2), mail=bool(d.get('mail')), lock=bool(d.get('lock')), closing=str(d.get('closing') or '')[:40], paused=bool(d.get('paused')))
+            d = s.ask('/v2/me'); s.env.change(s.id, name=str(d['family']['name'])[:60], role=d['role'], admin=d['admin'], me=str(d['me'])[:60], creator=bool(d.get('creator')), server=int(d.get('server') or 2), mail=bool(d.get('mail')), lock=bool(d.get('lock')), closing=str(d.get('closing') or '')[:40], paused=bool(d.get('paused')), timers=bool(d.get('timers')))
             s.pull()
             if (d.get('server') or 2) >= 3: s.bin()
             s.settle(skip); pics = (d.get('server') or 2) >= 4; no = s.pictures(True) if pics else ''
             s.push(); s.settle(skip); s.cooks(); s.error = no
             if pics: s.pictures(False)
+            if (d.get('server') or 2) >= 6: s.shelf()
         except ValueError as e: s.error = str(e)
         except Exception as e: s.error = f'The family recipes had a problem ({type(e).__name__}).'
 
 def sync_all(families, skip=''):
-    if not families or not _lock.acquire(blocking=False): return
+    if not families: return
+    if not _lock.acquire(blocking=False): state['again'] = True; return       # something changed while it was busy, so go once more
     state['busy'] = True
     try:
-        for f in families: f.sync(skip)
+        while True:
+            state['again'] = False
+            for f in families: f.sync(skip)
+            if not state['again']: break
         state['last'] = int(time.time())
     finally: state['busy'] = False; _lock.release()

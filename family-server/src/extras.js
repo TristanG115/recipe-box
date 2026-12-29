@@ -1,0 +1,90 @@
+// Three things a web page on a phone cannot do by itself: open another website to read a recipe from it,
+// wake a closed phone when a timer is up, and look up a food it does not know.
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+const raw = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const join = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+const utf = s => new TextEncoder().encode(s);
+
+/* ---- a page from another website ---- */
+const LIMIT = 6_000_000;
+export function allowedPage(u, env = {}) {
+  let x; try { x = new URL(u); } catch { return false; }
+  if (env.TEST_HOSTS && env.TEST_HOSTS.split(',').includes(x.host)) return true;                       // only ever set by the tests
+  const h = x.hostname.toLowerCase();
+  return /^https?:$/.test(x.protocol) && !x.username && !x.password && (!x.port || x.port === '80' || x.port === '443') && /\.[a-z][a-z0-9-]*$/.test(h) && !/(^|\.)(localhost|local|internal|intranet|lan|home|corp|test|invalid|example|onion|arpa)$/.test(h);
+}
+export async function getPage(env, url) {
+  let u = url;
+  for (let n = 0; n < 6; n++) {
+    if (!allowedPage(u, env)) return { status: 400, error: 'That does not look like a web address. Copy it from the top of the browser and try again.' };
+    let r; try { r = await fetch(u, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RecipeBox/1.9; +https://github.com/TristanG115/recipe-box)', Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' }, signal: AbortSignal.timeout(20000) }); } catch { return { status: 502, error: 'That page could not be opened. Check the address.' }; }
+    if (r.status >= 300 && r.status < 400 && r.headers.get('Location')) { try { u = new URL(r.headers.get('Location'), u).href; } catch { u = ''; } continue; }
+    if (r.status === 404 || r.status === 410) return { status: 404, error: 'That page was not found. Check the address.' };
+    if (!r.ok) return { status: 502, error: 'That website would not let Recipe Box read the page.', blocked: true };
+    const type = r.headers.get('Content-Type') || 'text/html';
+    if (!/html|xml|text\/plain/i.test(type) || Number(r.headers.get('Content-Length')) > LIMIT) return { status: 415, error: 'That address is not a web page with a recipe.' };
+    // passed straight through as plain text, so nothing in it can ever run on this address
+    let seen = 0; const cap = new TransformStream({ transform(c, t) { seen += c.byteLength; if (seen > LIMIT) t.terminate(); else t.enqueue(c); } });
+    return { res: new Response(r.body.pipeThrough(cap), { headers: { 'Content-Type': 'text/plain', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'X-Page-Url': new URL(u).href, 'X-Page-Type': type.slice(0, 100) } }) };
+  }
+  return { status: 502, error: 'That page kept sending Recipe Box somewhere else.' };
+}
+
+/* ---- messages to a closed phone (Web Push: RFC 8291 and RFC 8292) ---- */
+export const pushHost = (u, env = {}) => { let x; try { x = new URL(u); } catch { return false; } if (env.TEST_HOSTS && env.TEST_HOSTS.split(',').includes(x.host)) return true;
+  return x.protocol === 'https:' && !x.port && /^(fcm\.googleapis\.com|android\.googleapis\.com|jmt17\.google\.com|web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)$/.test(x.hostname); };
+// the server makes its own pair of keys the first time a timer is used, and keeps them in its database
+export async function pushKeys(db) {
+  const get = () => db.prepare("SELECT data FROM vault WHERE id = 'push'").first();
+  let v = await get();
+  if (!v) { const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']); await db.prepare("INSERT OR IGNORE INTO vault (id, data) VALUES ('push', ?1)").bind(JSON.stringify({ private: await crypto.subtle.exportKey('jwk', k.privateKey), public: b64(await crypto.subtle.exportKey('raw', k.publicKey)) })).run(); v = await get(); }
+  return JSON.parse(v.data);
+}
+const hkdf = async (ikm, salt, info, n) => new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8));
+export async function seal(text, p256dh, auth, test) {
+  const theirs = raw(p256dh), salt = test?.salt || crypto.getRandomValues(new Uint8Array(16)), mine = test?.keys || await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', mine.publicKey)), them = await crypto.subtle.importKey('raw', theirs, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: them }, mine.privateKey, 256)), ikm = await hkdf(shared, raw(auth), join(utf('WebPush: info\0'), theirs, pub), 32);
+  const cek = await hkdf(ikm, salt, utf('Content-Encoding: aes128gcm\0'), 16), nonce = await hkdf(ikm, salt, utf('Content-Encoding: nonce\0'), 12);
+  const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']), join(utf(text), new Uint8Array([2]))));
+  return join(salt, new Uint8Array([0, 0, 16, 0, pub.length]), pub, body);
+}
+export async function push(env, sub, msg, origin) {
+  if (!pushHost(sub.endpoint, env)) return 0;
+  const k = await pushKeys(env.DB), aud = new URL(sub.endpoint).origin, part = o => b64(utf(JSON.stringify(o))), head = part({ typ: 'JWT', alg: 'ES256' }) + '.' + part({ aud, exp: Math.floor(Date.now() / 1000) + 3600, sub: origin });
+  const sig = b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, await crypto.subtle.importKey('jwk', k.private, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']), utf(head)));
+  const r = await fetch(sub.endpoint, { method: 'POST', headers: { Authorization: `vapid t=${head}.${sig}, k=${k.public}`, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '600', Urgency: 'high' }, body: await seal(JSON.stringify(msg), sub.keys.p256dh, sub.keys.auth) });
+  return r.status;
+}
+
+/* ---- one kitchen timer. It sleeps until its moment, tells the phone, and tells it again a few times until someone presses it. ---- */
+const TIMES = 5, GAP = 20_000;
+export class KitchenTimer {
+  constructor(ctx, env) { this.store = ctx.storage; this.env = env; }
+  async fetch(req) {
+    const b = await req.json();
+    if (b.stop) { await this.store.deleteAlarm(); await this.store.deleteAll(); return Response.json({}); }
+    await this.store.put('t', { ...b, n: 0 }); await this.store.setAlarm(b.at); return Response.json({});
+  }
+  async alarm() {
+    const t = await this.store.get('t'); if (!t) return;
+    let code = 0; try { code = await push(this.env, t.sub, { id: t.id, title: t.label, body: t.n ? 'Still waiting for you. Press to stop.' : 'Time is up. Press to stop.' }, t.origin); } catch (e) { console.error(e); }
+    if (code === 404 || code === 410 || t.n + 1 >= TIMES) return this.store.deleteAll();
+    await this.store.put('t', { ...t, n: t.n + 1 }); await this.store.setAlarm(Date.now() + GAP);
+  }
+}
+
+/* ---- a food the built-in list does not have ---- */
+export async function food(env, q) {
+  try {
+    const r = await fetch('https://api.nal.usda.gov/fdc/v1/foods/search?' + new URLSearchParams({ api_key: env.FOOD_KEY || 'DEMO_KEY', query: q, pageSize: 10, dataType: 'Survey (FNDDS),SR Legacy,Foundation' }), { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return { wait: r.status === 403 || r.status === 429, foods: [] };
+    return { foods: ((await r.json()).foods || []).map(f => ({ description: f.description, foodNutrients: (f.foodNutrients || []).filter(n => n.nutrientName === 'Energy').map(n => ({ nutrientName: n.nutrientName, unitName: n.unitName, value: n.value })), foodMeasures: (f.foodMeasures || []).map(m => ({ disseminationText: m.disseminationText, gramWeight: m.gramWeight })) })) };
+  } catch { return { foods: [] }; }
+}
+/* ---- feedback, to the private channel of whoever runs the server ---- */
+export const canNote = env => /^https:\/\/(\w+\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(env.FEEDBACK_WEBHOOK || '') || !!env.TEST_HOSTS && !!env.FEEDBACK_WEBHOOK;
+export async function sendNote(env, text, screen) {
+  const r = await fetch(env.FEEDBACK_WEBHOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: ('**Recipe Box feedback, web version**\n' + text + '\n\nScreen: ' + screen).slice(0, 1900), allowed_mentions: { parse: [] } }) }).catch(() => ({ ok: false }));
+  return r.ok;
+}

@@ -17,13 +17,13 @@ const STYLES={
  baking:{name:'Baking day',art:'baking',layout:2,cls:'art baking',t:{font:'Brush',size:3,color:'#35557a',align:'left'},i:{font:'Crayon',size:1.14,color:'#35557a',bold:1},d:{font:'Crayon',size:1.14,color:'#27323f'},mark:'#c65a4e',ing:35,gap:.7,ig:.08,pad:[1.05,1.08,1.05],side:1.1},
  stitch:{name:'Cross-stitch',art:'stitch',layout:2,cls:'art stitch',t:{font:'Slab',size:2.3,color:'#b8433f',bold:1,align:'center'},i:{font:'Slab',size:1.06,color:'#41618f',bold:1},d:{font:'Slab',size:1.06,color:'#3b3426'},mark:'#b8433f',ing:34,gap:.7,ig:.2,pad:[.62,.85,1.5],side:1.1,both:1,head:.75}};
 /* homemade ones first, then the simple ones */
-const styleGroups=f=>[['Yours',Object.entries(STYLES).filter(([,s])=>s.my)],['Homemade',Object.entries(STYLES).filter(([,s])=>s.art&&!s.my)],['Simple',Object.entries(STYLES).filter(([,s])=>!s.art)]].filter(([,L])=>L.length).map(([n,L])=>`<h3 class="sgh">${n}</h3><div class="styles">${L.map(([k,s])=>f(k,s)).join('')}</div>`).join('');
+const styleGroups=f=>[['Yours',Object.entries(STYLES).filter(([,s])=>s.my&&!s.my.from)],['From your families',Object.entries(STYLES).filter(([,s])=>s.my?.from)],['Homemade',Object.entries(STYLES).filter(([,s])=>s.art&&!s.my)],['Simple',Object.entries(STYLES).filter(([,s])=>!s.art)]].filter(([,L])=>L.length).map(([n,L])=>`<h3 class="sgh">${n}</h3><div class="styles">${L.map(([k,s])=>f(k,s)).join('')}</div>`).join('');
 const HOMEMADE=Object.keys(STYLES).filter(k=>STYLES[k].art);
 const SIZES={letter:{name:'Full page',w:8.5,h:11,m:.75,base:12.5,min:9},half:{name:'Half page',w:5.5,h:8.5,m:.45,base:11.5,min:8.5},card46:{name:'4 × 6 card',w:6,h:4,m:.25,base:10.5,min:7.5},card35:{name:'3 × 5 card',w:5,h:3,m:.2,base:10,min:7},custom:{name:'Other size'}};
 const PL={each:'each',pinch:'pinches',dash:'dashes',bunch:'bunches',box:'boxes'};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function num(a){let m=String(a).split('-').pop().trim().match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);return m?(+m[1]||0)+m[2]/m[3]:parseFloat(a)||0}
-function unitText(u,a){return !u?'':num(a)>1?(PL[u]||(/s$/.test(u)?u:u+'s')):u}
+function unitText(u,a){return !u?'':!UNITS.includes(u)&&(/[^\x00-\x7f]|\.$/.test(u)||typeof Reader==='object'&&Reader.FSET.has(u.toLowerCase()))?u:num(a)>1?(PL[u]||(/s$/.test(u)?u:u+'s')):u}
 const qty=i=>[i.amount,unitText(i.unit,i.amount)].filter(Boolean).join(' ');
 const ingText=i=>[qty(i),i.item].filter(Boolean).join(' ');
 

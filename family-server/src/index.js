@@ -4,7 +4,9 @@
 // Every save of a recipe is a new version, and versions are never changed.
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
-const MAX_SIZE = 100_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 5;
+import { KitchenTimer, getPage, pushKeys, pushHost, food, canNote, sendNote } from './extras.js';
+export { KitchenTimer };
+const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 6;
 const PIC_SIZE = 900_000, PICS_PER_RECIPE = 30, PICS_PER_FAMILY = 800;      // the free database holds 500 MB
 const APP = 'https://github.com/TristanG115/recipe-box/releases/latest/download/RecipeBoxSetup.exe';
 const html = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), inDays = n => new Date(Date.now() + n * 864e5).toISOString();
@@ -32,6 +34,10 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS guard (id TEXT PRIMARY KEY, n INTEGER NOT NULL, who TEXT NOT NULL DEFAULT '', until TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS pictures (family TEXT NOT NULL, recipe TEXT NOT NULL, id TEXT NOT NULL, member TEXT NOT NULL, at TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (family, recipe, id))`,
   `CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, family TEXT NOT NULL, member TEXT NOT NULL, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, at TEXT NOT NULL, grp TEXT NOT NULL)`,
+  // cookbooks, styles and shopping lists. They belong to one person, and only follow them to their other devices, unless they share one
+  `CREATE TABLE IF NOT EXISTS shelf (family TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, member TEXT NOT NULL, by TEXT NOT NULL, shared INTEGER NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (family, kind, id))`,
+  `CREATE TABLE IF NOT EXISTS vault (id TEXT PRIMARY KEY, data TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS shelf_family ON shelf (family, seq)`,
   `CREATE INDEX IF NOT EXISTS events_family ON events (family, seq)`,
   `CREATE INDEX IF NOT EXISTS members_family ON members (family)`,
   `CREATE INDEX IF NOT EXISTS versions_family ON versions (family, seq)`,
@@ -57,7 +63,7 @@ async function emptyTrash(db, family) {
 async function finishClosing(db) {
   const t = now(), { results } = await db.prepare('SELECT family FROM closing WHERE until <= ?1 LIMIT 3').bind(t).all();
   for (const { family } of results) await db.batch([
-    ...['versions', 'cooks', 'pictures', 'devices', 'trash', 'gone', 'invites', 'events', 'creators', 'paused', 'members'].map(x => db.prepare(`DELETE FROM ${x} WHERE family = ?1 AND EXISTS (SELECT 1 FROM closing WHERE family = ?1 AND until <= ?2)`).bind(family, t)),
+    ...['versions', 'cooks', 'pictures', 'shelf', 'devices', 'trash', 'gone', 'invites', 'events', 'creators', 'paused', 'members'].map(x => db.prepare(`DELETE FROM ${x} WHERE family = ?1 AND EXISTS (SELECT 1 FROM closing WHERE family = ?1 AND until <= ?2)`).bind(family, t)),
     db.prepare('DELETE FROM families WHERE id = ?1 AND EXISTS (SELECT 1 FROM closing WHERE family = ?1 AND until <= ?2)').bind(family, t),
     db.prepare('DELETE FROM closing WHERE family = ?1 AND until <= ?2').bind(family, t)]);
 }
@@ -165,8 +171,10 @@ async function handle(req, env) {
   if (!p.startsWith('/v2/')) return fail(404, 'Not found');
   const text = req.body ? await req.text() : '';
   const pic = p.match(/^\/v2\/recipes\/([a-z0-9]{6,40})\/pictures\/([0-9a-f]{32})$/);        // a picture travels as plain base64 text, not JSON
-  if (text.length > (pic ? PIC_SIZE : MAX_SIZE)) return fail(413, 'That is too long to share.');
+  if (text.length > (pic ? PIC_SIZE : p.startsWith('/v2/shelf/') ? SHELF_SIZE : MAX_SIZE)) return fail(413, 'That is too long to share.');
   let b = {}; if (text && !pic) { try { b = JSON.parse(text); } catch { return fail(400, 'That could not be read.'); } if (!b || typeof b !== 'object') return fail(400, 'That could not be read.'); }
+  // a timer is known only to the phone that made it, so its long random name is enough to stop it
+  if (post && p === '/v2/timers/stop') { if (env.TIMERS && /^[A-Za-z0-9_-]{22,60}$/.test(b.id || '')) await env.TIMERS.get(env.TIMERS.idFromName(b.id)).fetch('https://timer/', { method: 'POST', body: '{"stop":true}' }); return json({}); }
   await prepare(db);
 
   if (post && (p === '/v2/start' || p === '/v2/join')) {
@@ -228,7 +236,20 @@ async function handle(req, env) {
   const top = await creatorOf(db, F), creator = top === me.id, paused = !!await db.prepare('SELECT 1 FROM paused WHERE family = ?1').bind(F).first();
   if (get && p === '/v2/me') {
     await finishClosing(db); const c = await db.prepare('SELECT until FROM closing WHERE family = ?1').bind(F).first();
-    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused });
+    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) });
+  }
+  // a few things are limited to so many a day for each person, so a stolen key could not be used to bother anyone else
+  const spare = async (what, max) => { const id = `${what}:${me.id}${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
+  if (post && p === '/v2/page') { if (!await spare('page', 150)) return fail(429, 'That is a lot of websites for one day. Try again tomorrow.'); const r = await getPage(env, clean(b.url, 2000)); return r.res || fail(r.status, r.error, { blocked: r.blocked }); }
+  if (get && p === '/v2/food') return json(await spare('food', 100) ? await food(env, clean(url.searchParams.get('q'), 80)) : { wait: true, foods: [] });
+  if (post && p === '/v2/feedback') { if (!canNote(env)) return fail(404, 'Feedback is not set up on this server.'); if (!clean(b.text, 4000)) return fail(400, 'Type a few words first.'); if (!await spare('note', 20)) return fail(429, 'Thank you. That is enough for one day.'); return await sendNote(env, String(b.text).slice(0, 1700), clean(b.screen, 200)) ? json({ sent: true }) : fail(502, 'That could not be sent. Try again later.'); }
+  if (get && p === '/v2/push') return env.TIMERS ? json({ key: (await pushKeys(db)).public }) : fail(404, 'Timers are not set up on this server.');
+  if (post && p === '/v2/timers') {
+    const s = b.sub, at = Number(b.at);
+    if (!env.TIMERS) return fail(404, 'Timers are not set up on this server.');
+    if (!/^[A-Za-z0-9_-]{22,60}$/.test(b.id || '') || !(at > Date.now() - 5000 && at < Date.now() + 864e5 * 2) || !s || !pushHost(s.endpoint, env) || String(s.endpoint).length > 1000 || !/^[A-Za-z0-9_-]{80,100}=?$/.test(s.keys?.p256dh || '') || !/^[A-Za-z0-9_-]{16,40}={0,2}$/.test(s.keys?.auth || '')) return fail(400, 'That timer could not be set.');
+    if (!await spare('timer', 200)) return fail(429, 'That is a lot of timers for one day.');
+    await env.TIMERS.get(env.TIMERS.idFromName(b.id)).fetch('https://timer/', { method: 'POST', body: JSON.stringify({ id: b.id, at, label: clean(b.label, 120) || 'Recipe Box timer', sub: { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } }, origin: url.origin }) }); return json({});
   }
   if (!get && paused && p !== '/v2/keep' && p !== '/v2/leave') return fail(403, 'The person who runs this server has paused this family. Your recipes are safe.');
   if (get && p === '/v2/people') return json({ you: me.id, creator: top, people: await people(), events: owner ? (await db.prepare('SELECT at, who, what FROM events WHERE family = ?1 ORDER BY seq DESC LIMIT 40').bind(F).all()).results : [], invites: owner ? (await db.prepare('SELECT substr(code, 1, 16) AS id, note, by, until FROM invites WHERE family = ?1 AND kind = \'join\' AND used IS NULL AND until > ?2 ORDER BY at').bind(F, now()).all()).results : [] });
@@ -301,6 +322,22 @@ async function handle(req, env) {
     const title = clean(JSON.parse(v.data).title, 200), until = inDays(TRASH_DAYS);
     if ((await db.prepare('INSERT OR IGNORE INTO trash (family, id, title, by, at, until) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(F, x[1], title, me.name, now(), until).run()).meta.changes) await note(db, F, me.name, 'deleted ' + title);
     return json({ until });
+  }
+  // cookbooks, styles and lists. Only their owner can change one. Others see it only while it is shared.
+  if (get && p === '/v2/shelf') {
+    const { results } = await db.prepare('SELECT * FROM shelf WHERE family = ?1 AND seq > ?2 ORDER BY seq LIMIT 20').bind(F, after).all();
+    return json({ shelf: results.map(r => { const mine = r.member === me.id, see = mine || r.shared; return { kind: r.kind, id: r.id, seq: r.seq, by: r.by, mine, shared: !!r.shared, data: see ? JSON.parse(r.data) : null }; }), more: results.length === 20 });
+  }
+  const h = p.match(/^\/v2\/shelf\/(book|theme|list)\/([a-z0-9]{6,40})$/);
+  if (h && req.method === 'PUT') {
+    if (b.data !== null && (typeof b.data !== 'object' || Array.isArray(b.data))) return fail(400, 'That could not be kept.');
+    const was = await db.prepare('SELECT member FROM shelf WHERE family = ?1 AND kind = ?2 AND id = ?3').bind(F, h[1], h[2]).first();
+    if (was && was.member !== me.id) return fail(403, 'Only the person who made that can change it.');
+    if (!was && (await db.prepare('SELECT COUNT(*) AS n FROM shelf WHERE family = ?1 AND member = ?2').bind(F, me.id).first()).n >= 300) return fail(403, 'There is no room for more. Delete a few first.');
+    if (!await spare('shelf', 2000)) return fail(429, 'Too many changes today. Try again tomorrow.');
+    const r = await db.prepare(`INSERT INTO shelf (family, kind, id, member, by, shared, seq, at, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT COALESCE(MAX(seq), 0) + 1 FROM shelf WHERE family = ?1), ?7, ?8)
+      ON CONFLICT (family, kind, id) DO UPDATE SET by = excluded.by, shared = excluded.shared, seq = excluded.seq, at = excluded.at, data = excluded.data WHERE member = excluded.member RETURNING seq`).bind(F, h[1], h[2], me.id, me.name, b.shared && h[1] === 'theme' ? 1 : 0, now(), JSON.stringify(b.data)).first();
+    return json({ seq: r?.seq || 0 });
   }
   const m = p.match(/^\/v2\/recipes\/([a-z0-9]{6,40})(\/versions)?$/);
   if (m && m[2] && get) return json({ versions: (await db.prepare('SELECT * FROM versions WHERE family = ?1 AND id = ?2 ORDER BY rev DESC LIMIT 200').bind(F, m[1]).all()).results.map(out) });

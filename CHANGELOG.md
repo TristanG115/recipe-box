@@ -2,6 +2,14 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.9.0 - 2026-12-29
+- Timers: press the time in a step to start one. On a phone they can also reach you when it is locked or closed.
+- A shopping list: add what a recipe needs, then copy it, share it, or send it to Reminders on an iPhone.
+- The phone version now does nearly everything the computer does: recipes from websites, files, backups, and the same cookbooks, styles and shopping list on both.
+- Getting a recipe from a website works on many more sites, and in about 20 languages.
+- Share a style you made with your family, or save it as a file for anyone.
+- Have a cookbook made into a real book: it makes the files a print shop or an online book printer needs.
+
 ## 1.8.0 - 2026-12-29
 - Make your own style for recipes and cookbooks. Start from any of ours, then add doodles, your own drawings and pictures, and change the colors and lettering.
 - "Read it in large letters" is now "Follow along". Check off ingredients and directions as you cook, then rate the recipe at the end. It remembers your place.

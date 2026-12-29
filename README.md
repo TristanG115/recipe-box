@@ -40,7 +40,18 @@ The files in `My Recipes` are copies for reading. Make changes in the app.
 
 On the print page, or in a cookbook, choose **Make my own from this** under the styles. Add our doodles, draw your own, or add pictures, then drag them where you like. You can also change the colors, the lettering and the background. Our own styles are never changed.
 
-Styles you make are kept on the computer or phone that made them, and are part of its backups.
+Styles you make are on your computer and your phone, and are part of the backups. Press **Share** to let a family use one, or to save it as a file that anyone can open.
+
+## Timers
+
+While you follow along, press the time in a step, such as **Start 10 minutes**. Recipe Box rings while it is open. The first time on a phone, it asks what should happen when the phone is locked:
+
+- **The iPhone's own timer.** Rings like an alarm, even on silent. Apple only allows this through a Shortcut, so each iPhone sets it up once. The app shows the steps.
+- **A notification.** Shows up to five times until you press it. On an iPhone, Recipe Box has to be on the home screen, and the notification may be quiet.
+
+## Shopping list
+
+On any recipe, press **More**, then **Add to shopping list**. The same thing from two recipes is added together. You can check things off there, copy the list, share it, or on an iPhone send it to a list in Reminders. Your list is the same on your computer and phone.
 
 ## Make a cookbook
 
@@ -51,6 +62,10 @@ Choose **Cookbooks** on the first screen. Pick the recipes, what to show with th
 - Recipe Box remembers what was printed for each cookbook. Later it prints only the new and changed pages, with a sheet that says which to swap, add and take out.
 - A recipe keeps its page number for good. New ones go at the back, and extra pages are numbered 12b and 12c, so nothing else moves. The contents page sorts them by type.
 - You can keep several, such as one for yourself and one for each person you print for. They are kept on the computer that made them, and are part of its backups.
+
+### Have it made into a real book
+
+In a cookbook, press **Have it made into a book**. It makes PDF files of the whole book: one file for a print shop near you, or two (inside and cover) for an online book printer such as Lulu, in US Letter size, coil bound or paperback. Make them on a computer, and order one copy first.
 
 ## Use it on a phone
 
@@ -117,7 +132,11 @@ npx wrangler secret put START_CODE
 
 **Update a server**
 
-The web version is updated at the same time. Cloudflare made a copy of the server's code in your GitHub account. Open that copy, then **Actions**, **Update the family server**, **Run workflow**. Cloudflare puts the new version online by itself. If your copy has no such action, copy the `src` and `public` folders and the `"assets"` line of `wrangler.jsonc` from `family-server` here.
+The web version is updated at the same time. Cloudflare made a copy of the server's code in your GitHub account. Open that copy, then **Actions**, **Update the family server**, **Run workflow**. Cloudflare puts the new version online by itself. If your copy has no such action, or it is empty, first copy the file `family-server/.github/workflows/update.yml` from here into the same place there.
+
+**Hear what people think, from phones too**
+
+If you want the web version to have a **Send feedback** button, add a secret named `FEEDBACK_WEBHOOK` to your server in Cloudflare, with the webhook link of a private Discord channel. This is optional.
 
 **Look after every family on your server**
 
@@ -183,12 +202,14 @@ In the app: **Settings and help**, then the last section, then paste a Discord w
 | `app/app.py` | Local server, storage, backups |
 | `app/web/kitchen.js` | Scores, calories, pictures, choosing and moving folders |
 | `app/web/art.js`, `theme.js` | The homemade styles, and making your own |
+| `app/web/kit.js` | Timers, the shopping list, sharing styles, and book files |
+| `app/web/reader.js`, `tools/check_reader.py` | Takes the recipe out of a web page, and tries that on over a thousand real ones |
 | `app/web/online.js`, `text.js`, `tools/web.py` | The web version |
 | `app/folderhost.py` | Families kept in a shared folder |
 | `app/family.py`, `family-server/` | Sharing: the app's side and the server's side |
 | `app/rparser.py`, `app/readers.py` | Turn text and old files into recipes |
 | `app/scan.py` | Searches drives, read-only |
-| `app/webimport.py` | Gets the recipe out of a web page |
+| `app/webimport.py` | Fetches a web page |
 | `app/calories.py`, `app/foods.txt` | Estimates calories |
 | `app/updater.py`, `app/feedback.py` | Updates and feedback |
 | `app/web/page.js` | Print styles, sizes, fitting, numbers, half and double |

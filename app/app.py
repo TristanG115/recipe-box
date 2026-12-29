@@ -1,5 +1,5 @@
 """Recipe Box: a small local app. Runs only on this computer (127.0.0.1)."""
-import os, sys, json, re, time, uuid, shutil, threading, zipfile, subprocess, webbrowser, mimetypes, html, base64, io, hashlib
+import os, sys, json, re, time, uuid, shutil, tempfile, threading, zipfile, subprocess, webbrowser, mimetypes, html, base64, io, hashlib
 import urllib.request, urllib.error
 from datetime import date
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -25,11 +25,11 @@ PLACE = FIRST + '.place' if os.environ.get('RECIPEBOX_DATA') else os.path.join(o
 PROGRAM = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(HERE)
 def place(d):
     """Points everything at the folder the recipes live in."""
-    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS, BOOKS, THEMES
+    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS, BOOKS, THEMES, LISTS, SHELF
     DATA = d; MINE, APP = os.path.join(d, 'My Recipes'), os.path.join(d, 'App data')         # one to look in, one to leave alone
     REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback', 'history', 'pictures'))
     FOUND, SET, REJ, COOKS, FOODS = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json', 'times made.json', 'foods looked up.json'))
-    BOOKS, THEMES = os.path.join(APP, 'cookbooks.json'), os.path.join(APP, 'themes.json')
+    BOOKS, THEMES = os.path.join(APP, 'cookbooks.json'), os.path.join(APP, 'themes.json'); LISTS, SHELF = os.path.join(APP, 'shopping.json'), os.path.join(APP, 'shelf.json')
 def chosen():
     try:
         with open(PLACE, encoding='utf-8') as f: return f.read().strip()
@@ -275,6 +275,28 @@ def book(q):
             b = {k: q['book'].get(k) for k in ('id', 'name', 'title', 'sub', 'style', 'both', 'parts', 'local', 'fams', 'mode', 'ids', 'sent', 'next', 'at', 'cover', 'toc', 'pic')}
             n = next((n for n, x in enumerate(L) if x['id'] == id), len(L)); out.insert(n, b)
         jsave(BOOKS, out); return {}
+def keep_list(q):
+    with lock: jsave(LISTS, [{'id': 'shopping01', 'items': q['items'][:500]}]); return {}
+KINDS = {'book': 'BOOKS', 'theme': 'THEMES', 'list': 'LISTS'}
+def things(): return {f"{k}/{x['id']}": x for k, p in KINDS.items() for x in jload(globals()[p], []) or [] if isinstance(x, dict) and x.get('id')}
+def put_thing(key, data):
+    """A cookbook, style or list that this person changed on another of their devices."""
+    kind, id = key.split('/'); p = globals()[KINDS[kind]]
+    with lock:
+        L = jload(p, []) or []; n = next((n for n, x in enumerate(L) if x.get('id') == id), len(L)); L[n:n + 1] = [] if data is None else [{**data, 'id': id}]; jsave(p, L)
+def thing_pics(d):
+    """The pictures a style uses."""
+    if not isinstance(d, dict): return []
+    L = [i.get('v') for i in d.get('items') or [] if isinstance(i, dict) and i.get('k') == 'p'] + [(d.get('back') or {}).get('id') if isinstance(d.get('back'), dict) else None]
+    return list(dict.fromkeys(x for x in L if re.fullmatch(r'[0-9a-f]{32}', str(x))))[:30]
+def homes(): return [c['id'] for c in confs() if not c.get('folder')]
+def all_themes():
+    o = jload(SHELF, {}) or {}; it = o.get('items') or {}; mine = [{**t, 'share': (it.get('theme/' + t['id']) or {}).get('share') or []} for t in jload(THEMES, []) or []]; have = {t['id'] for t in mine}; fams = {c['id']: c['name'] for c in confs()}
+    return mine + [{**x['data'], 'from': fams[f], 'by': x['by']} for f, T in (o.get('others') or {}).items() if f in fams for k, x in T.items() if x['data'].get('id') not in have]
+def share_theme(q):
+    with lock:
+        o = jload(SHELF, {}) or {}; i = o.setdefault('items', {}).setdefault('theme/' + q['id'], {'home': next(iter(homes()), ''), 'sent': {}, 'share': []}); i['share'] = [f for f in i['share'] if f != q['family']] + ([q['family']] if q['on'] else []); jsave(SHELF, o)
+    sync(); return {}
 def theme(q):
     """A style someone made. The page checks everything in it before drawing it."""
     with lock:
@@ -330,7 +352,7 @@ def default_to(): return [c['id'] for c in confs() if c.get('auto', True)]
 def online(id): return next((f.box['recipes'][id]['data'] for f in families if id in f.box['recipes']), None)
 class Env:
     load = staticmethod(lambda: recipes()); save = staticmethod(lambda r: save(r)); new_id = staticmethod(lambda: uuid.uuid4().hex[:12])
-    conf = staticmethod(conf); change = staticmethod(change); reasons = staticmethod(reasons); sent = staticmethod(sent); cooks = staticmethod(cooks); save_cooks = staticmethod(save_cooks); picture = staticmethod(picture); add_picture = staticmethod(add_picture)
+    conf = staticmethod(conf); change = staticmethod(change); reasons = staticmethod(reasons); sent = staticmethod(sent); cooks = staticmethod(cooks); save_cooks = staticmethod(save_cooks); shelf = staticmethod(lambda: jload(SHELF, {}) or {}); save_shelf = staticmethod(lambda o: jsave(SHELF, o)); things = staticmethod(things); put_thing = staticmethod(put_thing); thing_pics = staticmethod(thing_pics); homes = staticmethod(homes); picture = staticmethod(picture); add_picture = staticmethod(add_picture)
 def open_families():
     global families
     old = {f.id: f for f in families}; families = [old.get(c['id']) or Y.Family(c['id'], APP, Env) for c in confs()]
@@ -368,7 +390,7 @@ def family_status():
             if i in got: got[i]['fams'].append(f.id)
             else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
     return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
-            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock')}, 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock')}, 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
 def family_do(q):
     f = next((f for f in families if f.id == q.get('family')), None)
     if not f: raise ValueError('You are not in that family.')
@@ -516,14 +538,18 @@ def api(path, q):
     if path == 'cook': return cook(q)
     if path == 'books': return jload(BOOKS, []) or []
     if path == 'book': return book(q)
-    if path == 'themes': return jload(THEMES, []) or []
+    if path == 'lists': return jload(LISTS, []) or []
+    if path == 'list': return keep_list(q)
+    if path == 'theme/share': return share_theme(q)
+    if path == 'pdf': return make_pdf(q)
+    if path == 'themes': return all_themes()
     if path == 'theme': return theme(q)
     if path == 'family/peek': return peek(q.get('link'))
     if path == 'calories': return calories(q)
     if path == 'history': return history(rid(q['id']))
     if path == 'import': return bring_in(base64.b64decode(q['data']), q.get('name', ''))
     if path == 'news': return U.news(None if q.get('all') else option().get('seen', '1.0.0'))
-    if path == 'web': return W.get(q['url'])
+    if path == 'web/page': url, page = W.fetch(q['url']); return {'url': url, 'html': page}
     if path == 'update':
         u = U.check(q.get('force')); o = option(); how = o.get('updates', 'ask')
         u['auto'] = bool(u['newer']) and how == 'auto' and o.get('tried') != u['newer']
@@ -566,7 +592,7 @@ def api(path, q):
         if what == 'recipe':
             f = os.path.join(MINE, os.path.basename((jload(os.path.join(REC, rid(q['id']) + '.json'), {}) or {}).get('file') or '?')); pick = f if os.path.isfile(f) else None
         elif 'id' in q: pick = job.found[int(q['id'])]['path']
-        t = pick or {'program': PROGRAM, 'feedback': NOTES, 'family': conf(q.get('family', '')).get('folder') or MINE}.get(what, MINE)
+        t = pick or {'printed': os.path.join(os.path.dirname(MINE), 'Books to print'), 'program': PROGRAM, 'feedback': NOTES, 'family': conf(q.get('family', '')).get('folder') or MINE}.get(what, MINE)
         if sys.platform == 'win32': subprocess.Popen(f'explorer /select,"{t}"' if pick else f'explorer "{t}"')
         else: subprocess.Popen(['xdg-open', os.path.dirname(t) if pick else t])
         return {}
@@ -601,6 +627,8 @@ class H(BaseHTTPRequestHandler):
             s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b); return
         m = re.fullmatch(r'/pictures/([0-9a-f]{32})\.jpg', u)
         if m: return s.file(PICS, m[1] + '.jpg')
+        m = re.fullmatch(r'/pages/([0-9a-f]{32})', u)
+        if m and m[1] in pages: return s.out(200, pages[m[1]], 'text/html; charset=utf-8')
         if u == '/hello': return s.out(200, b'recipe-box ' + VERSION.encode())
         m = re.fullmatch(r'/found/(\d+)', u)
         if m and job and int(m[1]) < len(job.found) and job.found[int(m[1])]['type'] == 'picture':
@@ -621,6 +649,29 @@ class H(BaseHTTPRequestHandler):
             s.out(400, json.dumps({'error': msg}).encode())
         finally: active -= 1
 
+def browser():
+    if os.environ.get('RECIPEBOX_BROWSER'): return os.environ['RECIPEBOX_BROWSER']
+    for base in (os.environ.get('ProgramFiles(x86)'), os.environ.get('ProgramFiles')):
+        for exe in ('Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'):
+            p = os.path.join(base or '', exe)
+            if base and os.path.exists(p): return p
+pages = {}                                                 # a page waiting to become a PDF, only for a moment
+def make_pdf(q):
+    """Turns the pages of a book into a PDF, using the browser that is already on the computer."""
+    b = browser(); w, h = float(q['w']), float(q['h'])
+    if not b: raise ValueError('Microsoft Edge or Google Chrome is needed to make the file.')
+    if not (2 <= w <= 40 and 2 <= h <= 40): raise ValueError('That page size cannot be used.')
+    d = os.path.join(os.path.dirname(MINE), 'Books to print'); os.makedirs(d, exist_ok=True); name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', ' ', str(q.get('name') or 'Cookbook'))[:100].strip(' .') or 'Cookbook'
+    to = os.path.join(d, name + '.pdf'); key = uuid.uuid4().hex; tmp = tempfile.mkdtemp(); part = os.path.join(tmp, 'book.pdf')
+    pages[key] = f'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><style>@page{{size:{w}in {h}in;margin:0}}html,body{{background:#fff}}#print{{display:block!important}}</style><body class="export"><div id="print">{q["html"]}</div>'.encode()
+    try:
+        subprocess.run([b, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', *(['--no-sandbox'] if sys.platform != 'win32' else []), '--user-data-dir=' + os.path.join(tmp, 'p'), '--no-pdf-header-footer', '--virtual-time-budget=20000', '--print-to-pdf=' + part, f'http://127.0.0.1:{PORT}/pages/{key}'], timeout=180, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if not os.path.exists(part) or os.path.getsize(part) < 1000: raise ValueError('The file could not be made. Use Print instead, and choose Save as PDF as the printer.')
+        try: shutil.move(part, to)
+        except PermissionError: raise ValueError(f'{name}.pdf is open in another program. Close it and try again.')
+        return {'path': to, 'name': name + '.pdf'}
+    except subprocess.TimeoutExpired: raise ValueError('That took too long. Try a book with fewer pictures.')
+    finally: pages.pop(key, None); shutil.rmtree(tmp, ignore_errors=True)
 def invited():
     """recipebox://join/host/code, when someone presses the green button on an invitation page."""
     for a in sys.argv[1:]:

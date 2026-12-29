@@ -1,16 +1,24 @@
-# Tries the website reader on real pages. Some sites block GitHub's computers, so a failure here is a hint, not a fault.
+# Tries the website reader on real recipe pages: over a thousand saved ones, and links that are opened as they are today.
 name: Real websites
 on:
   workflow_dispatch:
   push:
-    paths: ['app/webimport.py', 'app/calories.py', '.github/workflows/websites.yml']
+    paths: ['app/webimport.py', 'app/web/reader.js', 'app/web/text.js', 'tools/check_reader.py', 'tools/live_sites.py', '.github/workflows/websites.yml']
 permissions: { contents: read }
 jobs:
   try:
-    runs-on: windows-latest
-    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: hhursev/recipe-scrapers, ref: 816059700e5af88415f79449201d2c9425103790, path: pages }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: python tests/try_websites.py
+      - run: pip install playwright
+      - name: Saved pages
+        run: python tools/check_reader.py pages --show 40 --floor 85
+        env: { BROWSER: chrome }
+      - name: Links, opened now
+        run: python tools/live_sites.py pages 260
+        env: { BROWSER: chrome }
