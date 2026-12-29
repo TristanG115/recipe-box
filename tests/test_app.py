@@ -88,7 +88,7 @@ def test_history_keeps_each_change_and_reason():
     r = app.api('save', S(id=i, session='b2', ingredients=flour, notes='typing')); assert r['logged']
     r = app.api('save', S(id=i, session='b2', ingredients=flour, notes='typing', why='Too thin'))
     E = app.api('history', {'id': i})['entries']; assert [e['why'] for e in E] == ['', 'Too thin'] and E[1]['by'] == 'Ann' and E[1]['data']['ingredients'][0]['amount'] == '3'
-    assert app.reasons(i) == 'Too thin'; app.sent(i); assert app.reasons(i) == ''
+    assert app.reasons(i, 'f1') == 'Too thin'; app.sent(i, 'f1'); assert app.reasons(i, 'f1') == '' and app.reasons(i, 'f2') == 'Too thin'
     app.api('save', S(id=i, session='c3', ingredients=flour, notes='x')); r = app.api('save', S(id=i, session='c3', ingredients=flour, notes='typing')); assert not r['logged'] and len(app.log(i)) == 2   # changed back
     assert 'why' not in json.load(open(os.path.join(app.REC, i + '.json'))) and 'session' not in json.load(open(os.path.join(app.REC, i + '.json')))
 def test_types():
@@ -100,3 +100,26 @@ def test_backup_brings_history_back(tmp_path):
     r = next(x for x in app.recipes() if x['title'] == 'Hist'); app.api('settings', {'backupTo': str(tmp_path)}); app.backup(); before = [e['why'] for e in app.log(r['id'])]
     os.remove(os.path.join(app.REC, r['id'] + '.json')); os.remove(os.path.join(app.HIST, r['id'] + '.json')); d = tmp_path / 'Recipe Box backups'
     assert app.api('import', {'data': base64.b64encode(open(d / os.listdir(d)[0], 'rb').read()).decode()})['added'] == 1 and [e['why'] for e in app.log(r['id'])] == before and before
+
+def test_log_of_times_made():
+    r = app.api('save', SOUP(title='Logged', session='z1')); c = app.api('cook', {'recipe': r['id'], 'date': '2026-01-02', 'stars': 3, 'note': 'Bland'})
+    assert c['by'] == 'Ann' and c['ver'] == app.api('history', {'id': r['id']})['entries'][-1]['ver']
+    app.api('save', SOUP(title='Logged', id=r['id'], session='z2', notes='More salt')); d = app.api('cook', {'recipe': r['id'], 'date': '2026-02-02', 'stars': 5}); assert d['ver'] != c['ver']
+    app.api('cook', {'id': c['id'], 'recipe': r['id'], 'stars': 9, 'note': 'x'}); L = {x['id']: x for x in app.api('cooks', {})}; assert L[c['id']]['stars'] == 0 and L[c['id']]['ver'] == c['ver']
+    app.api('cook', {'id': c['id'], 'recipe': r['id'], 'deleted': True}); assert [x['id'] for x in app.api('cooks', {})] == [d['id']]
+def test_calories(monkeypatch, tmp_path):
+    import calories as C, urllib.error, io
+    R = lambda s, *L, **k: {'servings': s, 'ingredients': [__import__('rparser').parse_line(x) for x in L], **k}
+    e = C.estimate(R('24 cookies', '1 cup butter, softened', '2 large eggs', '1 1/2 cups flour')); assert (e['total'], e['each'], e['unit'], e['sure']) == (1628 + 143 + 682, 102, 'cookie', True)
+    assert C.estimate(R('1 1/2 dozen rolls', '1 cup sugar'))['n'] == 18 and C.estimate(R('one 9 inch pie', '1 cup sugar'))['n'] == 0 and C.estimate(R('6 to 8', '1 cup sugar'))['n'] == 7
+    assert C.estimate(R('', '1 cup peanut butter'))['total'] == round(258 * 5.88) and C.estimate(R('', '1 (8 oz) package cream cheese'))['total'] == 794
+    e = C.estimate(R('', '1 cup zorkfruit', '1 cup sugar', cal={'1 cup sugar': 700})); assert e['total'] == 700 and e['missing'] == 1 and e['rows'][1]['by'] == 'you'
+    calls = []
+    def fake(q, timeout): calls.append(q.full_url); return io.BytesIO(json.dumps({'foods': [{'description': 'Zorkfruit, raw', 'foodNutrients': [{'nutrientName': 'Energy', 'unitName': 'KCAL', 'value': 60}], 'foodMeasures': [{'disseminationText': '1 cup', 'gramWeight': 200}]}]}).encode())
+    monkeypatch.setattr(C.urllib.request, 'urlopen', fake); p = str(tmp_path / 'f.json')
+    for _ in range(2): e = C.estimate(R('', '1 cup zorkfruit'), C.Finder(p)); assert e['total'] == 120 and e['rows'][0]['by'] == 'USDA'
+    assert len(calls) == 1 and C.estimate(R('', '1 cup blorp'), C.Finder(p, allowed=False))['missing'] == 1 and len(calls) == 1
+def test_page_never_sees_keys():
+    app.option(families=[{'id': 'abc', 'name': 'X', 'host': 'http://127.0.0.1:9', 'key': 'SECRET', 'role': 'owner', 'admin': True, 'me': 'Ann'}], foodKey='SECRET', feedbackLink='SECRET'); app.open_families()
+    try: assert 'SECRET' not in json.dumps([app.api('settings', {}), app.api('family', {}), app.api('settings', {'families': []})]) and len(app.confs()) == 1
+    finally: app.option(families=[], foodKey='', feedbackLink=''); app.open_families()

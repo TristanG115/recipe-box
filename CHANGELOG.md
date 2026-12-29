@@ -2,6 +2,14 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.3.0 - 2026-12-28
+- Write down each time you make a recipe, how it turned out, and a score out of 5.
+- Find your 5-star recipes with Filter and sort, and see which change earned the better score.
+- Calories are worked out for you. You can change any of them, or turn this off in Settings.
+- Belong to more than one family, and choose which ones each recipe goes to.
+- Families are private. Each person gets their own invitation that works once, and an owner can remove anyone.
+- Fewer buttons on each screen. Choose More beside a recipe for the rest.
+
 ## 1.2.0 - 2026-12-28
 - A quick tour shows you around. Skip it any time, and find it again in Settings.
 - Add notes at the start of a recipe as well as the end.

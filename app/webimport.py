@@ -67,6 +67,8 @@ def from_data(d):
     n = d.get('nutrition')
     if isinstance(n, dict):
         p = [re.sub(r'\s*(calories|kcal)\b', ' Calories', clean(n[k]), flags=re.I) + (' Calories' if k == 'calories' and clean(n[k]).replace('.', '').isdigit() else '') + lab for k, lab in NUT if clean(n.get(k))]
+        k = re.search(r'\d+', clean(n.get('calories')))
+        if k and 0 < int(k[0]) < 5000: r['calories'] = k[0]           # the site's own number beats an estimate
         if p: r['nutrition'] = 'Per Serving: ' + '; '.join(p) + '.'
     return r
 

@@ -1,0 +1,81 @@
+"""Clicks through the real screens in a real browser: Edge on Windows, Chrome elsewhere."""
+import json, os, re, subprocess, sys, time, urllib.request, pytest
+pw = pytest.importorskip('playwright.sync_api')
+HERE = os.path.dirname(os.path.abspath(__file__)); PORT = 8741; URL = f'http://127.0.0.1:{PORT}/'
+
+@pytest.fixture(scope='module')
+def page(tmp_path_factory):
+    d = tmp_path_factory.mktemp('screens'); old = d / 'old drive'; old.mkdir()
+    (old / 'stew.txt').write_text('Beef Stew\n\nServes 6\n\n2 lbs beef, cubed\n1/2 cup flour\n1 tsp salt\n4 cups broth\n\nCoat the beef in flour and brown it.\n\nAdd broth and simmer 2 hours.\n')
+    env = {**os.environ, 'RECIPEBOX_DATA': str(d / 'data'), 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_PORT': str(PORT), 'RECIPEBOX_ROOTS': str(old), 'RECIPEBOX_UPDATE_API': 'http://127.0.0.1:1/', 'RECIPEBOX_FOOD_API': 'http://127.0.0.1:1/'}
+    p = subprocess.Popen([sys.executable, os.path.join(HERE, '..', 'app', 'app.py')], env=env)
+    for _ in range(60):
+        try: urllib.request.urlopen(URL + 'hello', timeout=1); break
+        except OSError: time.sleep(.5)
+    errors = []
+    with pw.sync_playwright() as w:
+        b = w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); g = b.new_page(viewport={'width': 1440, 'height': 900}); g.set_default_timeout(15000)
+        g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL)
+        yield g
+        b.close()
+    p.kill(); assert not errors, errors
+def api(path, b={}): return json.load(urllib.request.urlopen(urllib.request.Request(URL + 'api/' + path, json.dumps(b).encode(), {'Content-Type': 'application/json'})))
+def home(g): g.click('[data-go=home]'); g.wait_for_selector('#add')
+
+def test_tour(page):
+    g = page; g.wait_for_selector('.tip'); assert 'Step 1 of' in g.inner_text('.tip'); n = int(re.search(r'of (\d+)', g.inner_text('.tip'))[1])
+    for k in range(n):
+        g.wait_for_function(f"document.querySelector('.tip')?.innerText.includes('Step {k + 1} of')"); t = g.locator('.tip').bounding_box(); assert t['x'] >= 0 and t['y'] >= 0 and t['x'] + t['width'] <= 1441 and t['y'] + t['height'] <= 901
+        if k == 3: g.click('#tb1'); g.wait_for_function("document.querySelector('.tip').innerText.includes('Step 3 of')"); g.click('#tn'); g.wait_for_function("document.querySelector('.tip').innerText.includes('Step 4 of')")
+        g.click('#tn')
+    g.wait_for_selector('#tour', state='hidden'); assert api('recipes') == []
+
+def test_write_a_recipe(page):
+    g = page; g.click('[data-way=new]'); g.fill('.title', 'Sugar Cookies'); assert g.locator('[data-x]:checked').count() == 1          # only calories
+    for n, x in enumerate(('2 cups flour', '1 cup sugar', '1 cup butter')):
+        if n: g.click('#ai')
+        g.fill(f'.ing[data-n="{n}"] [data-c=item]', x); g.locator(f'.ing[data-n="{n}"] [data-c=item]').blur(); g.wait_for_function(f"cur.ingredients[{n}].unit==='cup'")
+    g.fill('#steps textarea', 'Mix the flour, sugar and butter. Bake.'); assert g.inner_text('.uses').startswith('Uses')
+    g.check('[data-x=servings]'); g.fill('[data-f=servings]', '24 cookies'); g.wait_for_function("document.querySelector('#calb').innerText.includes('calories per cookie')")
+    g.check('[data-x=type]'); g.fill('#c1 input', 'deserts'); g.keyboard.press('Tab'); assert g.input_value('#c1 input') == 'Dessert'
+    g.check('[data-x=intro]'); g.fill('[data-f=intro]', 'Soften the butter first.'); g.wait_for_function("document.querySelector('#saved').textContent==='Saved'")
+    r = api('recipes')[0]; assert (r['title'], r['category'], r['intro'], len(r['ingredients'])) == ('Sugar Cookies', 'Dessert', 'Soften the butter first.', 3) and r['est']['each'] == round((250 * 3.64 + 200 * 3.87 + 227 * 7.17) / 24)
+
+def test_change_calories(page):
+    g = page; g.click('#cw1'); g.fill('[data-r1="1"]', '100'); g.click('#cds'); g.wait_for_function("cur.est&&cur.est.rows[1].kcal===100"); g.click('#cw1'); g.fill('#cma', '150'); g.click('#cds'); g.wait_for_function("document.querySelector('#calb').innerText.includes('150 calories')")
+    g.click('#cw1'); g.fill('#cma', ''); g.click('#cds'); g.wait_for_function("document.querySelector('#calb').innerText.includes('About')")
+
+@pytest.mark.parametrize('style', ['classic', 'cookbook', 'card', 'large', 'gingham', 'hand'])
+def test_every_page_fits(page, style):
+    g = page
+    if not g.locator('.stage').count(): g.click('#tp')
+    g.click(f'[data-s={style}]')
+    for z in ('letter', 'half', 'card46', 'card35'):
+        g.click(f'[data-z={z}]'); assert 'do not fit' not in g.inner_text('#fit')
+        assert g.evaluate("[...document.querySelectorAll('.stage .in')].every(e=>e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1)")
+    t = g.inner_text('.stage'); assert 'Soften the butter first.' in t and 'calories per cookie' in t
+
+def test_double_and_print(page):
+    g = page; g.click('[data-z=letter]'); g.check('#nu'); g.click('#mu [data-m="2"]'); assert '4 cups' in g.inner_text('.stage .il') and 'Makes 48 cookies' in g.inner_text('.stage'); g.click('#mu [data-m="1"]')
+    g.evaluate('window.print=()=>{window.printed=document.querySelector("#print").innerText}'); g.click('#pr'); g.wait_for_function('window.printed'); assert 'Sugar Cookies' in g.evaluate('window.printed')
+
+def test_history_and_score(page):
+    g = page; home(g); g.click('.r >> text=More'); g.click('#menu >> text=I made this'); g.click('[data-s5="3"]'); g.fill('#s5n', 'A bit flat'); g.click('#s5k'); g.wait_for_selector('.r .st5:has-text("3")')
+    g.click('.r [data-o] >> nth=0'); g.fill('.ing[data-n="0"] [data-c=amount]', '2 1/4'); g.wait_for_selector('#wy'); g.fill('#wy', 'They spread too much'); g.wait_for_timeout(900)
+    g.click('#md'); g.click('[data-s5="5"]'); g.click('#s5k'); g.wait_for_selector('#scr .st5'); g.click('#hs1'); g.wait_for_selector('.ent')
+    t = g.inner_text('main'); assert 'They spread too much' in t and 'A bit flat' in t and '2 1/4 cups' in t; v = g.locator('.vs').all_inner_texts(); assert v[0].startswith('★ 5') and v[1].startswith('★ 3')
+
+def test_filters(page):
+    g = page; api('save', {'title': 'Plain Rice', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'rice'}], 'steps': ['Boil.'], 'time': '20 minutes'}); home(g); g.wait_for_selector('.r:has-text("Plain Rice")'); g.click('#ff')
+    names = lambda: [x.split('★')[0].strip() for x in g.locator('.nm').all_inner_texts()]
+    g.select_option('[data-s1=stars]', '5'); assert len(names()) == 1 and names()[0].startswith('Sugar'); g.click('#fcl'); g.select_option('[data-s1=stars]', 'never'); assert names() == ['Plain Rice']; g.click('#fcl')
+    g.select_option('[data-s1=time]', '30'); assert names() == ['Plain Rice']; g.click('#fcl'); g.click('#ff')
+
+def test_find_old_recipes(page):
+    g = page; g.click('#add'); g.click('[data-way=find]'); g.click('#st'); g.wait_for_selector('.fr:has-text("Beef Stew")'); g.click('.fr [data-a=preview]'); assert 'Beef Stew' in g.inner_text('.ppage'); g.click('#pa'); g.wait_for_function("document.querySelector('#tb').innerText.includes('Accepted (1)')")
+    g.keyboard.press('Escape'); home(g); g.wait_for_selector('.r:has-text("Beef Stew")')
+
+def test_cooking_view_and_larger_words(page):
+    g = page; g.click('.r:has-text("Sugar") >> text=More'); g.click('#menu >> text=Cook from it'); g.click('[data-t=i0]'); assert g.locator('.cb .off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
+    g.click('[data-go=help]'); g.click('[data-v="1.5"]'); home(g); assert g.evaluate('document.documentElement.scrollWidth<=innerWidth+1'); g.click('.r [data-o] >> nth=0'); g.wait_for_selector('#ings'); assert g.evaluate("document.querySelector('.ing [data-c=item]').offsetWidth>120")
+    home(g); g.click('[data-go=help]'); g.click('[data-v="1"]'); home(g)

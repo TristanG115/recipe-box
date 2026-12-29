@@ -93,7 +93,7 @@ def sort_type(r):
     r['category'] = c[:1].upper() + c[1:]; return r
 
 def blank(title='Untitled recipe'):
-    return {'title': title, 'servings': '', 'time': '', 'intro': '', 'category': '', 'sub': '', 'author': '', 'made': '', 'updated': '', 'editors': [], 'ingredients': [], 'steps': [], 'notes': '', 'nutrition': ''}
+    return {'title': title, 'servings': '', 'time': '', 'intro': '', 'category': '', 'sub': '', 'author': '', 'made': '', 'updated': '', 'editors': [], 'ingredients': [], 'steps': [], 'notes': '', 'nutrition': '', 'calories': ''}
 
 def nice(t):
     t = re.sub(r'\s+', ' ', t).strip(' *-_=#:\t')

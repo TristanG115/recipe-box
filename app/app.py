@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, 'lib')]
 import rparser as P, scan as S
 
-import webimport as W, updater as U, feedback as F, family as Y
+import webimport as W, updater as U, feedback as F, family as Y, calories as C
 from version import VERSION
 
 PORT = int(os.environ.get('RECIPEBOX_PORT', 8737))
@@ -24,7 +24,7 @@ DATA = os.environ.get('RECIPEBOX_DATA') or os.path.join(documents(), 'Recipe Box
 MINE, APP = os.path.join(DATA, 'My Recipes'), os.path.join(DATA, 'App data')   # one to look in, one to leave alone
 PROGRAM = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(HERE)
 REC, OLD, DEL, BAK, SAVED, NOTES, HIST = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback', 'history'))
-FOUND, SET, REJ = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json'))
+FOUND, SET, REJ, COOKS, FOODS = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json', 'times made.json', 'foods looked up.json'))
 lock = threading.RLock(); idle = 0; job = None
 
 def jload(p, d=None):
@@ -65,6 +65,7 @@ def backup():
                 if f.endswith('.json'): z.write(os.path.join(REC, f), f)
             for f in os.listdir(HIST):
                 if f.endswith('.json'): z.write(os.path.join(HIST, f), 'history/' + f)
+            if os.path.exists(COOKS): z.write(COOKS, 'log/times made.json')
         os.replace(t, b)
         trim(BAK)
     to = option().get('backupTo')
@@ -121,26 +122,31 @@ def note_change(old, r, session, why):
     elif not last or last['data'] != now: E.append({'at': stamp(), 't': time.time(), 'by': me, 'why': why, 'session': session, 'data': now})
     else: return False
     jsave(os.path.join(HIST, r['id'] + '.json'), E[-500:]); return len(E) > 1 and E[-1].get('session') == session
-def reasons(id): return '; '.join(e['why'] for e in log(id) if e.get('why') and e.get('session') and not e.get('sent'))[:1000]
-def sent(id):
+def reasons(id, fid): return '; '.join(e['why'] for e in log(id) if e.get('why') and e.get('session') and fid not in was_sent(e))[:1000]
+def was_sent(e): return e['sent'] if isinstance(e.get('sent'), list) else []
+def sent(id, fid):
     with lock:
         E = log(id)
-        if E: jsave(os.path.join(HIST, id + '.json'), [{**e, 'sent': True} for e in E])
+        if E: jsave(os.path.join(HIST, id + '.json'), [{**e, 'sent': sorted({*was_sent(e), fid})} for e in E])
+def cooks(): return jload(COOKS, []) or []
+def save_cooks(L):
+    with lock: jsave(COOKS, L)
 def history(id):
     E = [{k: e.get(k, '') for k in ('at', 'by', 'why', 'data')} for e in log(id)]; away = ''
-    if id in family.box['recipes'] and option().get('familyLink'):
+    for f in families:
+        if id not in f.box['recipes']: continue
         try:
-            for v in Y.call(option()['familyLink'], f'/v1/recipes/{id}/versions')['versions']:
+            for v in f.ask(f'/v2/recipes/{id}/versions')['versions']:
                 E.append({'at': re.sub(r'\.\d+Z$', 'Z', str(v['at'])[:40]), 'by': str(v['by'])[:60], 'why': str(v['data'].get('why') or '')[:1000], 'data': Y.body(v['data'])})
         except ValueError: away = 'The family could not be reached, so changes made on other computers may be missing.'
     if not E:
-        r = jload(os.path.join(REC, id + '.json')) or (family.box['recipes'].get(id) or {}).get('data')
+        r = jload(os.path.join(REC, id + '.json')) or online(id)
         if r: E = [{'at': stamp(r.get('changed')) if r.get('changed') else '', 'by': '', 'why': '', 'data': Y.body(r)}]
     E.sort(key=lambda e: e['at']); out = []
     for e in E:                                            # the same change, seen here and online, is one change
         if out and out[-1]['data'] == e['data']: out[-1]['by'] = out[-1]['by'] or e['by']; out[-1]['why'] = out[-1]['why'] or e['why']
         else: out.append(e)
-    return {'entries': out, 'away': away}
+    return {'entries': [{**e, 'ver': Y.body_mark(e['data'])} for e in out], 'away': away}
 def today(): d = date.today(); return f'{d:%B} {d.day}, {d.year}'
 def save(r, by_hand=False):
     """by_hand: a person changed it on screen, so note who and when."""
@@ -150,9 +156,12 @@ def save(r, by_hand=False):
     with lock:
         old = jload(p)
         if by_hand:
-            r['family'] = old.get('family') if old else family.base(r['id'])
-            r['created'] = (old or {}).get('created') or (0 if r['family'] else int(time.time()))
-            was = old or (family.box['recipes'].get(r['id']) or {}).get('data'); o = option()
+            for k in ('online', 'fams', 'by', 'at', 'rev', 'family', 'private'): r.pop(k, None)
+            r['families'] = (old or {}).get('families') or {f.id: f.base(r['id']) for f in families if f.base(r['id'])}
+            r['created'] = (old or {}).get('created') or (0 if r['families'] else int(time.time()))
+            if not isinstance(r.get('to'), list): r['to'] = old['to'] if old and isinstance(old.get('to'), list) else list(r['families']) or default_to()
+            r['to'] = [x for x in r['to'] if x in {f.id for f in families}]
+            was = old or online(r['id']); o = option()
             if was and o.get('track', True) and (time.time() - r['created'] > 43200 or ((log(r['id']) or [{}])[0].get('by') or (o.get('me') or '').strip()) != (o.get('me') or '').strip()) and any(Y.shared(was)[k] != Y.shared(r)[k] for k in CORE):
                 r['updated'] = today(); noted = True; me = (o.get('me') or '').strip()
                 if me:
@@ -160,7 +169,7 @@ def save(r, by_hand=False):
                     if hit: hit['date'] = today()
                     else: E.append({'name': me, 'date': today()})
                     r['editors'] = E
-        if by_hand: logged = note_change(old or (family.box['recipes'].get(r['id']) or {}).get('data'), r, session, why)
+        if by_hand: logged = note_change(old or online(r['id']), r, session, why)
         if old:                                            # keep one earlier copy per day
             o = os.path.join(OLD, f"{r['id']} {date.today()}.json")
             if not os.path.exists(o): shutil.copy2(p, o)
@@ -168,7 +177,76 @@ def save(r, by_hand=False):
         r['changed'] = int(time.time()); jsave(p, r)
     return {**r, 'noted': noted, 'logged': logged}
 
-family = None
+families = []
+def confs(): return option().get('families') or []
+def conf(id): return next((c for c in confs() if c['id'] == id), {})
+def change(id, **new):
+    with lock: option(families=[{**c, **new} if c['id'] == id else c for c in confs()])
+def default_to(): return [c['id'] for c in confs() if c.get('auto', True)]
+def online(id): return next((f.box['recipes'][id]['data'] for f in families if id in f.box['recipes']), None)
+class Env:
+    load = staticmethod(lambda: recipes()); save = staticmethod(lambda r: save(r)); new_id = staticmethod(lambda: uuid.uuid4().hex[:12])
+    conf = staticmethod(conf); change = staticmethod(change); reasons = staticmethod(reasons); sent = staticmethod(sent); cooks = staticmethod(cooks); save_cooks = staticmethod(save_cooks)
+def open_families():
+    global families
+    old = {f.id: f for f in families}; families = [old.get(c['id']) or Y.Family(c['id'], APP, Env) for c in confs()]
+def settle_choices():
+    """Recipes that were here before the choice existed go wherever new recipes go."""
+    with lock:
+        for r in recipes():
+            if not isinstance(r.get('to'), list) and confs(): save({**r, 'to': [] if r.get('private') else default_to()})
+def join(q):
+    c = Y.accept(q.get('link'), q.get('me'), (q.get('name') or '').strip())
+    if any(x['id'] == c['id'] for x in confs()): raise ValueError('You are already in that family.')
+    first = not confs()
+    with lock:
+        for r in recipes():
+            to = r.get('to') if isinstance(r.get('to'), list) else []
+            want = q.get('all') and not r.get('private') and not (isinstance(r.get('to'), list) and not to and not first)
+            save({**r, 'to': to + [c['id']] if want else to})
+        option(families=confs() + [c], me=option().get('me') or c['me'], rejoin=False)
+    open_families(); sync(); return {'name': c['name']}
+def leave(id):
+    f = next(f for f in families if f.id == id)
+    try: f.ask('/v2/leave', {})
+    except Y.Gone: pass
+    with lock:
+        option(families=[c for c in confs() if c['id'] != id]); open_families()
+        for r in recipes():
+            if id in (r.get('to') or []): save({**r, 'to': [x for x in r['to'] if x != id]})
+def sync(skip=''): settle_choices(); threading.Thread(target=Y.sync_all, args=(list(families), skip), daemon=True).start()
+def family_status():
+    L = recipes(); C1 = {c['id']: c for c in confs()}; got = {}
+    for f in families:
+        for i, c in f.box['recipes'].items():
+            if i in got: got[i]['fams'].append(f.id)
+            else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
+    return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me')}, 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+def family_do(q):
+    f = next((f for f in families if f.id == q.get('family')), None)
+    if not f: raise ValueError('You are not in that family.')
+    do = q['do']; host = conf(f.id)['host']
+    if do == 'people': return f.ask('/v2/people')
+    if do in ('invite', 'start'): d = f.ask('/v2/invites', {'kind': 'start' if do == 'start' else 'join', 'note': q.get('note', '')}); return {'link': f"{host}/{'start' if do == 'start' else 'join'}/{d['code']}", 'until': d['until']}
+    if do in ('remove', 'owner'): return f.ask('/v2/people/' + do, {'id': q['who']})
+    if do == 'cancel': return f.ask('/v2/invites/cancel', {'id': q['who']})
+    if do == 'name': f.ask('/v2/name', {'name': q['name']}); change(f.id, name=q['name'][:60]); return {}
+    if do == 'auto': change(f.id, auto=bool(q['on'])); return {}
+    if do == 'leave': leave(f.id); return {}
+    raise KeyError(do)
+def cook(q):
+    """One time someone made a recipe: when, how it turned out, and which version it was."""
+    with lock:
+        L = cooks(); id = q.get('id') or uuid.uuid4().hex[:12]; was = next((c for c in L if c['id'] == id), None)
+        if was and not was.get('mine'): raise ValueError('Only the person who wrote that can change it.')
+        d = Y.tidy_cook({**(was or {}), **{k: q[k] for k in ('date', 'stars', 'note', 'deleted') if k in q}}); r = jload(os.path.join(REC, rid(q['recipe']) + '.json')) or online(q['recipe'])
+        if not was and r: d['ver'] = Y.body_mark(r)
+        new = {'id': id, 'recipe': q['recipe'], 'by': option().get('me') or '', 'mine': True, 'sent': (was or {}).get('sent') or {}, **d}
+        save_cooks([c for c in L if c['id'] != id] + [new]); return new
+def calories(q):
+    o = option(); return C.estimate({**Y.tidy(q['recipe']), 'cal': Y.tidy(q['recipe'])['cal']}, C.Finder(FOODS, o.get('foodKey', ''), o.get('lookup', True)))
+
 def bring_in(raw, name):
     """Recipes from a file this app saved, or from one of its backups."""
     got = []; past = {}
@@ -177,7 +255,9 @@ def bring_in(raw, name):
             with zipfile.ZipFile(io.BytesIO(raw)) as z:
                 for i in z.infolist()[:5000]:
                     if not i.filename.endswith('.json') or i.file_size > 5_000_000: continue
-                    if i.filename.startswith('history/'): past[i.filename[8:-5]] = json.loads(z.read(i))
+                    if i.filename.startswith('log/'):
+                        have1 = {c['id'] for c in cooks()}; save_cooks(cooks() + [{**Y.tidy_cook(c), **{k: str(c.get(k) or '')[:60] for k in ('id', 'recipe', 'by')}, 'mine': bool(c.get('mine')), 'sent': c.get('sent') if isinstance(c.get('sent'), dict) else {}} for c in json.loads(z.read(i)) if isinstance(c, dict) and re.fullmatch(r'[a-z0-9]{6,40}', str(c.get('id'))) and c['id'] not in have1])
+                    elif i.filename.startswith('history/'): past[i.filename[8:-5]] = json.loads(z.read(i))
                     else: got.append(json.loads(z.read(i)))
         else:
             d = json.loads(raw.decode('utf-8-sig')); got = d if isinstance(d, list) else [d]
@@ -187,9 +267,9 @@ def bring_in(raw, name):
     have = {Y.mark(r) for r in recipes()}; n = 0; ids = {r['id'] for r in recipes()}
     for g in got:
         if Y.mark(g) in have: continue
-        r = {**Y.tidy(g), 'created': int(time.time())}
+        r = {**Y.tidy(g), 'created': int(time.time()), 'to': default_to()}
         if isinstance(g.get('unsure'), list): r['unsure'] = [str(u)[:500] for u in g['unsure'][:20]]
-        if re.fullmatch(r'[a-z0-9]{6,40}', str(g.get('id') or '')) and g['id'] not in ids: r['id'] = g['id']; r['family'] = family.base(r['id'])
+        if re.fullmatch(r'[a-z0-9]{6,40}', str(g.get('id') or '')) and g['id'] not in ids: r['id'] = g['id']; r['families'] = {f.id: f.base(r['id']) for f in families if f.base(r['id'])}
         save(r); n += 1; h = past.get(r.get('id'))
         if isinstance(h, list) and not log(r['id']):
             h = [{**{k: str(e.get(k) or '')[:1000] for k in ('at', 'by', 'why')}, 'data': Y.body(e['data'])} for e in h if isinstance(e, dict) and isinstance(e.get('data'), dict)]
@@ -201,7 +281,7 @@ def decide(n, status, recipe=None):
     if recipe: f['recipe'] = recipe; f['title'] = recipe.get('title') or f['title']
     if status == 'accepted' and f['status'] != 'accepted':
         if not f.get('recipe'): raise ValueError('Preview this one first so it can be read.')
-        f['recipeId'] = save({**f['recipe'], 'found': f['hash'], 'source': f['path'], 'created': int(time.time())})['id']
+        f['recipeId'] = save({**f['recipe'], 'found': f['hash'], 'source': f['path'], 'created': int(time.time()), 'to': default_to()})['id']
     if status != 'accepted' and f.get('recipeId'):
         p = f.pop('recipeId') + '.json'
         if os.path.exists(os.path.join(REC, p)): gone(jload(os.path.join(REC, p))); os.replace(os.path.join(REC, p), os.path.join(DEL, p))
@@ -221,19 +301,20 @@ def api(path, q):
         if 'feedbackLink' in q:
             q['feedbackLink'] = q['feedbackLink'].strip()
             if q['feedbackLink'] and not F.valid(q['feedbackLink']): raise ValueError('That is not a Discord webhook link.')
-        if q.get('familyLink'):
-            q['familyLink'] = q['familyLink'].strip().rstrip('/')
-            if not (q.get('me') or '').strip(): raise ValueError('Type your name first, so the family knows who you are.')
-            Y.call(q['familyLink'], '/v1/recipes?after=999999999')     # make sure it works before keeping it
         if 'backupTo' in q and q['backupTo'] and not os.path.isdir(q['backupTo']): raise ValueError('That folder was not found.')
-        was = option().get('familyLink'); st = dict(option(**q))
-        if 'familyLink' in q and q['familyLink'] != was: family.forget()
+        for k in ('families', 'familyLink', 'rejoin'): q.pop(k, None)
+        st = dict(option(**q))
         if q.get('backupTo'): backup(); st = dict(option())
-        sends = bool(st.pop('feedbackLink', '')); joined = bool(st.pop('familyLink', ''))     # neither link goes back to the page
-        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': sends, 'joined': joined}
+        sends = bool(st.pop('feedbackLink', '')); st.pop('families', None); st['foodKey'] = bool(st.get('foodKey'))     # keys never go back to the page
+        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': sends, 'joined': bool(families)}
     if path == 'places': return backup_places()
-    if path == 'family': return family.status()
-    if path == 'family/sync': threading.Thread(target=family.sync, args=(q.get('open', ''),), daemon=True).start(); return {}
+    if path == 'family': return family_status()
+    if path == 'family/sync': sync(q.get('open', '')); return {}
+    if path == 'family/join': return join(q)
+    if path == 'family/do': return family_do(q)
+    if path == 'cooks': return [c for c in cooks() if not c.get('deleted')]
+    if path == 'cook': return cook(q)
+    if path == 'calories': return calories(q)
     if path == 'history': return history(rid(q['id']))
     if path == 'import': return bring_in(base64.b64decode(q['data']), q.get('name', ''))
     if path == 'news': return U.news(None if q.get('all') else option().get('seen', '1.0.0'))
@@ -333,11 +414,16 @@ def window():
     webbrowser.open(url)
 
 def start():
-    global family
-    setup(); family = Y.Family(os.path.join(APP, 'family.json'), recipes, save, lambda: uuid.uuid4().hex[:12], option, reasons, sent)
+    setup(); old = os.path.join(APP, 'family.json')
+    if option().get('familyLink'):                         # version 1.2 used one shared link; keep everything it had brought in
+        have = {r['id'] for r in recipes()}
+        for i, c in ((jload(old, {}) or {}).get('recipes') or {}).items():
+            if i not in have and re.fullmatch(r'[a-z0-9]{6,40}', i): save({**Y.tidy(c['data']), 'id': i, 'created': 1})
+        option(familyLink='', rejoin=True)
+    open_families()
 
 def main():
-    global idle, job, family
+    global idle, job
     try:
         if urllib.request.urlopen(f'http://127.0.0.1:{PORT}/hello', timeout=2).read().startswith(b'recipe-box'): return window()
     except OSError: pass
