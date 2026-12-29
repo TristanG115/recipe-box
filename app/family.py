@@ -5,9 +5,9 @@ import os, re, json, hashlib, threading, time, urllib.request, urllib.error
 from version import VERSION
 from folderhost import Folder
 TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web')
-LATER = ('intro', 'sub', 'calories', 'cal')               # fields added over time; empty ones do not count as a change
+LATER = ('intro', 'sub', 'calories', 'cal', 'pics')               # fields added over time; empty ones do not count as a change
 LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{12,200})/?', re.I)
-SERVER = 3                                                 # the newest server this app knows; older ones still work
+SERVER = 4                                                 # the newest server this app knows; older ones still work
 state = {'busy': False, 'last': 0}
 _lock = threading.Lock()
 
@@ -20,13 +20,14 @@ def tidy(r):
     o['ingredients'] = [{k: _s(i.get(k), 500) for k in ('amount', 'unit', 'item')} for i in d(r.get('ingredients'))[:300]]
     o['steps'] = [_s(x) for x in r.get('steps')[:300]] if isinstance(r.get('steps'), list) else []
     o['editors'] = [{k: _s(e.get(k), 80) for k in ('name', 'date')} | ({'note': _s(e.get('note'), 500)} if e.get('note') else {}) for e in d(r.get('editors'))[:60]]
+    o['pics'] = [{'id': p['id'], 'print': p.get('print') is not False} for p in d(r.get('pics'))[:12] if re.fullmatch(r'[0-9a-f]{32}', str(p.get('id')))]
     c = r.get('cal'); o['cal'] = {_s(k, 600): v for k, v in list(c.items())[:300] if isinstance(v, (int, float)) and 0 <= v < 1e6} if isinstance(c, dict) else {}
     return o
 
 BODY = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'ingredients', 'steps', 'notes', 'nutrition')
 def body(r):
     """What counts as the recipe itself, for its history."""
-    c = shared(r); return {k: c[k] for k in BODY}
+    c = shared(r); return {k: c[k] for k in BODY} | ({'pics': c['pics']} if c['pics'] else {})
 def body_mark(r): return hashlib.md5(json.dumps(body(r), sort_keys=True).encode()).hexdigest()[:16]
 
 def shared(r):
@@ -42,10 +43,11 @@ def tidy_cook(c):
 class Gone(ValueError): pass
 class Login(ValueError): pass
 def call(host, path, body=None, key='', method=None, more=None):
-    q = urllib.request.Request(host + path, json.dumps(body).encode() if body is not None else None, method=method or ('POST' if body is not None else 'GET'),
+    pic = '/pictures/' in path                             # plain text both ways
+    q = urllib.request.Request(host + path, (body if pic else json.dumps(body)).encode() if body is not None else None, method=method or ('POST' if body is not None else 'GET'),
         headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/' + VERSION, **(more or {})})
     try:
-        with urllib.request.urlopen(q, timeout=20) as f: return json.load(f)
+        with urllib.request.urlopen(q, timeout=20) as f: return f.read(1_000_000).decode('ascii', 'replace') if pic and body is None else json.load(f)
     except urllib.error.HTTPError as e:
         try: d = json.load(e)
         except ValueError: d = {}
@@ -110,6 +112,25 @@ class Family:
                     s.env.save({**r, 'id': s.env.new_id(), 'title': r['title'] + ' (my version)', 'families': {}, 'to': [],
                                 'unsure': [f"{c['by']} changed this recipe at the same time as you. This is your version. Copy anything you want to keep into the other one."]})
                 s.env.save(s.linked({**r, **c['data']}, c['rev'], theirs))
+    def pictures(s, up):
+        """up: send this person's pictures. Otherwise fetch the ones this computer does not have."""
+        have = s.box.setdefault('pics', {}); off = s.off(); no = ''
+        L = [r for r in s.env.load() if s.wants(r) and complete(r)] if up else [{'id': i, **c['data']} for i, c in s.box['recipes'].items()]
+        for r in L:
+            if r['id'] in off: continue
+            for p in tidy(r)['pics']:
+                w = f"/v2/recipes/{r['id']}/pictures/{p['id']}"; there = p['id'] in have.get(r['id'], [])
+                try:
+                    if up and not there:
+                        t = s.env.picture(p['id'])
+                        if not t: continue
+                        s.ask(w, t, 'PUT')
+                    elif not up and not s.env.picture(p['id']): s.env.add_picture(s.ask(w), p['id'])
+                    elif not up: continue
+                    if not there: have.setdefault(r['id'], []).append(p['id'])
+                except Gone: raise
+                except ValueError as e: no = no or (str(e) if up else '')      # recipes still go through
+        s.keep(); return no
     def push(s):
         for r in s.waiting(s.env.load()):
             d = s.ask('/v2/recipes/' + r['id'], {'base': s.known(r)['rev'], 'data': {**shared(r), 'why': s.env.reasons(r['id'], s.id)}}, 'PUT')
@@ -141,7 +162,9 @@ class Family:
             d = s.ask('/v2/me'); s.env.change(s.id, name=str(d['family']['name'])[:60], role=d['role'], admin=d['admin'], me=str(d['me'])[:60], creator=bool(d.get('creator')), server=int(d.get('server') or 2), mail=bool(d.get('mail')), lock=bool(d.get('lock')), closing=str(d.get('closing') or '')[:40], paused=bool(d.get('paused')))
             s.pull()
             if (d.get('server') or 2) >= 3: s.bin()
-            s.settle(skip); s.push(); s.settle(skip); s.cooks(); s.error = ''
+            s.settle(skip); pics = (d.get('server') or 2) >= 4; no = s.pictures(True) if pics else ''
+            s.push(); s.settle(skip); s.cooks(); s.error = no
+            if pics: s.pictures(False)
         except ValueError as e: s.error = str(e)
         except Exception as e: s.error = f'The family recipes had a problem ({type(e).__name__}).'
 

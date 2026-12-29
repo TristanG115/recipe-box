@@ -24,6 +24,9 @@ class PC:
         s.r, s.n, s.name, s.c, s.k, s.why, s.f, s.d = {}, 0, name, {}, [], {}, {}, d / name; os.makedirs(s.d)
         s.load = lambda: [json.loads(json.dumps(x)) for x in s.r.values()]; s.conf = lambda i: s.c[i]; s.change = lambda i, **k: s.c[i].update(k)
         s.reasons = lambda i, f: s.why.get(i, ''); s.sent = lambda i, f: s.why.pop(i, 0); s.cooks = lambda: json.loads(json.dumps(s.k))
+    def picture(s, i): return s.__dict__.setdefault('p', {}).get(i, '')
+    def add_picture(s, t, i=''):
+        got = hashlib.sha256(t.encode()).hexdigest()[:32]; assert not i or i == got; s.__dict__.setdefault('p', {})[got] = t; return got
     def new_id(s): s.n += 1; return f'{s.name.lower()}copy{s.n:04}'
     def save(s, r): s.r[r['id']] = json.loads(json.dumps(r))
     def save_cooks(s, L): s.k = L
@@ -170,3 +173,21 @@ def test_server_owner_lock(two, host, tmp_path):
     for _ in range(5):
         with pytest.raises(ValueError): adm(fa, 'login', {'code': '111111'})
     with pytest.raises(ValueError, match='Too many wrong codes'): adm(fa, 'login', {'code': phone(int(time.time() // 30) + 1)})
+
+@pytest.mark.parametrize('kind', ['two', 'folder'])
+def test_pictures(kind, request):
+    a, b, fa, fb = request.getfixturevalue(kind); t = base64.b64encode(b'\xff\xd8\xff\xe0' + os.urandom(400_000)).decode(); i = a.add_picture(t); mine = a.add_picture(base64.b64encode(b'\xff\xd8\xff\xe0mine').decode())
+    a.write('pie0001', 'Pie', 'Bake.', pics=[{'id': i, 'print': False}]); a.write('mine001', 'Private', 'x.', to=[], pics=[{'id': mine, 'print': True}]); a.sync(); b.sync()
+    assert fb.box['recipes']['pie0001']['data']['pics'] == [{'id': i, 'print': False}] and b.picture(i) == t and not b.picture(mine)
+    b.save({**fb.box['recipes']['pie0001']['data'], 'id': 'pie0001', 'to': [fb.id], 'families': {fb.id: fb.base('pie0001')}}); j = b.add_picture(base64.b64encode(b'\xff\xd8\xff\xe0two').decode()); b.r['pie0001']['pics'].append({'id': j, 'print': True}); b.sync(); a.sync()
+    assert [p['id'] for p in a.r['pie0001']['pics']] == [i, j] and a.picture(j)
+
+def test_server_only_keeps_real_pictures(two, host, tmp_path):
+    a, b, fa, fb = two; t = base64.b64encode(b'\xff\xd8\xff\xe0ok').decode(); h = lambda x: hashlib.sha256(x.encode()).hexdigest()[:32]; put = lambda f, x, i: f.ask(f'/v2/recipes/pie0001/pictures/{i}', x, 'PUT')
+    page = base64.b64encode(b'<script>alert(1)</script>').decode()
+    for x, i in ((page, h(page)), (t, '0' * 32), (t + '<', h(t + '<'))):
+        with pytest.raises(ValueError, match='not a picture'): put(fa, x, i)
+    big = '/9j/' + 'A' * 900_000
+    with pytest.raises(ValueError, match='too long'): put(fa, big, h(big))
+    put(fa, t, h(t)); assert fb.ask(f'/v2/recipes/pie0001/pictures/{h(t)}') == t; c = PC(tmp_path, 'Cat'); fc = c.join(invite(fa, 'start'), 'Others')
+    with pytest.raises(ValueError, match='No such picture'): fc.ask(f'/v2/recipes/pie0001/pictures/{h(t)}')                      # another family on the same server

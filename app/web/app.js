@@ -1,6 +1,6 @@
 const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)],app=$('#app');
 const UNITS=['','each','teaspoon','tablespoon','cup','fluid ounce','ounce','pound','pint','quart','gallon','gram','kilogram','milliliter','liter','pinch','dash','clove','can','package','stick','slice','jar','bunch','head','stalk','envelope','box'];
-const DEF={scale:1,listWho:true,listMakes:true,listTime:true,extras:[],printHistory:true,track:true,calories:true,lookup:true,listScore:true,listCal:false,autoUpdate:true,papers:[],show:'both',me:''};
+const DEF={scale:1,listWho:true,listMakes:true,listTime:true,extras:[],printHistory:true,track:true,calories:true,lookup:true,listScore:true,listCal:false,listPic:true,autoUpdate:true,papers:[],show:'both',me:''};
 const opt=k=>set[k]??DEF[k],keepOpt=async o=>{set=await api('settings',o);return set};
 let log=[],fam={on:false,recipes:[],families:[]},all=[],cur=null,set={},dirty=null,view='home';
 async function api(p,b={}){let r;try{r=await fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})}catch{throw Error('Recipe Box has closed. Close this window and open it again from the desktop.')}
@@ -14,11 +14,11 @@ function use(r){cur=ready(r);mult=1;sess={id:Math.random().toString(36).slice(2,
 function touch(){if(cur?.demo)return;sv('Saving…');clearTimeout(dirty);dirty=setTimeout(flush,500)}
 async function flush(){if(!dirty||!cur||cur.demo)return;clearTimeout(dirty);dirty=null;try{const me=cur,S=sess,r=await api('save',{...me,session:S.id,why:S.why});if(S===sess){S.logged=r.logged;whyBar()}me.id=r.id;me.family=r.family;if(r.noted){me.updated=r.updated;me.editors=r.editors;if(cur===me&&view==='write')drawHistory()}const n=all.findIndex(x=>x.id===r.id);n<0?all.push(me):all[n]=me;sv('Saved')}catch(e){sv('Not saved');toast(e.message)}}
 addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault()}});
-const fresh=()=>({title:'',intro:'',servings:'',time:'',category:'',sub:'',author:'',made:'',updated:'',editors:[],web:'',ingredients:[{amount:'',unit:'',item:''}],steps:[''],notes:'',nutrition:'',calories:'',cal:{},look:structuredClone(set.look||defLook())});
-const ready=r=>{r.look={...defLook(),...(r.look||structuredClone(set.look||{}))};if(!STYLES[r.look.style])r.look.style='classic';for(const p of 'tid')r.look[p]??={};for(const f of ['intro','sub','servings','time','category','notes','nutrition','author','made','updated','web','calories'])r[f]??='';r.cal??={};r.editors??=[];r.show??={};r.hide??={};if(!r.ingredients.length)r.ingredients.push({amount:'',unit:'',item:''});if(!r.steps.length)r.steps.push('');return r};
-const bar=(t,h='')=>`<header class="bar"><button data-go="home">All recipes</button><span class="t">${esc(t)}</span><button class="fbk">Send feedback</button>${h}</header>`;
+const fresh=()=>({title:'',intro:'',servings:'',time:'',category:'',sub:'',author:'',made:'',updated:'',editors:[],pics:[],web:'',ingredients:[{amount:'',unit:'',item:''}],steps:[''],notes:'',nutrition:'',calories:'',cal:{},look:structuredClone(set.look||defLook())});
+const ready=r=>{r.look={...defLook(),...(r.look||structuredClone(set.look||{}))};if(!STYLES[r.look.style])r.look.style='classic';for(const p of 'tid')r.look[p]??={};for(const f of ['intro','sub','servings','time','category','notes','nutrition','author','made','updated','web','calories'])r[f]??='';r.cal??={};r.editors??=[];r.pics??=[];r.show??={};r.hide??={};if(!r.ingredients.length)r.ingredients.push({amount:'',unit:'',item:''});if(!r.steps.length)r.steps.push('');return r};
+const lookBtn='<button class="lookb" data-go="find" hidden></button>',bar=(t,h='')=>`<header class="bar"><button data-go="home">All recipes</button><span class="t">${esc(t)}</span>${lookBtn}<button class="fbk">Send feedback</button>${h}</header>`;
 const nav={home:()=>home(),find:()=>findView(),web:()=>webView(),help:()=>settingsView(),book:()=>bookView()};
-document.addEventListener('click',e=>{const f=e.target.closest('[data-file]');if(f)guard(()=>api('show',{what:'recipe',id:f.dataset.file}))();const g=e.target.closest('[data-go]');if(g)guard(async()=>{await flush();nav[g.dataset.go]()})()});
+document.addEventListener('click',e=>{const f=e.target.closest('[data-file]');if(f)guard(()=>api('show',{what:'recipe',id:f.dataset.file}))();const g=e.target.closest('[data-go]');if(g)guard(async()=>{await flush();await nav[g.dataset.go]();lookNow()})()});
 
 /* ---- home ---- */
 const when=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})};
@@ -28,31 +28,31 @@ const badge=r=>{const s=score(r.id);return s?`<span class="st5" title="${esc(s.t
 const showing=()=>{const s=opt('show');return s==='local'||s==='both'||fam.families.some(f=>f.id===s)?s:s==='family'&&fam.families.length===1?fam.families[0].id:'both'};
 async function home(demo){view='home';cur=null;[all,fam,log]=await Promise.all([api('recipes'),api('family'),api('cooks')]);if(demo&&!all.length&&!fam.recipes.length)all=demo;
   const F0=fam.families,where=[['both','All recipes'],['local','On this computer'],...F0.map(f=>[f.id,f.name])];
-  app.innerHTML=`<header class="bar"><span class="t">Recipe Box</span><button class="fbk">Send feedback</button><button data-go="help">Settings and help</button></header><main><div id="up"></div>
+  app.innerHTML=`<header class="bar"><span class="t">Recipe Box</span>${lookBtn}<button class="fbk">Send feedback</button><button data-go="help">Settings and help</button></header><main><div id="up"></div>
   <div class="row hd"><h1 class="grow">My recipes</h1>${fam.on?`<select id="sg" aria-label="Which recipes to show">${where.map(([k,n])=>`<option value="${esc(k)}" ${showing()===k?'selected':''}>${esc(n)}</option>`).join('')}</select>`:''}<button class="go big" id="add">Add a recipe</button></div>
   <div class="row" style="margin-top:14px;flex-wrap:nowrap"><input id="q" class="big" placeholder="Type a name, ingredient or person to find a recipe" aria-label="Search my recipes"><button id="ff" class="big" style="white-space:nowrap" aria-expanded="false">Filter and sort</button></div>
   <div id="flt" hidden></div><div class="list" id="ls"></div>
   <p class="hint" style="margin-top:22px"><span id="fs"></span> Everything saves by itself in <button class="plain" id="of" title="Open this folder">${esc(set.mine)}</button></p>
   <p style="margin:0"><button class="plain" data-go="book" style="padding-left:0">Print a cookbook of your recipes</button></p></main>`;
-  updateNote();famLine();
+  updateNote();famLine();lookNow();
   $('#of').onclick=guard(()=>api('show'));$('#add').onclick=()=>addDialog();
   const here=new Map(all.map(r=>[r.id,r])),byId=id=>here.get(id)||fam.recipes.find(x=>x.id===id),load=r=>{const{by,at,rev,fams,online,lastBy,...x}=structuredClone(r);return use(x)};
   const draw=()=>{const w=$('#q').value.toLowerCase().split(/\s+/).filter(Boolean),show=fam.on?showing():'local',F=new Map(fam.recipes.map(r=>[r.id,r])),names=new Map(F0.map(f=>[f.id,f.name]));
     let L=show==='local'?all:show==='both'?[...all,...fam.recipes.filter(r=>!here.has(r.id)).map(r=>({...r,online:true}))]:fam.recipes.filter(r=>r.fams.includes(show)).map(r=>here.get(r.id)||{...r,online:true});
     L=L.map(r=>F.has(r.id)&&!r.editors?.length?{...r,lastBy:F.get(r.id).rev>1?F.get(r.id).by:'',at:F.get(r.id).rev>1?F.get(r.id).at:''}:r);
     const got=L.filter(r=>{const t=[r.title,r.category,r.sub,r.author,...(r.editors||[]).map(e=>e.name),...r.ingredients.map(i=>i.item)].join(' ').toLowerCase();return w.every(x=>t.includes(x))&&passes(r)}).sort(SORTS[F1.sort][1]);filterBar(L,got.length,draw);
-    $('#ls').innerHTML=got.map(r=>{const who=opt('listWho')?whoLine(r):[],side=[opt('listMakes')&&r.servings?yieldText(r.servings):'',opt('listTime')&&r.time?r.time:'',opt('listCal')&&!r.hide?.cal?calText(r):''].filter(Boolean),f=fam.on&&show==='both'?(r.online?r.fams.map(i=>names.get(i)).filter(Boolean).join(', '):r.to?.length?'':'Only here'):'';
-      return`<div class="r"><button class="n" data-o="${r.id}"><span class="nm">${esc(r.title||'Untitled recipe')}${opt('listScore')?badge(r):''}${r.category?`<small>${esc(r.category+(r.sub?', '+r.sub:''))}</small>`:''}${f?`<span class="tag${r.online?' blue':''}">${esc(f)}</span>`:''}</span>${who.length?`<span class="who">${who.map(x=>`<span>${esc(x)}</span>`).join('')}</span>`:''}</button>${side.length?`<span class="mk">${side.map(x=>`<span>${esc(x)}</span>`).join('')}</span>`:''}<button data-o="${r.id}">Open</button><button data-m="${r.id}" aria-haspopup="menu">More</button></div>`}).join('')||(L.length?'<p class="empty">No recipe matches that. Try fewer words, or clear the filters.</p>':`<div class="empty"><p style="font-size:22px">No recipes yet. How would you like to add the first one?</p><div class="ways">${WAYS}</div></div>`)};
+    const anyPics=L.filter(r=>r.pics?.length);$('#ls').innerHTML=got.map(r=>{const who=opt('listWho')?whoLine(r):[],side=[opt('listMakes')&&r.servings?yieldText(r.servings):'',opt('listTime')&&r.time?r.time:'',opt('listCal')&&!r.hide?.cal?calText(r):''].filter(Boolean),f=fam.on&&show==='both'?(r.online?r.fams.map(i=>names.get(i)).filter(Boolean).join(', '):r.to?.length?'':'Only here'):'';
+      return`<div class="r">${opt('listPic')&&anyPics.length?r.pics?.length&&!r.hide?.pics?`<img class="th" loading="lazy" alt="" src="${picUrl(r.pics[0].id)}">`:'<span class="th"></span>':''}<button class="n" data-o="${r.id}"><span class="nm">${esc(r.title||'Untitled recipe')}${opt('listScore')?badge(r):''}${r.category?`<small>${esc(r.category+(r.sub?', '+r.sub:''))}</small>`:''}${f?`<span class="tag${r.online?' blue':''}">${esc(f)}</span>`:''}</span>${who.length?`<span class="who">${who.map(x=>`<span>${esc(x)}</span>`).join('')}</span>`:''}</button>${side.length?`<span class="mk">${side.map(x=>`<span>${esc(x)}</span>`).join('')}</span>`:''}<button data-o="${r.id}">Open</button><button data-m="${r.id}" aria-haspopup="menu">More</button></div>`}).join('')||(L.length?'<p class="empty">No recipe matches that. Try fewer words, or clear the filters.</p>':`<div class="empty"><p style="font-size:22px">No recipes yet. How would you like to add the first one?</p><div class="ways">${WAYS}</div></div>`)};
   draw();$('#q').oninput=draw;$('#ff').onclick=()=>{F1.open=!F1.open;draw()};if($('#sg'))$('#sg').onchange=guard(async e=>{await keepOpt({show:e.target.value});draw()});
   $('#ls').onclick=guard(async e=>{const d=e.target.closest('button')?.dataset;if(!d)return;if(d.way)return addWay(d.way);const id=d.o||d.m,r=byId(id);if(!r)return;if(d.o){load(r);return write()}
-    menu(e.target,[['Cook from it',()=>{load(r);cook()}],['Print it',()=>{load(r);page()}],['I made this',()=>madeIt(r)],['See its history',()=>historyView(load(r))],...(r.online?[]:[[fam.on?'Delete it from this computer':'Delete it',guard(async()=>{const kept=fam.recipes.some(x=>x.id===id);await api('delete',{id});all=all.filter(x=>x!==r);here.delete(id);draw();toast(kept?`Deleted ${r.title} from this computer. The family still has it.`:`Deleted ${r.title}`,'Undo',guard(async()=>{await api('restore',{id});home()}))}),'red']]),...fam.families.filter(f=>f.creator&&fam.recipes.some(x=>x.id===id&&x.fams.includes(f.id))).map(f=>['Delete it from '+f.name,()=>takeOut(f,r,home),'red'])])});
+    menu(e.target,[['Print it',()=>{load(r);page()}],['Read it in large letters',()=>{load(r);cook()},'','Fills the screen, for use while you cook'],['I made this',()=>madeIt(r),'','Give it a score and a note'],['See its history',()=>historyView(load(r)),'','Every change, and every time it was made'],...(r.file&&!r.online?[['Show its file',guard(()=>api('show',{what:'recipe',id}))]]:[]),...(r.online?[]:[[fam.on?'Delete it from this computer':'Delete it',guard(async()=>{const kept=fam.recipes.some(x=>x.id===id);await api('delete',{id});all=all.filter(x=>x!==r);here.delete(id);draw();toast(kept?`Deleted ${r.title} from this computer. The family still has it.`:`Deleted ${r.title}`,'Undo',guard(async()=>{await api('restore',{id});home()}))}),'red']]),...fam.families.filter(f=>f.creator&&fam.recipes.some(x=>x.id===id&&x.fams.includes(f.id))).map(f=>['Delete it from '+f.name,()=>takeOut(f,r,home),'red'])])});
   if(fam.on)syncSoon(true)}
 const WAYS='<button data-way="new"><b>Write it myself</b><span>Type it in, or paste the whole thing</span></button><button data-way="web"><b>Get it from a website</b><span>Paste the address of the page</span></button><button data-way="find"><b>Find old ones on this computer</b><span>Looks through your files</span></button>';
 function addWay(w){if($('#dlg').open)$('#dlg').close();if(w==='new'){use(fresh());write();$('.title').focus()}else nav[w]()}
 function addDialog(){const D=dialog(`<h2>Add a recipe</h2><div class="ways">${WAYS}</div><div class="row" style="justify-content:flex-end;margin-top:16px"><button id="an">Cancel</button></div>`);$('#an').onclick=()=>D.close();$('.ways',D).onclick=guard(e=>{const w=e.target.closest('[data-way]')?.dataset.way;if(w)return addWay(w)})}
-function menu(at,items){$('#menu')?.remove();const m=document.createElement('div');m.id='menu';m.setAttribute('role','menu');m.innerHTML=items.map(([t,,c],n)=>`<button role="menuitem" data-i="${n}" class="${c||''}">${esc(t)}</button>`).join('');app.append(m);const z=opt('scale'),b=at.getBoundingClientRect(),h=m.getBoundingClientRect();
+function menu(at,items){$('#menu')?.remove();const m=document.createElement('div');m.id='menu';m.setAttribute('role','menu');m.innerHTML=items.map(([t,,c,h],n)=>`<button role="menuitem" data-i="${n}" class="${c||''}">${esc(t)}${h?`<small>${esc(h)}</small>`:''}</button>`).join('');app.append(m);const z=opt('scale'),b=at.getBoundingClientRect(),h=m.getBoundingClientRect();
   m.style.left=Math.max(8,b.right-h.width)/z+'px';m.style.top=(b.bottom+h.height+8>innerHeight?Math.max(8,b.top-h.height-4):b.bottom+4)/z+'px';const off=()=>{m.remove();removeEventListener('pointerdown',out,true);removeEventListener('scroll',off,true);at.focus({preventScroll:true})},out=e=>{if(!m.contains(e.target))off()};
-  m.onclick=e=>{const i=e.target.dataset.i;if(i!=null){off();guard(items[i][1])()}};m.onkeydown=e=>{const B=$$('button',m),i=B.indexOf(document.activeElement);if(e.key==='Escape')off();else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();B[(i+(e.key==='ArrowDown'?1:-1)+B.length)%B.length].focus()}else if(e.key==='Tab')off()};
+  m.onclick=e=>{const i=e.target.closest('[data-i]')?.dataset.i;if(i!=null){off();guard(items[i][1])()}};m.onkeydown=e=>{const B=$$('button',m),i=B.indexOf(document.activeElement);if(e.key==='Escape')off();else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();B[(i+(e.key==='ArrowDown'?1:-1)+B.length)%B.length].focus()}else if(e.key==='Tab')off()};
   addEventListener('pointerdown',out,true);addEventListener('scroll',off,true);$('button',m).focus()}
 
 function pasteView(){app.innerHTML=bar('Paste a recipe')+`<main><div class="sheet"><p>Paste the whole recipe here: the name first, then the ingredients, then the directions.</p><textarea id="tx" style="min-height:340px;overflow:auto" aria-label="Recipe text"></textarea><p></p><button class="go big" id="ok">Make the recipe</button></div></main>`;
@@ -60,36 +60,39 @@ function pasteView(){app.innerHTML=bar('Paste a recipe')+`<main><div class="shee
 function open(r){use(r);touch();write()}
 
 /* ---- write ---- */
-const tabs=w=>`<span id="saved"></span><button class="${w?'on':''}" id="tw">1. Write</button><button class="${w?'':'on'}" id="tp">2. Page &amp; print</button>`;
-function wire(){$('#tw').onclick=()=>write();$('#tp').onclick=()=>page()}
+/* the way out is always in the same place: along the bottom */
+const flow=w=>`<footer class="flow"><span id="saved" class="grow" role="status">Everything saves by itself</span>${w?'<button class="big" id="tp">Print</button>':'<button class="big" id="tw">Back to writing</button>'}<button class="${w?'go ':''}big" id="se">Save and exit</button>${w?'':'<button class="go big" id="pr">Print</button>'}</footer>`;
+const hasWords=r=>r.ingredients.some(i=>i.item||i.amount)||r.steps.some(s=>s.trim())||!!r.pics.length;
+function wire(){const r=cur,out=guard(async()=>{const said=r.title||hasWords(r);await flush();await home();if(said&&!r.demo)toast(`Saved ${r.title||'Untitled recipe'}.`)});
+  if($('#tw'))$('#tw').onclick=()=>write();if($('#tp'))$('#tp').onclick=()=>page();
+  $('#se').onclick=()=>{if(!r.title&&hasWords(r)&&!r.demo){if(view!=='write')write();$('.title').focus();return toast('Give the recipe a name, so you can find it again.','Exit anyway',out)}out()}}
 function grow(t){t.style.height='auto';t.style.height=t.scrollHeight+3+'px'}
-const EX=[['intro','Notes at the start','Before you begin, or the story behind it'],['type','Type of recipe','Dessert, main dish, and so on'],['servings','How much it makes','24 cookies, or 6 people'],['time','Time to make','45 minutes'],['notes','Notes at the end','Tips, or what to serve it with'],['nutrition','Nutrition',''],['cal','Calories','Worked out for you, and easy to change'],['from','Where it came from','Who made it, when, and who changed it']];
-const filled=(k,r)=>k==='cal'?!!r.calories||opt('calories'):k==='type'?!!r.category:k==='from'?!!(r.author||r.made||r.updated||r.editors.some(e=>e.name)):!!r[k];
+const EX=[['pics','Pictures','Of the dish, or an old recipe card'],['intro','Notes at the start','Before you begin, or the story behind it'],['type','Type of recipe','Dessert, main dish, and so on'],['servings','How much it makes','24 cookies, or 6 people'],['time','Time to make','45 minutes'],['notes','Notes at the end','Tips, or what to serve it with'],['nutrition','Nutrition',''],['cal','Calories','Worked out for you, and easy to change'],['from','Where it came from','Who made it, when, and who changed it']];
+const filled=(k,r)=>k==='pics'?!!r.pics.length:k==='cal'?!!r.calories||opt('calories'):k==='type'?!!r.category:k==='from'?!!(r.author||r.made||r.updated||r.editors.some(e=>e.name)):!!r[k];
 const shows=(k,r)=>!r.hide[k]&&(filled(k,r)||r.show[k]||opt('extras').includes(k));
 function write(){view='write';const r=cur,src=r.original,on=k=>shows(k,r);
-  app.innerHTML=bar(r.title||'New recipe',tabs(1))+`<main class="withside"><div>
+  app.innerHTML=`<header class="bar"><span class="t">${esc(r.title||'New recipe')}</span>${lookBtn}<button class="fbk">Send feedback</button></header><main class="withside"><div>
   ${r.unsure?.length?`<div class="note"><b>Please check</b>${r.unsure.map((u,n)=>`<div class="row"><span>${esc(u)}</span><button data-u="${n}">Done</button></div>`).join('')}</div>`:''}
   <div id="why"></div>
   ${!r.id&&!r.title?'<p>Fill in the boxes below, or <button class="plain" id="paste">paste a whole recipe</button></p>':''}<div class="sheet"><input class="title" value="${esc(r.title)}" placeholder="Recipe name" aria-label="Recipe name">
   <div class="extra four" id="facts">${on('servings')?`<label class="f">How much it makes<input data-f="servings" value="${esc(r.servings)}" placeholder="24 cookies"></label>`:''}${on('time')?`<label class="f">Time to make<input data-f="time" value="${esc(r.time)}" placeholder="1 hour 15 minutes"></label>`:''}${on('type')?`<div class="f">Type<div class="combo" id="c1"></div></div><div class="f">Kind<div class="combo" id="c2"></div></div>`:''}</div>
   ${on('intro')?`<label class="f" style="margin-top:16px">Notes at the start<textarea data-f="intro" rows="2">${esc(r.intro)}</textarea></label>`:''}
+  ${on('pics')?'<div id="pix"></div>':''}
   <div class="cols"><section id="isec"><div class="ih"><span></span><span>Amount</span><span>Measure</span><span>Item</span></div><div id="ings"></div><button id="ai">Add an item</button></section>
   <section id="ssec"><div class="sh">Directions</div><div id="steps"></div><button id="as">Add a step</button><p class="hint" id="miss" style="margin-top:14px"></p></section></div>
   ${on('notes')?`<label class="f" style="margin-top:22px">Notes at the end<textarea data-f="notes" rows="2">${esc(r.notes)}</textarea></label>`:''}${on('nutrition')?`<label class="f" style="margin-top:16px">Nutrition<textarea data-f="nutrition" rows="2">${esc(r.nutrition)}</textarea></label>`:''}
   ${on('cal')?'<div id="calb"></div>':''}<div id="hist"></div>${r.web?`<p class="hint" style="margin:18px 0 0">From <a href="${esc(r.web)}" target="_blank" rel="noopener noreferrer">${esc((r.web.split('/')[2]||'').replace(/^www\./,''))}</a></p>`:''}</div>
 </div>
-  <aside class="${r.id?'old1':''}"><div class="panel" id="xp"><h2>Add to this recipe</h2>${EX.map(([k,n,h])=>`<label class="sw"><span><b>${n}</b>${h?`<small>${h}</small>`:''}</span><input type="checkbox" role="switch" data-x="${k}" ${on(k)?'checked':''}></label>`).join('')}<p class="hint" style="margin:12px 0 0">Anything left empty never prints.</p></div>
-  <div class="panel" id="rp"><div id="scr"></div><button id="md">I made this</button><button id="ck">Cook from it</button><button id="hs1">See its history</button>${r.id&&r.file?`<button class="plain path" data-file="${r.id}" title="Show this file in File Explorer">${esc(r.file)}</button>`:''}</div>
+  <aside><div class="panel" id="xp"><h2>Add to this recipe</h2>${EX.map(([k,n,h])=>`<label class="sw"><span><b>${n}</b>${h?`<small>${h}</small>`:''}</span><input type="checkbox" role="switch" data-x="${k}" ${on(k)?'checked':''}></label>`).join('')}<p class="hint" style="margin:12px 0 0">Anything left empty never prints.</p></div>
   ${fam.on&&!r.demo?`<div class="panel" id="shp"><h2>Share with</h2>${fam.families.map(f=>`<label class="check"><input type="checkbox" data-to="${esc(f.id)}" ${(r.to||fam.families.filter(x=>x.auto).map(x=>x.id)).includes(f.id)?'checked':''}><span>${esc(f.name)}</span></label>`).join('')}<p class="hint" style="margin:8px 0 0" id="shn"></p></div>`:''}
-  ${src?`<div class="panel"><b>Original text</b><pre style="white-space:pre-wrap;font:16px/1.4 Hyper;max-height:50vh;overflow:auto">${esc(r.original)}</pre></div>`:''}</aside></main>`;
-  $$('[data-x]').forEach(c=>c.onchange=()=>{const k=c.dataset.x,y=scrollY;if(c.checked){delete r.hide[k];r.show[k]=1}else{delete r.show[k];r.hide[k]=1;if(filled(k,r))toast('Hidden, and it will not print. Your words are kept if you turn it back on.')}touch();write();scrollTo(0,y);if(c.checked)$({intro:'[data-f=intro]',servings:'[data-f=servings]',time:'[data-f=time]',notes:'[data-f=notes]',nutrition:'[data-f=nutrition]',type:'#c1 input',from:'[data-h=author]'}[k])?.focus({preventScroll:false})});
+  ${src?`<div class="panel"><b>Original text</b><pre style="white-space:pre-wrap;font:16px/1.4 Hyper;max-height:50vh;overflow:auto">${esc(r.original)}</pre></div>`:''}</aside></main>${flow(1)}`;lookNow();
+  $$('[data-x]').forEach(c=>c.onchange=()=>{const k=c.dataset.x,y=scrollY;if(c.checked){delete r.hide[k];r.show[k]=1}else{delete r.show[k];r.hide[k]=1;if(filled(k,r))toast('Hidden, and it will not print. Your words are kept if you turn it back on.')}touch();write();scrollTo(0,y);if(c.checked)$({pics:'#pa1',intro:'[data-f=intro]',servings:'[data-f=servings]',time:'[data-f=time]',notes:'[data-f=notes]',nutrition:'[data-f=nutrition]',type:'#c1 input',from:'[data-h=author]'}[k])?.focus({preventScroll:false})});
   if(on('type')){const T=typeList(),kinds=()=>[...new Set([...(T.get(r.category)||[])])];
     combo($('#c1'),r.category,()=>[...T.keys()],v=>{if(v!==r.category){r.category=v;r.sub='';touch();const c=$('#c2');combo(c,'',kinds,w=>{r.sub=w;touch()},'Pick or type a kind','Make a new kind')}},'Pick or type a type','Make a new type');
     combo($('#c2'),r.sub,kinds,v=>{r.sub=v;touch()},'Pick or type a kind','Make a new kind')}
-  $('#hs1').onclick=guard(async()=>{await flush();if(!r.id)return toast('This recipe has no history yet.');historyView(r)});whyBar();
+  whyBar();
   wire();if($('#paste'))$('#paste').onclick=pasteView;
-  drawHistory();scorePanel(r);calBox();
-  $('#md').onclick=guard(async()=>{await flush();if(!r.id)return toast('Give the recipe a name first.');madeIt(r,()=>scorePanel(r))});$('#ck').onclick=guard(async()=>{await flush();cook()});
+  drawHistory();calBox();drawPics();
   const shn=()=>{const e=$('#shn');if(e)e.textContent=$$('[data-to]:checked').length?'':'Only on this computer.'};shn();
   $$('[data-to]').forEach(c=>c.onchange=()=>{const was=r.families?.[c.dataset.to];r.to=$$('[data-to]:checked').map(x=>x.dataset.to);touch();shn();if(!c.checked&&was)toast('Your new changes will not go there. That family keeps the version it already has.')});
   $$('[data-u]').forEach(b=>b.onclick=()=>{r.unsure.splice(b.dataset.u,1);touch();write()});
@@ -124,9 +127,9 @@ function drawHistory(){const h=$('#hist'),r=cur;if(!h||!shows('from',r))return;i
 /* ---- page ---- */
 let partSel='t',mult=1;
 function page(){view='page';const r=cur,k=r.look;
-  app.innerHTML=bar(r.title||'New recipe',tabs(0))+`<div class="pv"><div class="stage"></div><div class="side"></div></div>`;wire();
+  app.innerHTML=`<header class="bar"><span class="t">${esc(r.title||'New recipe')}</span>${lookBtn}<button class="fbk">Send feedback</button></header><div class="pv"><div class="stage"></div><div class="side"></div></div>${flow(0)}`;wire();lookNow();$('#pr').onclick=()=>doPrint();
   const stage=$('.stage'),side=$('.side');
-  const sample=()=>({...r,servings:'',time:'',author:'',made:'',updated:'',editors:[],ingredients:r.ingredients.slice(0,12),steps:r.steps.slice(0,5)});
+  const sample=()=>({...r,pics:[],servings:'',time:'',author:'',made:'',updated:'',editors:[],ingredients:r.ingredients.slice(0,12),steps:r.steps.slice(0,5)});
   const draw=()=>{const L=sheets(batch(r,mult),k,mult===1),z=Math.min(1.5,Math.max(.3,(stage.clientWidth-60)/(L.w*96)));
     stage.innerHTML=L.sheets.map(h=>`<div class="holder" style="width:${L.w*96*z}px;height:${L.h*96*z}px">${h}</div>`).join('')+`<p class="hint">${mult===1?'Click any words on the page to change them.':'Amounts written inside the directions are not changed, so check those.'}</p>`;
     $$('.holder>div',stage).forEach(e=>e.style.transform=`scale(${z})`);
@@ -134,11 +137,12 @@ function page(){view='page';const r=cur,k=r.look;
     const p=$('#ptv');if(p)p.textContent=(k.pt?'':'Auto, ')+Math.round(L.pt*10)/10+' pt';return L};
   const chg=(full)=>{touch();if(full)panel();draw()};
   function panel(){const st=STYLES[k.style],c={...st[partSel],...k[partSel]},op=$('details',side)?.open,sc=side.scrollTop;
-    side.innerHTML=`<button class="go big" id="pr" style="width:100%;margin-bottom:14px">Print</button><div class="row" style="margin-bottom:20px"><b>Make</b><span class="seg" id="mu">${MULTS.map(([m,n])=>`<button data-m="${m}" class="${mult===m?'on':''}">${n}</button>`).join('')}</span></div>
+    side.innerHTML=`<div class="row" style="margin-bottom:20px"><b>Make</b><span class="seg" id="mu">${MULTS.map(([m,n])=>`<button data-m="${m}" class="${mult===m?'on':''}">${n}</button>`).join('')}</span></div>
     <section><h2>Style</h2><div class="styles">${Object.entries(STYLES).map(([n,s])=>`<button data-s="${n}" class="${k.style===n?'on':''}"><span class="thumb">${pageHTML(sample(),{...defLook(),style:n},s.boost?14:11.5,{ing:[0,12],steps:[0,5],first:true,last:true},{ph:[]})}</span>${s.name}</button>`).join('')}</div></section>
     <section><h2>Paper size</h2><div class="pick">${Object.entries(SIZES).map(([n,s])=>`<button data-z="${n}" class="${k.size===n&&!(n==='custom'&&mineSize(k))?'on':''}">${s.name}</button>`).join('')}${opt('papers').map((p,n)=>`<button data-pp="${n}" class="${mineSize(k)===p?'on':''}">${esc(p.name)}</button>`).join('')}</div>
     ${k.size==='custom'?`<div class="ctl"><span>Width, inches</span><input id="cw" type="number" step=".25" min="2.5" max="11" value="${k.w||5}"><span>Height, inches</span><input id="ch" type="number" step=".25" min="2" max="17" value="${k.h||7}"></div>${mineSize(k)?'':'<button id="sz" style="margin-top:10px">Save this size</button>'}`:''}
     ${k.size!=='letter'?`<label class="check"><input type="checkbox" id="cut" ${k.cut?'checked':''}>Print on regular paper to cut out</label>`:''}<p class="hint" id="fit" style="margin:10px 0 0"></p></section>
+    ${r.pics.length&&!r.hide.pics?`<section><h2>Pictures</h2><label class="check"><input type="checkbox" id="ppr" ${r.pics.some(p=>p.print)?'checked':''}>Print the pictures</label>${r.pics.some(p=>p.print)?`<span class="seg" id="psz">${[[.65,'Small'],[1,'Medium'],[1.6,'Large']].map(([v,n])=>`<button data-pz="${v}" class="${(k.pic||1)===v?'on':''}">${n}</button>`).join('')}</span>`:''}</section>`:''}
     <section><h2>Ingredients in the directions</h2><label class="check"><input type="checkbox" id="nu" ${k.nums?'checked':''}>Number each ingredient</label><label class="check"><input type="checkbox" id="mk" ${k.marks?'checked':''}>Color the ingredient words</label><label class="check"><input type="checkbox" id="am" ${k.amounts?'checked':''}>Show the amount beside it</label></section>
     <details ${op?'open':''}><summary>More choices</summary><section style="margin-top:14px"><h2>Text size</h2><div class="row"><button id="sm">Smaller</button><button id="lg">Larger</button><button id="au" ${k.pt?'':'disabled'}>Auto</button></div><p class="hint" id="ptv" style="margin:8px 0 0"></p></section><div class="pick" style="margin-top:14px">${[['t','Title'],['i','Ingredients'],['d','Directions']].map(([a,b])=>`<button data-part="${a}" class="${partSel===a?'on':''}">${b}</button>`).join('')}</div>
     <div class="ctl"><span>Font</span><select id="ff">${Object.keys(FONTS).map(f=>`<option ${f===c.font?'selected':''}>${f}</option>`).join('')}</select><span>Size</span><input type="range" id="fs" min=".6" max="1.8" step=".05" value="${k[partSel].scale||1}"><span>Color</span><input type="color" id="fc" value="${c.color}">
@@ -154,14 +158,15 @@ function page(){view='page';const r=cur,k=r.look;
     $$('[data-pp]',side).forEach(b=>b.onclick=()=>{const p=opt('papers')[b.dataset.pp];Object.assign(k,{size:'custom',w:p.w,h:p.h});delete k.pt;delete k.margin;chg(1)});
     on('sz','onclick',()=>ask('Name this paper size','For example: Big card',guard(async name=>{await keepOpt({papers:[...opt('papers'),{name,w:+k.w||5,h:+k.h||7}]});panel();draw()})));
     $$('[data-part]',side).forEach(b=>b.onclick=()=>{partSel=b.dataset.part;panel();draw()});$$('[data-al]',side).forEach(b=>b.onclick=()=>{k.t.align=b.dataset.al;chg(1)});
-    on('pr','onclick',doPrint);on('cw','onchange',e=>{k.w=+e.value;chg(1)});on('ch','onchange',e=>{k.h=+e.value;chg(1)});on('cut','onchange',e=>{k.cut=e.checked;chg()});
+    on('ppr','onchange',e=>{r.pics.forEach(p=>p.print=e.checked);chg(1)});on('psz','onclick',()=>0);$$('[data-pz]',side).forEach(b=>b.onclick=()=>{k.pic=+b.dataset.pz;chg(1)});
+    on('cw','onchange',e=>{k.w=+e.value;chg(1)});on('ch','onchange',e=>{k.h=+e.value;chg(1)});on('cut','onchange',e=>{k.cut=e.checked;chg()});
     on('nu','onchange',e=>{k.nums=e.checked;chg()});on('mk','onchange',e=>{k.marks=e.checked;chg()});on('am','onchange',e=>{k.amounts=e.checked;chg()});
     const step=d=>{k.pt=Math.min(40,Math.max(5,Math.round((k.pt||layout(r,k).pt)*2+d)/2));chg(1)};on('sm','onclick',()=>step(-1));on('lg','onclick',()=>step(1));on('au','onclick',()=>{delete k.pt;chg(1)});
     on('ff','onchange',e=>{k[partSel].font=e.value;chg()});on('fs','oninput',e=>{k[partSel].scale=+e.value;chg()});on('fc','oninput',e=>{k[partSel].color=e.value;chg()});
     on('fb','onclick',()=>{k[partSel].bold=!c.bold;chg(1)});on('fi','onclick',()=>{k[partSel].italic=!c.italic;chg(1)});
     on('mg','oninput',e=>{k.margin=+e.value;chg()});on('sp','oninput',e=>{k.space=+e.value;chg()});on('iw','oninput',e=>{k.ing=+e.value;chg()});on('mc','oninput',e=>{k.mark=e.value;chg()});on('bg','oninput',e=>{k.bg=e.value;chg()});
     on('rs','onclick',()=>{clean();chg(1)});on('df','onclick',guard(async()=>{set=await api('settings',{look:k});toast('New recipes will start with this look.')}))}
-  const clean=()=>{for(const p of 'tid')k[p]={};for(const p of ['pt','margin','space','ing','mark','bg'])delete k[p]};
+  const clean=()=>{for(const p of 'tid')k[p]={};for(const p of ['pt','margin','space','ing','mark','bg','pic'])delete k[p]};
   stage.addEventListener('focusin',e=>{const d=e.target.dataset?.k;if(d&&'tid'.includes(d[0])&&partSel!==d[0]){partSel=d[0];panel()}});
   stage.addEventListener('keydown',e=>{if(e.target.dataset?.k&&e.key==='Enter'&&!'nb'.includes(e.target.dataset.k)){e.preventDefault();e.target.blur()}});
   stage.addEventListener('focusout',guard(async e=>{const d=e.target.dataset?.k;if(!d)return;const v=e.target.innerText.replace(/\u00a0/g,' ').trim(),n=+d.slice(1);
@@ -171,7 +176,7 @@ function page(){view='page';const r=cur,k=r.look;
     else if(d[0]==='i'){const j=real(r.ingredients,x=>x.item||x.amount);if(v===ingText(r.ingredients[j]).trim())return;v?r.ingredients[j]=await api('line',{text:v}):r.ingredients.splice(j,1)}
     else{const j=real(r.steps,x=>x.trim());if(v===r.steps[j].trim())return;v?r.steps[j]=v:r.steps.splice(j,1)}
     touch();if(view==='page'&&!stage.contains(document.activeElement))draw()}));
-  async function doPrint(){document.activeElement?.blur();await flush();const L=sheets(batch(r,mult),k,false);$('#pagerule').textContent=`@page{size:${L.w}in ${L.h}in;margin:0}`;$('#print').innerHTML=L.sheets.join('');await document.fonts.ready;window.print()}
+  async function doPrint(){document.activeElement?.blur();await flush();const L=sheets(batch(r,mult),k,false);$('#pagerule').textContent=`@page{size:${L.w}in ${L.h}in;margin:0}`;$('#print').innerHTML=L.sheets.join('');await picsReady();window.print()}
   onresize=()=>view==='page'&&!stage.contains(document.activeElement)&&draw();panel();document.fonts.ready.then(draw);draw();if(shows('cal',r))worked(r).then(c=>{if(c&&view==='page'&&cur===r&&!stage.contains(document.activeElement))draw()})}
 
 /* ---- typed words in a picture (built in, offline) ---- */
@@ -187,14 +192,23 @@ async function ocr(cv,prog){
 
 /* ---- find old recipes ---- */
 const kindName=f=>f.type==='picture'?'Picture':f.type==='other'?'Needs help':f.sure?'':'Not sure this is a recipe';
-const findView=guard(async()=>{view='find';const st=await api('scan');if(st.running||st.total)return results();
-  const dr=await api('drives');app.innerHTML=bar('Find old recipes')+`<main style="max-width:900px"><div class="sheet"><h1>Look for old recipes</h1><p style="margin-top:14px">This looks through the computer for anything that might be a recipe. Then you choose which ones to keep.</p><p><b>It never changes or deletes your files.</b></p>
-  <button class="go big" id="st" style="font-size:26px;padding:20px 34px;margin:8px 0 24px">Start looking</button>
-  <details><summary>Choose where to look</summary><p style="margin-top:12px">Everything checked here will be searched.</p>${dr.map(d=>`<label class="check"><input type="checkbox" data-r="${esc(d.path)}" checked><span><b>${esc(d.name)}</b> <span class="hint">${esc(d.path)}, ${esc(d.kind)}</span></span></label>`).join('')}
-  <button id="rf">I plugged in another drive</button><label class="f" style="margin-top:18px">Or look in only one folder<input id="fo" placeholder="D:\\Old documents"></label></details></div></main>`;
-  $('#rf').onclick=guard(async()=>{await findView();$('details').open=true});
-  $('#st').onclick=guard(async()=>{const f=$('#fo').value.trim().replace(/^"|"$/g,''),roots=f?[f]:$$('[data-r]').filter(x=>x.checked).map(x=>x.dataset.r);if(!roots.length)return toast('Check at least one drive.');await api('scan/start',{roots});results()})});
-function results(){view='find';const got=[];let tab='new',st={running:true},busy=false;
+const DRV={'USB or removable':'Flash drive or removable','Hard drive':'Hard drive','Network drive':'Network drive','CD or DVD':'CD or DVD',Folder:'Folder'};
+const findView=guard(async()=>{const st=await api('scan');if(st.running||st.total)return results();view='find';const off=new Set,own=[];let dr=await api('drives');
+  app.innerHTML=bar('Find old recipes')+`<main style="max-width:900px"><div class="sheet"><h1>Look for old recipes</h1><p style="margin-top:14px">This looks for anything that might be a recipe. Then you choose which ones to keep. <b>It never changes or deletes your files.</b></p>
+  <h2 style="margin-top:26px">Where should it look?</h2><div id="dl"></div><div class="row" style="margin:14px 0 26px"><button id="fo">Add one folder…</button><button class="plain" id="fn1">Uncheck everything</button></div>
+  <button class="go big" id="st" style="font-size:26px;padding:20px 34px">Start looking</button><p class="hint" style="margin:14px 0 0">You can keep using Recipe Box while it looks. A flash drive you plug in now shows up here by itself.</p></div></main>`;
+  const draw=()=>{$('#dl').innerHTML=[...dr,...own].map(d=>`<label class="check"><input type="checkbox" data-r="${esc(d.path)}" ${off.has(d.path)?'':'checked'}><span><b>${esc(d.name)}</b><br><span class="hint">${esc(DRV[d.kind]||d.kind)}, ${esc(d.path)}</span></span></label>`).join('')};draw();
+  $('#dl').onchange=e=>{const p=e.target.dataset.r;e.target.checked?off.delete(p):off.add(p)};$('#fn1').onclick=()=>{[...dr,...own].forEach(d=>off.add(d.path));draw()};
+  $('#fo').onclick=guard(async()=>{const p=await pickFolder('Which folder should it look in?','Look in this folder');if(!p||!$('#dl'))return;if(!own.length)dr.forEach(d=>off.add(d.path));own.push({path:p,name:p.split(/[\\/]/).filter(Boolean).pop()||p,kind:'Folder'});off.delete(p);draw()});
+  $('#st').onclick=guard(async()=>{const roots=$$('[data-r]').filter(x=>x.checked).map(x=>x.dataset.r);if(!roots.length)return toast('Check at least one place.');await api('scan/start',{roots});results()});
+  const mine=$('#dl');(async function watch(){await new Promise(r=>setTimeout(r,3000));if(!mine.isConnected)return;try{const n=await api('drives');if(mine.isConnected&&n.map(d=>d.path).join()!==dr.map(d=>d.path).join()){dr=n;draw()}}catch{}watch()})()});
+/* while it looks, every screen shows how it is going */
+let looking=null,lookT;
+function lookPaint(){for(const b of $$('.lookb')){b.hidden=!looking||view==='find';b.textContent=!looking?'':looking.running?`Looking for recipes: ${looking.n} found`:`Done looking: ${looking.n} found`}}
+const lookNow=async()=>{lookPaint();clearTimeout(lookT);let s;try{s=await api('scan',{since:1e9})}catch{return}
+  if(view==='find'){looking=s.running?{running:true,n:s.total}:null}else if(s.running)looking={running:true,n:s.total};else if(looking?.running){looking={running:false,n:s.total};if(!$('#dlg').open)toast(`Done looking. Found ${s.total} that might be recipes.`,'See them',guard(async()=>{await flush();findView()}))}
+  lookPaint();if(looking?.running)lookT=setTimeout(lookNow,2500)};
+function results(){view='find';looking={running:true,n:0};lookNow();const got=[];let tab='new',st={running:true},busy=false;
   app.innerHTML=bar('Find old recipes')+`<main style="max-width:1250px"><div class="sheet" id="ps"></div><div class="tabs" id="tb"></div><div class="list found" id="rc"></div><p id="ft" style="margin-top:18px"></p></main><div id="pvw" hidden></div>`;
   const of=t=>got.filter(f=>f.status===t);
   const row=f=>`<div class="fr" data-id="${f.id}"><div><b class="ft">${esc(f.title)}</b>${kindName(f)?` <span class="tag">${kindName(f)}</span>`:''}<div class="fn">File: ${esc(f.file)}</div><button class="plain path" data-a="show" title="Show this file in File Explorer">${esc(f.folder)}</button></div><div class="acts">${
@@ -205,7 +219,7 @@ function results(){view='find';const got=[];let tab='new',st={running:true},busy
     if($('#aa'))$('#aa').onclick=guard(async e=>{const b=e.target;if(!b.dataset.y){b.dataset.y=1;b.textContent=`Yes, accept all ${n}`;return}b.disabled=true;for(const f of of('new').filter(f=>f.type==='recipe')){f.recipeId=(await api('decide',{id:f.id,status:'accepted'})).recipeId;f.status='accepted'}list();toast(`Accepted ${n} recipes`)})};
   const empty=()=>`<p class="empty">${tab==='new'?st.running?'Recipes will show up here as they are found.':got.length?'All done. You have looked at every one.':'Nothing new was found.':tab==='accepted'?'Nothing accepted yet.':'Nothing rejected.'}</p>`;
   const list=()=>{tabsNow();$('#rc').innerHTML=of(tab).map(row).join('')||empty()};
-  const status=()=>{const n=got.filter(f=>f.type!=='other').length;$('#ps').innerHTML=st.running?`<div class="row"><h1 class="grow">Looking… found ${n} so far</h1><button id="sp">Stop looking</button></div><progress style="margin:14px 0 6px"></progress><p class="path one">${esc(st.where||'')}</p><p style="margin:0">You can start choosing now. It will keep looking.</p>`
+  const status=()=>{const n=got.filter(f=>f.type!=='other').length;$('#ps').innerHTML=st.running?`<div class="row"><h1 class="grow">Looking… found ${n} so far</h1><button id="sp">Stop looking</button></div><progress style="margin:14px 0 6px"></progress><p class="path one">${esc(st.where||'')}</p><p style="margin:0">You can start choosing now, or <button class="plain" data-go="home" style="padding:0 4px">do something else</button> while it keeps looking.</p>`
       :`<div class="row"><h1 class="grow">Found ${n} possible recipe${n===1?'':'s'}</h1><button id="ag">Look again</button></div><p style="margin:10px 0 0">Choose <b>Preview</b> to see one. <b>Accept</b> puts it in My recipes. <b>Reject</b> hides it. Your original files stay where they are.${st.already?` ${st.already} copies or files you already chose on were left out.`:''}${st.unreadable?` ${st.unreadable} files or folders could not be opened.`:''}</p>`;
     if($('#sp'))$('#sp').onclick=()=>api('scan/stop');if($('#ag'))$('#ag').onclick=guard(async()=>{await api('scan/clear');findView()})};
   async function decide(f,to,quiet){const was=f.status;if(to==='accepted'&&!f.recipe){await preview(f);return false}
@@ -239,7 +253,7 @@ function webView(){view='website';app.innerHTML=bar('Get a recipe from a website
   <input id="wu" class="big" placeholder="https://" aria-label="Web address"><p></p><button class="go big" id="wg">Get the recipe</button><div id="ww" style="margin-top:18px"></div></div></main>`;
   $('#wu').focus();$('#wg').onclick=()=>webGet($('#wu').value);$('#wu').onkeydown=e=>{if(e.key==='Enter')webGet(e.target.value)}}
 const webGet=guard(async url=>{if(!url.trim())return toast('Paste a web address first.');if(!$('#ww'))webView();$('#wu').value=url;$('#wg').disabled=true;$('#ww').innerHTML='<p>Getting the recipe…</p><progress></progress>';
-  try{const r=await api('web',{url});if(view!=='website')return;use(r);touch();r.unsure?write():page();toast('Here it is. Choose Write to change anything.')}
+  try{const r=await api('web',{url});if(view!=='website')return;use(r);touch();r.unsure?write():page();toast('Here it is. Choose Back to writing to change anything.')}
   catch(e){if($('#ww')){$('#wg').disabled=false;$('#ww').innerHTML=`<div class="note"><p>${esc(e.message)}</p><button id="wp">Paste a whole recipe</button></div>`;$('#wp').onclick=pasteView}}});
 
 /* ---- feedback ---- */
@@ -252,4 +266,4 @@ document.addEventListener('click',guard(async ev=>{const b=ev.target.closest('.f
   D.showModal();$('#ft2').focus();$('#fc2').onclick=()=>D.close();$('#fg').onclick=async()=>{const text=$('#ft2').value;if(!text.trim())return $('#ft2').focus();$('#fg').disabled=true;$('#fg').textContent='Sending…';
     try{const r=await api('feedback',{text,screen,image:$('#fi2')?.checked?img:''});D.close();toast(r.sent?'Sent. Thank you!':set.canSend?'Saved. It will send when the internet is back.':'Saved on this computer. Thank you!')}catch(e){$('#fg').disabled=false;$('#fg').textContent='Send';toast(e.message)}}}));
 
-guard(async()=>{set=await api('settings');applyScale();TYPES=await(await fetch('/types.json')).json();await home();if(!invited())await welcomeBack()})();
+guard(async()=>{set=await api('settings');applyScale();if(set.lost)return lostView();TYPES=await(await fetch('/types.json')).json();await home();if(!invited())await welcomeBack()})();

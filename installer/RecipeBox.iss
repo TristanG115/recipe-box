@@ -36,9 +36,6 @@ WelcomeLabel2=This puts Recipe Box on your computer and adds an icon to your des
 SelectDirDesc=Where should the program go?
 SelectDirLabel3=The program will go in this folder. You can leave it as it is.
 
-[Dirs]
-Name: "{userdocs}\Recipe Box\My Recipes"; Flags: uninsneveruninstall
-
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
 ; version 1.1 added a second icon that opened a folder; there is now only one
@@ -62,11 +59,19 @@ Filename: "{app}\Recipe Box.exe"; Description: "Open Recipe Box now"; Flags: pos
 Filename: "{app}\Recipe Box.exe"; Parameters: "--updated"; Flags: nowait; Check: WizardSilent
 
 [Code]
+// the app keeps a note of the folder if someone has moved their recipes
+function RecipesAre(): String;
+begin
+  if FileExists(ExpandConstant('{userappdata}\Recipe Box\place.txt')) then Result := 'the folder you chose in Recipe Box'
+  else Result := ExpandConstant('{userdocs}\Recipe Box\My Recipes');
+end;
+
 function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
 begin
   Result := 'The program goes here:' + NewLine + Space + WizardDirValue + NewLine + NewLine +
-    'Your recipes are saved here:' + NewLine + Space + ExpandConstant('{userdocs}\Recipe Box\My Recipes') + NewLine + NewLine +
-    'One icon is added to your desktop:' + NewLine + Space + 'Recipe Box';
+    'Your recipes are saved here:' + NewLine + Space + RecipesAre() + NewLine + NewLine +
+    'One icon is added to your desktop:' + NewLine + Space + 'Recipe Box' + NewLine + NewLine +
+    'Privacy:' + NewLine + Space + 'It looks for updates on GitHub when it opens. It has no ads and no tracking.' + NewLine + Space + 'More: github.com/TristanG115/recipe-box/blob/main/PRIVACY.md';
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -74,7 +79,7 @@ begin
   if CurPageID = wpFinished then begin
     WizardForm.FinishedLabel.Height := ScaleY(150);
     WizardForm.FinishedLabel.Caption := 'Recipe Box is ready. Use the Recipe Box icon on your desktop to open it.' + #13#10#13#10 +
-      'Your recipes are saved in:' + #13#10 + ExpandConstant('{userdocs}\Recipe Box\My Recipes');
+      'Your recipes are saved in:' + #13#10 + RecipesAre();
     WizardForm.RunList.Top := WizardForm.FinishedLabel.Top + ScaleY(160);
   end;
 end;

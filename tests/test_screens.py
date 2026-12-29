@@ -20,7 +20,9 @@ def page(tmp_path_factory):
         b.close()
     p.kill(); assert not errors, errors
 def api(path, b={}): return json.load(urllib.request.urlopen(urllib.request.Request(URL + 'api/' + path, json.dumps(b).encode(), {'Content-Type': 'application/json'})))
-def home(g): g.click('[data-go=home]'); g.wait_for_selector('#add')
+def home(g):
+    if not g.locator('#add').count(): g.locator('#se, [data-go=home]').first.click()
+    g.wait_for_selector('#add')
 
 def test_tour(page):
     g = page; g.wait_for_selector('.tip'); assert 'Step 1 of' in g.inner_text('.tip'); n = int(re.search(r'of (\d+)', g.inner_text('.tip'))[1])
@@ -62,11 +64,11 @@ def test_double_and_print(page):
 def test_history_and_score(page):
     g = page; home(g); g.click('.r >> text=More'); g.click('#menu >> text=I made this'); g.click('[data-s5="3"]'); g.fill('#s5n', 'A bit flat'); g.click('#s5k'); g.wait_for_selector('.r .st5:has-text("3")')
     g.click('.r [data-o] >> nth=0'); g.fill('.ing[data-n="0"] [data-c=amount]', '2 1/4'); g.wait_for_selector('#wy'); g.fill('#wy', 'They spread too much'); g.wait_for_timeout(900)
-    g.click('#md'); g.click('[data-s5="5"]'); g.click('#s5k'); g.wait_for_selector('#scr .st5'); g.click('#hs1'); g.wait_for_selector('.ent')
+    assert not g.locator('text=I made this').count(); g.click('#se'); g.wait_for_selector('#add'); g.click('.r >> text=More'); g.click('#menu >> text=I made this'); g.click('[data-s5="5"]'); g.click('#s5k'); g.wait_for_selector('.r .st5:has-text("5")'); g.click('.r >> text=More'); g.click('#menu >> text=See its history'); g.wait_for_selector('.ent')
     t = g.inner_text('main'); assert 'They spread too much' in t and 'A bit flat' in t and '2 1/4 cups' in t; v = g.locator('.vs').all_inner_texts(); assert v[0].startswith('★ 5') and v[1].startswith('★ 3')
 
 def test_filters(page):
-    g = page; api('save', {'title': 'Plain Rice', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'rice'}], 'steps': ['Boil.'], 'time': '20 minutes'}); home(g); g.wait_for_selector('.r:has-text("Plain Rice")'); g.click('#ff')
+    g = page; api('save', {'title': 'Plain Rice', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'rice'}], 'steps': ['Boil.'], 'time': '20 minutes'}); home(g); g.evaluate('home()'); g.wait_for_selector('.r:has-text("Plain Rice")'); g.click('#ff')
     names = lambda: [x.split('★')[0].strip() for x in g.locator('.nm').all_inner_texts()]
     g.select_option('[data-s1=stars]', '5'); assert len(names()) == 1 and names()[0].startswith('Sugar'); g.click('#fcl'); g.select_option('[data-s1=stars]', 'never'); assert names() == ['Plain Rice']; g.click('#fcl')
     g.select_option('[data-s1=time]', '30'); assert names() == ['Plain Rice']; g.click('#fcl'); g.click('#ff')
@@ -76,7 +78,7 @@ def test_find_old_recipes(page):
     g.keyboard.press('Escape'); home(g); g.wait_for_selector('.r:has-text("Beef Stew")')
 
 def test_cooking_view_and_larger_words(page):
-    g = page; g.click('.r:has-text("Sugar") >> text=More'); g.click('#menu >> text=Cook from it'); g.click('[data-t=i0]'); assert g.locator('.cb .off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
+    g = page; g.click('.r:has-text("Sugar") >> text=More'); g.click('#menu >> text=large letters'); g.click('[data-t=i0]'); assert g.locator('.cb .off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
     g.click('[data-go=help]'); g.click('[data-v="1.5"]'); home(g); assert g.evaluate('document.documentElement.scrollWidth<=innerWidth+1'); g.click('.r [data-o] >> nth=0'); g.wait_for_selector('#ings'); assert g.evaluate("document.querySelector('.ing [data-c=item]').offsetWidth>120")
     home(g); g.click('[data-go=help]'); g.click('[data-v="1"]'); home(g)
 
@@ -88,3 +90,22 @@ def test_family_in_a_shared_folder(page):
 def test_invitation_link_opens_the_join_window(page):
     g = page; link = 'https://family.example.dev/join/abcdefghijklmnop'; g.goto('about:blank'); g.goto(URL + '#invite=' + link); g.wait_for_selector('#fl1'); assert g.input_value('#fl1') == link and 'family.example.dev' in g.inner_text('#jh') and '#' not in g.url; g.click('#jx')
     g.goto('about:blank'); g.goto(URL + '#invite=javascript:alert(1)'); g.wait_for_selector('#add'); assert not g.locator('#fl1').count()
+
+def test_the_way_out(page):
+    g = page; home(g); g.click('#add'); g.click('[data-way=new]'); assert not g.locator('header [data-go=home]').count() and g.locator('.flow button').all_inner_texts() == ['Print', 'Save and exit']
+    g.fill('#steps textarea', 'Stir.'); g.click('#se'); assert g.locator('.title').count() == 1 and 'name' in g.inner_text('#toast')                                     # asks for a name first
+    g.fill('.title', 'Quick Stir'); g.click('#tp'); g.wait_for_selector('.stage .pg'); g.click('#tw'); assert g.input_value('.title') == 'Quick Stir'; g.click('#se'); g.wait_for_selector('.r:has-text("Quick Stir")')
+    b = g.locator('.r:has-text("Quick Stir")').first; b.locator('text=More').click(); assert g.evaluate("[...document.querySelectorAll('#menu button')].slice(1).every(e=>getComputedStyle(e).borderTopWidth!=='0px')"); g.keyboard.press('Escape')
+
+def test_pictures(page, tmp_path):
+    g = page; d = g.evaluate("(()=>{const c=document.createElement('canvas');c.width=2400;c.height=1600;const x=c.getContext('2d');x.fillStyle='#b5651d';x.fillRect(0,0,2400,1600);x.fillStyle='#fff';x.fillRect(900,500,600,600);return c.toDataURL('image/png').split(',')[1]})()"); f = tmp_path / 'soup.png'; f.write_bytes(__import__('base64').b64decode(d))
+    home(g); g.click('.r:has-text("Quick Stir") [data-o] >> nth=0'); g.check('[data-x=pics]'); g.set_input_files('#pf1', str(f)); g.wait_for_selector('.pix img'); g.wait_for_function("document.querySelector('.pix img').naturalWidth===1600")
+    g.click('#tp'); g.wait_for_selector('.stage .px img'); assert 'do not fit' not in g.inner_text('#fit'); g.uncheck('#ppr'); g.wait_for_function("!document.querySelector('.stage .px')"); g.click('#se'); g.wait_for_selector('.r img.th')
+    r = next(x for x in api('recipes') if x['title'] == 'Quick Stir'); assert len(r['pics']) == 1 and r['pics'][0]['print'] is False
+    (tmp_path / 'no.png').write_text('not a picture'); g.click('.r:has-text("Quick Stir") [data-o] >> nth=0'); g.set_input_files('#pf1', str(tmp_path / 'no.png')); g.wait_for_function("document.querySelector('#toast').innerText.includes('not a picture')"); home(g)
+
+def test_move_the_recipes(page, tmp_path):
+    g = page; before = sorted((r['id'], r['title']) for r in api('recipes')); new = tmp_path / 'Flash drive'; new.mkdir(); old = api('settings')['folder']; g.click('[data-go=help]')
+    g.click('#mv1'); g.wait_for_selector('.fold [data-p]'); g.evaluate("p=>{const b=document.querySelector('.fold [data-p]');b.dataset.p=p}", str(tmp_path)); g.click('.fold [data-p]'); g.click('.fold >> text=Flash drive'); g.click('#fy:not([disabled])'); g.click('#sy')
+    g.wait_for_function("document.querySelector('#toast').innerText.includes('were moved')"); assert api('settings')['folder'] == str(new / 'Recipe Box') and not os.path.exists(old) and sorted((r['id'], r['title']) for r in api('recipes')) == before
+    home(g); g.wait_for_selector('.r img.th'); g.wait_for_function("document.querySelector('.r img.th').naturalWidth>0")

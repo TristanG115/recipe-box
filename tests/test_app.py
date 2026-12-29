@@ -127,3 +127,29 @@ def test_page_never_sees_keys():
 def test_invitation_from_windows(monkeypatch):
     for a, x in (('recipebox://join/a.workers.dev/abcdefghijklmnop', '#invite=https://a.workers.dev/join/abcdefghijklmnop'), ('recipebox://join/a.dev/abcdefghijklmnop/', '#invite=https://a.dev/join/abcdefghijklmnop'), ('recipebox://join/a.dev/x" --bad', ''), ('--updated', '')):
         monkeypatch.setattr(sys, 'argv', ['app', a]); assert app.invited() == x
+
+JPG = __import__('base64').b64encode(b'\xff\xd8\xff\xe0' + b'picture' * 9).decode()
+def test_pictures_are_checked_and_backed_up(tmp_path):
+    i = app.add_picture(JPG); assert app.picture(i) == JPG and app.add_picture(JPG) == i
+    for bad in ('PHNjcmlwdD4=', JPG + '!', ''):
+        with pytest.raises(ValueError): app.add_picture(bad)
+    with pytest.raises(ValueError): app.add_picture(JPG, '0' * 32)
+    r = app.save({'title': 'Pictured', 'ingredients': [], 'steps': ['x'], 'pics': [{'id': i, 'print': False}, {'id': '../../x'}]}, True); assert 'data:image/jpeg' in open(os.path.join(app.MINE, r['file']), encoding='utf-8').read()
+    z = str(tmp_path / 'all.zip'); app.everything(z); app.api('delete', {'id': r['id']}); os.remove(os.path.join(app.PICS, i + '.jpg'))
+    assert app.bring_in(open(z, 'rb').read(), 'all.zip')['added'] == 1 and app.picture(i) == JPG
+    b = next(x for x in app.recipes() if x['title'] == 'Pictured'); assert b['pics'] == [{'id': i, 'print': False}]; app.api('delete', {'id': b['id']})
+
+def test_move_is_safe(tmp_path, monkeypatch):
+    old = app.DATA; app.save({'title': 'Traveller', 'ingredients': [], 'steps': ['x']}, True); n = len(app.recipes()); (tmp_path / 'a').mkdir(); (tmp_path / 'b' / 'Recipe Box' ).mkdir(parents=True); (tmp_path / 'b' / 'Recipe Box' / 'mine.txt').write_text('keep')
+    for to, why in ((str(tmp_path / 'none'), 'not found'), (old, 'outside'), (app.APP, 'outside'), (str(tmp_path / 'b'), 'already a Recipe Box folder')):
+        with pytest.raises(ValueError, match=why): app.move(to)
+    real = app.digest; monkeypatch.setattr(app, 'digest', lambda p: b'broken' if 'moving' in p else real(p))                    # a drive that writes bad copies
+    with pytest.raises(ValueError, match='nothing was moved'): app.move(str(tmp_path / 'a'))
+    assert app.DATA == old and len(app.recipes()) == n and os.listdir(tmp_path / 'a') == []; monkeypatch.setattr(app, 'digest', real)
+    app.move(str(tmp_path / 'a')); assert app.DATA == str(tmp_path / 'a' / 'Recipe Box') == app.chosen() and len(app.recipes()) == n and not os.path.exists(old)
+    # the drive is unplugged, and the app is opened again
+    os.rename(tmp_path / 'a', tmp_path / 'away'); app.start(); assert app.lost and app.api('settings', {})['lost'] and not os.path.exists(tmp_path / 'a')
+    with pytest.raises(ValueError, match='not connected'): app.api('save', {'title': 'x'})
+    with pytest.raises(ValueError, match='plugged in'): app.api('lost', {'do': 'again'})
+    app.api('lost', {'do': 'use', 'path': str(tmp_path / 'away')}); assert not app.lost and len(app.recipes()) == n
+    app.move(os.path.dirname(old)) if os.path.basename(old) == 'Recipe Box' else (app.choose(old), app.setup()); assert app.DATA == old and not app.chosen()

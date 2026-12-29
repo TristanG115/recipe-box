@@ -1,7 +1,7 @@
 """A family kept in a shared folder, such as one in Google Drive, OneDrive or Dropbox, instead of on a server.
 It answers the same questions the server does. Who can get in is decided by who the folder is shared with.
 Every version is its own file and is never rewritten, so two computers do not fight over one file."""
-import os, re, json, time, uuid, string, sys
+import os, re, json, time, uuid, string, sys, base64, shutil
 OK = re.compile(r'[a-z0-9]{6,40}'); MARK = 'recipe box family.json'; _seen = {}
 def iso(t=None): return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t if t is not None else time.time()))
 def _read(p, keep=False):
@@ -88,7 +88,7 @@ class Folder:
         def only(ok, why='Only the person who created this family can do that.'):
             if not ok: raise ValueError(why)
         def person(i): x = next((x for x in P if x['id'] == i), None); only(x, 'No such person'); return x
-        if path == '/v2/me': return {'family': {'id': f['id'], 'name': f['name']}, 'me': me['name'], 'role': me['role'], 'admin': False, 'creator': boss, 'server': 3, 'mail': False, 'lock': False, 'closing': '', 'paused': False}
+        if path == '/v2/me': return {'family': {'id': f['id'], 'name': f['name']}, 'me': me['name'], 'role': me['role'], 'admin': False, 'creator': boss, 'server': 4, 'mail': False, 'lock': False, 'closing': '', 'paused': False}
         if path == '/v2/people': return {'you': s.me, 'creator': top, 'people': [{k: x.get(k) for k in ('id', 'name', 'role', 'at')} for x in P], 'invites': [], 'events': []}
         if path == '/v2/name': only(boss); _write(s.p(MARK), {**f, 'name': b['name'].strip()[:60]}); return {}
         if path == '/v2/people/owner': only(boss); _write(s.p('people', b['id'] + '.json'), {**person(b['id']), 'role': 'owner'}); return {}
@@ -102,12 +102,25 @@ class Folder:
             t = iso()
             for x in T:
                 if boss and not x.get('gone') and x.get('until', '9') <= t:
-                    for n in _names(s.p('versions', x['id'])): os.remove(s.p('versions', x['id'], n))
+                    for k in ('versions', 'pictures'):
+                        for n in _names(s.p(k, x['id'])): os.remove(s.p(k, x['id'], n))
                     _write(s.p('trash', x['id'] + '.json'), {'gone': True, 'at': t}); x['gone'] = True
             return {'trash': [{k: str(x.get(k) or '') for k in ('id', 'title', 'by', 'at', 'until')} for x in T if not x.get('gone')], 'gone': [x['id'] for x in T if x.get('gone')]}
         if path == '/v2/recipes': return {'recipes': [V[-1] for V in (s.versions(i) for i in _names(s.p('versions')) if OK.fullmatch(i)) if V], 'more': False}
         if path == '/v2/cooks':
             return {'cooks': [{'id': n[:-5], 'recipe': str(x.get('recipe')), 'seq': 0, 'by': str(x.get('by')), 'you': x.get('member') == s.me, 'data': x.get('data') or {}} for n, x in ((n, _read(s.p('cooks', n))) for n in _names(s.p('cooks')) if n.endswith('.json')) if x], 'more': False}
+        m = re.fullmatch(r'/v2/recipes/([a-z0-9]{6,40})/pictures/([0-9a-f]{32})', path)
+        if m:
+            w = s.p('pictures', m[1], m[2] + '.jpg')
+            if method != 'PUT':
+                try:
+                    with open(w, 'rb') as g: return base64.b64encode(g.read()).decode()
+                except OSError: raise ValueError('That picture has not arrived yet.')
+            if not os.path.exists(w):
+                os.makedirs(os.path.dirname(w), exist_ok=True)
+                with open(w + '.tmp', 'wb') as g: g.write(base64.b64decode(b))
+                os.replace(w + '.tmp', w)
+            return {}
         m = re.fullmatch(r'/v2/(recipes|cooks)/([a-z0-9]{6,40})(/versions|/trash|/restore)?', path); only(m, 'This works only with a family server.'); kind, i, do = m.groups()
         if kind == 'cooks':
             was = _read(s.p('cooks', i + '.json')); only(not was or was.get('member') == s.me, 'Only the person who wrote that can change it.')

@@ -1,0 +1,26 @@
+# Privacy
+
+Recipe Box has no accounts, no ads and no tracking. Your recipes are files on your own computer. The people who make Recipe Box do not receive them.
+
+It connects to the internet only for these things:
+
+| When | Where | What is sent | Turn it off |
+|---|---|---|---|
+| Recipe Box opens, or you check for a newer version | GitHub | A request for the newest version. GitHub sees your internet address, as any website does. | Work offline. Turning off "Install updates by themselves" stops installing, not looking. |
+| A recipe has a food the app does not know | The United States food database (FoodData Central) | The name of the food | Settings and help, Calories |
+| You get a recipe from a website | That website | An ordinary request for the page | Do not use it |
+| You join or create a family | The server or shared folder that family uses | Your name in the family, and the recipes, pictures, scores and notes you share | Do not join, or uncheck a recipe |
+| You press Send in Send feedback | Whoever set up your copy, through Discord, if they turned that on. Otherwise it stays on your computer. | What you typed, and a picture of the screen if you leave that checked | Do not press Send |
+| You choose Write it in Gmail | Google | The invitation you are sending | Copy the invitation instead |
+
+**Families.** Each family lives on a server or in a folder that belongs to someone you know, not to this project. Whoever runs a server can read what is on it. See the README for how that works.
+
+**Pictures.** They are made smaller before they are saved, and the hidden details that phones add, such as the place and time, are removed.
+
+**Looking for old recipes** only reads files on your computer. Nothing it finds is sent anywhere.
+
+**Removing it.** Uninstalling Recipe Box leaves your recipes where they are. Delete the Recipe Box folder to remove them too.
+
+Other privacy policies: [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [Cloudflare](https://www.cloudflare.com/privacypolicy/), [Discord](https://discord.com/privacy).
+
+Questions: [open an issue](https://github.com/TristanG115/recipe-box/issues).

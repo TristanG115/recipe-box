@@ -1,6 +1,7 @@
 /* Builds the printed page: styles, sizes, fitting, splitting onto extra pages, and marking ingredients. */
 const FONTS={Arial:'Arial,"Liberation Sans",sans-serif',Garamond:'"EB Garamond",Garamond,serif','Slab':'"Zilla Slab",serif',Typewriter:'"Courier Prime",monospace',Handwriting:'"Patrick Hand",cursive','Easy to read':'Hyper,Verdana,sans-serif'};
 const G='#3f5a1f';
+const picUrl=id=>'/pictures/'+id+'.jpg';
 const STYLES={
  classic:{name:'Classic',layout:3,cls:'',t:{font:'Arial',size:2.3,color:G,bold:1,align:'center'},i:{font:'Garamond',size:1.12,color:G,italic:1},d:{font:'Arial',size:1,color:'#111111'},mark:G,ing:30,gap:1.15,ig:.12},
  cookbook:{name:'Cookbook',layout:2,cls:'num',t:{font:'Garamond',size:2.9,color:'#7a1f2b',align:'left'},i:{font:'Garamond',size:1.12,color:'#222222'},d:{font:'Garamond',size:1.12,color:'#222222'},mark:'#7a1f2b',ing:33,gap:.7,ig:.25},
@@ -77,15 +78,16 @@ function pageHTML(r,k,pt,part,ctx){
   const iw=k.ing??s.ing,twoCol=s.layout>1&&il&&(steps.length||note);
   const g=twoCol?(side?`${iw*.8}fr ${(100-iw)*.75}fr 23fr`:`minmax(0,${iw}fr) minmax(0,${100-iw}fr)`):'minmax(0,1fr)';
   const nu=nut?`<div class="nu${side?'':' full'}" data-k="u"${ed}>${esc(r.nutrition)}</div>`:'';
+  const px=part.first?(r.pics||[]).filter(p=>p.print):[],ph=Math.min(z.h*.42,z.h*.24*(k.pic||1)),pics=px.length?`<div class="px" style="height:${ph}in">${px.map(p=>`<img src="${picUrl(p.id)}" alt="" style="max-width:${(100-2*(px.length-1))/px.length}%">`).join('')}</div>`:'';
   const hs=part.last&&(typeof opt!=='function'||opt('printHistory'))?historyText(r):'';
-  return `<div class="pg ${s.cls}${k.marks?' clr':''}" style="${esc(c.style)}"><div class="in" style="inset:${c.m+c.top}in ${c.m}in ${c.m}in"><h1 class="pt"${part.first?` data-k="t"${ed}`:' style="font-size:1.25em"'}>${esc(r.title||'Untitled recipe')}${part.first?'':', continued'}</h1>${part.first&&(r.servings||r.time||r.batch||r.calt)?`<div class="srv">${esc([r.batch,r.servings&&yieldText(r.servings)+(r.time||r.calt?'.':''),r.time&&'Takes '+r.time+(r.servings||r.calt?'.':''),r.calt&&r.calt+(r.servings||r.time?'.':'')].filter(Boolean).join(' '))}</div>`:''}${part.first&&r.intro?`<div class="nt bt" data-k="b"${ed}>${esc(r.intro)}</div>`:''}<div class="bd" style="grid-template-columns:${g}">${il}${!twoCol&&il&&steps.length?'<div style="height:.7em"></div>':''}${steps.length||note?dl:''}${nu}</div>${hs?`<div class="hs">${esc(hs)}</div>`:''}</div></div>`}
+  return `<div class="pg ${s.cls}${k.marks?' clr':''}" style="${esc(c.style)}"><div class="in" style="inset:${c.m+c.top}in ${c.m}in ${c.m}in"><h1 class="pt"${part.first?` data-k="t"${ed}`:' style="font-size:1.25em"'}>${esc(r.title||'Untitled recipe')}${part.first?'':', continued'}</h1>${part.first&&(r.servings||r.time||r.batch||r.calt)?`<div class="srv">${esc([r.batch,r.servings&&yieldText(r.servings)+(r.time||r.calt?'.':''),r.time&&'Takes '+r.time+(r.servings||r.calt?'.':''),r.calt&&r.calt+(r.servings||r.time?'.':'')].filter(Boolean).join(' '))}</div>`:''}${part.first&&r.intro?`<div class="nt bt" data-k="b"${ed}>${esc(r.intro)}</div>`:''}${pics}<div class="bd" style="grid-template-columns:${g}">${il}${!twoCol&&il&&steps.length?'<div style="height:.7em"></div>':''}${steps.length||note?dl:''}${nu}</div>${hs?`<div class="hs">${esc(hs)}</div>`:''}</div></div>`}
 let bench;
 function fits(h){if(!bench){bench=document.createElement('div');bench.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden';document.body.append(bench)}
   bench.innerHTML=h;const e=bench.querySelector('.in');return e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1}
 function layout(r,k,edit){
   const s=STYLES[k.style]||STYLES.classic,z=dims(k),ctx={edit,ph:phrases(r.ingredients)};
   if(typeof calText==='function'&&shows('cal',{...r,show:r.show||{},hide:r.hide||{},editors:r.editors||[]}))r={...r,calt:calText(r)};
-  if(r.hide){const h=r.hide;r={...r,...(h.intro&&{intro:''}),...(h.servings&&{servings:''}),...(h.time&&{time:''}),...(h.notes&&{notes:''}),...(h.nutrition&&{nutrition:''}),...(h.from&&{author:'',made:'',updated:'',editors:[]})}}
+  if(r.hide){const h=r.hide;r={...r,...(h.intro&&{intro:''}),...(h.servings&&{servings:''}),...(h.time&&{time:''}),...(h.notes&&{notes:''}),...(h.nutrition&&{nutrition:''}),...(h.pics&&{pics:[]}),...(h.from&&{author:'',made:'',updated:'',editors:[]})}}
   r={...r,ingredients:r.ingredients.filter(x=>x.item||x.amount),steps:r.steps.filter(x=>x.trim())};ctx.ph=phrases(r.ingredients);
   const I=r.ingredients.length,S=r.steps.length,one={ing:[0,I],steps:[0,S],first:true,last:true};
   const max=z.base*(s.boost||1),min=z.min*(s.boost?1.2:1);let pt=k.pt;

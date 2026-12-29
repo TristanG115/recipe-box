@@ -4,7 +4,8 @@
 // Every save of a recipe is a new version, and versions are never changed.
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
-const MAX_SIZE = 100_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 3;
+const MAX_SIZE = 100_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 4;
+const PIC_SIZE = 900_000, PICS_PER_RECIPE = 30, PICS_PER_FAMILY = 800;      // the free database holds 500 MB
 const APP = 'https://github.com/TristanG115/recipe-box/releases/latest/download/RecipeBoxSetup.exe';
 const html = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), inDays = n => new Date(Date.now() + n * 864e5).toISOString();
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -29,6 +30,7 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS paused (family TEXT PRIMARY KEY, at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, family TEXT NOT NULL, at TEXT NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS guard (id TEXT PRIMARY KEY, n INTEGER NOT NULL, who TEXT NOT NULL DEFAULT '', until TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS pictures (family TEXT NOT NULL, recipe TEXT NOT NULL, id TEXT NOT NULL, member TEXT NOT NULL, at TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (family, recipe, id))`,
   `CREATE INDEX IF NOT EXISTS events_family ON events (family, seq)`,
   `CREATE INDEX IF NOT EXISTS members_family ON members (family)`,
   `CREATE INDEX IF NOT EXISTS versions_family ON versions (family, seq)`,
@@ -48,12 +50,13 @@ async function emptyTrash(db, family) {
     db.prepare('INSERT OR IGNORE INTO gone (family, id, at) SELECT family, id, ?3 FROM trash WHERE family = ?1 AND id = ?2 AND until <= ?3').bind(family, id, t),
     db.prepare('DELETE FROM versions WHERE family = ?1 AND id = ?2 AND EXISTS (SELECT 1 FROM trash WHERE family = ?1 AND id = ?2 AND until <= ?3)').bind(family, id, t),
     db.prepare('DELETE FROM cooks WHERE family = ?1 AND recipe = ?2 AND EXISTS (SELECT 1 FROM trash WHERE family = ?1 AND id = ?2 AND until <= ?3)').bind(family, id, t),
+    db.prepare('DELETE FROM pictures WHERE family = ?1 AND recipe = ?2 AND EXISTS (SELECT 1 FROM trash WHERE family = ?1 AND id = ?2 AND until <= ?3)').bind(family, id, t),
     db.prepare('DELETE FROM trash WHERE family = ?1 AND id = ?2 AND until <= ?3').bind(family, id, t)]);
 }
 async function finishClosing(db) {
   const t = now(), { results } = await db.prepare('SELECT family FROM closing WHERE until <= ?1 LIMIT 3').bind(t).all();
   for (const { family } of results) await db.batch([
-    ...['versions', 'cooks', 'trash', 'gone', 'invites', 'events', 'creators', 'paused', 'members'].map(x => db.prepare(`DELETE FROM ${x} WHERE family = ?1 AND EXISTS (SELECT 1 FROM closing WHERE family = ?1 AND until <= ?2)`).bind(family, t)),
+    ...['versions', 'cooks', 'pictures', 'trash', 'gone', 'invites', 'events', 'creators', 'paused', 'members'].map(x => db.prepare(`DELETE FROM ${x} WHERE family = ?1 AND EXISTS (SELECT 1 FROM closing WHERE family = ?1 AND until <= ?2)`).bind(family, t)),
     db.prepare('DELETE FROM families WHERE id = ?1 AND EXISTS (SELECT 1 FROM closing WHERE family = ?1 AND until <= ?2)').bind(family, t),
     db.prepare('DELETE FROM closing WHERE family = ?1 AND until <= ?2').bind(family, t)]);
 }
@@ -160,8 +163,9 @@ async function handle(req, env) {
   }
   if (!p.startsWith('/v2/')) return fail(404, 'Not found');
   const text = req.body ? await req.text() : '';
-  if (text.length > MAX_SIZE) return fail(413, 'That is too long to share.');
-  let b = {}; if (text) { try { b = JSON.parse(text); } catch { return fail(400, 'That could not be read.'); } if (!b || typeof b !== 'object') return fail(400, 'That could not be read.'); }
+  const pic = p.match(/^\/v2\/recipes\/([a-z0-9]{6,40})\/pictures\/([0-9a-f]{32})$/);        // a picture travels as plain base64 text, not JSON
+  if (text.length > (pic ? PIC_SIZE : MAX_SIZE)) return fail(413, 'That is too long to share.');
+  let b = {}; if (text && !pic) { try { b = JSON.parse(text); } catch { return fail(400, 'That could not be read.'); } if (!b || typeof b !== 'object') return fail(400, 'That could not be read.'); }
   await prepare(db);
 
   if (post && (p === '/v2/start' || p === '/v2/join')) {
@@ -252,6 +256,19 @@ async function handle(req, env) {
   if (get && p === '/v2/trash') {
     await emptyTrash(db, F);
     return json({ trash: (await db.prepare('SELECT id, title, by, at, until FROM trash WHERE family = ?1 ORDER BY at DESC LIMIT 500').bind(F).all()).results, gone: (await db.prepare('SELECT id FROM gone WHERE family = ?1').bind(F).all()).results.map(x => x.id) });
+  }
+  // pictures: only JPEG, and the name is the fingerprint of what is inside, so one can never be swapped for another
+  if (pic && get) {
+    const r = await db.prepare('SELECT data FROM pictures WHERE family = ?1 AND recipe = ?2 AND id = ?3').bind(F, pic[1], pic[2]).first();
+    return r ? new Response(r.data, { headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } }) : fail(404, 'No such picture');
+  }
+  if (pic && req.method === 'PUT') {
+    if (!text.startsWith('/9j/') || !/^[A-Za-z0-9+/]+={0,2}$/.test(text) || (await print(text)).slice(0, 32) !== pic[2]) return fail(400, 'That is not a picture this server can keep.');
+    if (await db.prepare('SELECT 1 FROM trash WHERE family = ?1 AND id = ?2 UNION SELECT 1 FROM gone WHERE family = ?1 AND id = ?2').bind(F, pic[1]).first()) return fail(410, 'That recipe was deleted from this family.');
+    if (await db.prepare('SELECT 1 FROM pictures WHERE family = ?1 AND recipe = ?2 AND id = ?3').bind(F, pic[1], pic[2]).first()) return json({});
+    const n = await db.prepare('SELECT COUNT(*) AS f, COALESCE(SUM(recipe = ?2), 0) AS r FROM pictures WHERE family = ?1').bind(F, pic[1]).first();
+    if (n.f >= PICS_PER_FAMILY || n.r >= PICS_PER_RECIPE) return fail(403, 'This family has no room for more pictures.');
+    await db.prepare('INSERT OR IGNORE INTO pictures (family, recipe, id, member, at, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(F, pic[1], pic[2], me.id, now(), text).run(); return json({});
   }
   const x = p.match(/^\/v2\/recipes\/([a-z0-9]{6,40})\/(trash|restore)$/);
   if (x && post) {

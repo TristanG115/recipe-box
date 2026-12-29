@@ -48,7 +48,7 @@ You can be in several families and choose which ones each recipe goes to.
 
 **Who can do what**
 
-- **Everyone** can add and change recipes. Every version is kept.
+- **Everyone** can add and change recipes, with pictures. Every version is kept.
 - **Owners** can also invite people and remove members.
 - **The person in charge**, who created the family, is the only one who can delete a recipe or the family, or remove an owner. They can hand this over to someone else.
 - A deleted recipe or family waits 30 days first, and can be brought back until then.
@@ -147,6 +147,7 @@ In the app: **Settings and help**, then the last section, then paste a Discord w
 | File | Does |
 |---|---|
 | `app/app.py` | Local server, storage, backups |
+| `app/web/kitchen.js` | Scores, calories, pictures, choosing and moving folders |
 | `app/folderhost.py` | Families kept in a shared folder |
 | `app/family.py`, `family-server/` | Sharing: the app's side and the server's side |
 | `app/rparser.py`, `app/readers.py` | Turn text and old files into recipes |
@@ -155,11 +156,27 @@ In the app: **Settings and help**, then the last section, then paste a Discord w
 | `app/calories.py`, `app/foods.txt` | Estimates calories |
 | `app/updater.py`, `app/feedback.py` | Updates and feedback |
 | `app/web/page.js` | Print styles, sizes, fitting, numbers, half and double |
-| `app/web/app.js`, `more.js`, `kitchen.js`, `family.js` | The screens |
+| `app/web/app.js`, `more.js`, `family.js` | The screens |
 
 ## Calories
 
 Estimates come from the list in `app/foods.txt`, based on public USDA figures. For other foods the app can ask the USDA's [FoodData Central](https://fdc.nal.usda.gov/), sending only the name of the food. They are a rough guide, not nutrition advice.
+
+## Privacy
+
+No accounts, ads or tracking. [PRIVACY.md](PRIVACY.md) lists everything the app connects to, and when.
+
+## Code signing policy
+
+Releases are not signed yet, so Windows may warn that the publisher is unknown. This project is applying to the SignPath Foundation. Once it is accepted, this will apply:
+
+> Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **Committers and reviewers:** [TristanG115](https://github.com/TristanG115)
+- **Approvers:** [TristanG115](https://github.com/TristanG115)
+- **Privacy policy:** [PRIVACY.md](PRIVACY.md)
+
+Only files built from this repository by GitHub Actions are signed, and each release is approved by hand. Until then, every release lists its SHA-256 and carries a [build attestation](https://github.com/TristanG115/recipe-box/attestations) that ties it to the code it came from.
 
 ## License
 

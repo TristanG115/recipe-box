@@ -1,5 +1,5 @@
 """Recipe Box: a small local app. Runs only on this computer (127.0.0.1)."""
-import os, sys, json, re, time, uuid, shutil, threading, zipfile, subprocess, webbrowser, mimetypes, html, base64, io
+import os, sys, json, re, time, uuid, shutil, threading, zipfile, subprocess, webbrowser, mimetypes, html, base64, io, hashlib
 import urllib.request, urllib.error
 from datetime import date
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -20,11 +20,30 @@ def documents():
         if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, b) == 0 and b.value: return b.value
     d = os.path.join(os.path.expanduser('~'), 'Documents')
     return d if os.path.isdir(d) else os.path.expanduser('~')
-DATA = os.environ.get('RECIPEBOX_DATA') or os.path.join(documents(), 'Recipe Box')
-MINE, APP = os.path.join(DATA, 'My Recipes'), os.path.join(DATA, 'App data')   # one to look in, one to leave alone
+FIRST = os.environ.get('RECIPEBOX_DATA') or os.path.join(documents(), 'Recipe Box')      # where recipes go unless someone moves them
+PLACE = FIRST + '.place' if os.environ.get('RECIPEBOX_DATA') else os.path.join(os.environ.get('APPDATA') or os.path.expanduser('~/.config'), 'Recipe Box', 'place.txt')
 PROGRAM = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(HERE)
-REC, OLD, DEL, BAK, SAVED, NOTES, HIST = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback', 'history'))
-FOUND, SET, REJ, COOKS, FOODS = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json', 'times made.json', 'foods looked up.json'))
+def place(d):
+    """Points everything at the folder the recipes live in."""
+    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS
+    DATA = d; MINE, APP = os.path.join(d, 'My Recipes'), os.path.join(d, 'App data')         # one to look in, one to leave alone
+    REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback', 'history', 'pictures'))
+    FOUND, SET, REJ, COOKS, FOODS = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json', 'times made.json', 'foods looked up.json'))
+def chosen():
+    try:
+        with open(PLACE, encoding='utf-8') as f: return f.read().strip()
+    except OSError: return ''
+def choose(d):
+    if d == FIRST:
+        if os.path.exists(PLACE): os.remove(PLACE)
+    else:
+        os.makedirs(os.path.dirname(PLACE), exist_ok=True)
+        with open(PLACE + '.tmp', 'w', encoding='utf-8') as f: f.write(d)
+        os.replace(PLACE + '.tmp', PLACE)
+    place(d)
+place(chosen() or FIRST)
+lost = False                                               # the recipes were moved to a drive that is not here now
+moving = False; active = 0
 lock = threading.RLock(); idle = 0; job = None
 
 def jload(p, d=None):
@@ -45,7 +64,7 @@ def setup():
         for n in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'search results.json', 'settings.json', 'rejected.json'):
             if os.path.exists(os.path.join(DATA, n)): os.replace(os.path.join(DATA, n), os.path.join(APP, n))
     first = not os.path.isdir(REC)
-    for d in (REC, OLD, DEL, BAK, SAVED, NOTES, HIST, MINE): os.makedirs(d, exist_ok=True)
+    for d in (REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, MINE): os.makedirs(d, exist_ok=True)
     if first: option(seen=VERSION)                         # a new install has nothing to catch up on
     backup()
 
@@ -71,14 +90,109 @@ def backup():
     to = option().get('backupTo')
     if to and os.path.exists(b):
         try:
-            d = os.path.join(to, 'Recipe Box backups'); os.makedirs(d, exist_ok=True); shutil.copy2(b, os.path.join(d, n)); trim(d); option(backupError='', backupLast=int(time.time()))
+            d = os.path.join(to, 'Recipe Box backups'); os.makedirs(d, exist_ok=True); shutil.copy2(b, os.path.join(d, n)); trim(d)
+            if os.listdir(PICS): everything(os.path.join(d, 'Everything, with pictures.zip'))
+            option(backupError='', backupLast=int(time.time()))
         except OSError: option(backupError='The second backup could not be saved. Is that drive plugged in?')
+def everything(to):
+    """One file with every recipe, its history and its pictures. Bring in recipes from a file reads it back."""
+    with zipfile.ZipFile(to + '.tmp' if isinstance(to, str) else to, 'w', zipfile.ZIP_DEFLATED) as z:
+        for d, k in ((REC, 'recipes/'), (HIST, 'history/')):
+            for f in os.listdir(d):
+                if f.endswith('.json'): z.write(os.path.join(d, f), k + f)
+        for f in os.listdir(PICS):
+            if f.endswith('.jpg'): z.write(os.path.join(PICS, f), 'pictures/' + f, zipfile.ZIP_STORED)
+        if os.path.exists(COOKS): z.write(COOKS, 'log/times made.json')
+    if isinstance(to, str): os.replace(to + '.tmp', to)
 def trim(d):
     for f in sorted(x for x in os.listdir(d) if re.fullmatch(r'recipes \d{4}-\d\d-\d\d\.zip', x))[:-30]: os.remove(os.path.join(d, f))
 def backup_places():
     out = [{'path': p, 'name': 'OneDrive'} for p in {os.environ.get('OneDrive') or os.environ.get('OneDriveConsumer')} if p and os.path.isdir(p)]
     here = os.path.splitdrive(os.path.abspath(DATA))[0].lower()
     return out + [{'path': d['path'], 'name': f"{d['name']} ({d['path']})"} for d in S.drives() if d['kind'] in ('Hard drive', 'USB or removable', 'Network drive', 'Folder') and (sys.platform != 'win32' or os.path.splitdrive(d['path'])[0].lower() != here)]
+
+def picture(id):
+    """A picture as base64 text, which is also how it travels."""
+    try:
+        with open(os.path.join(PICS, id + '.jpg'), 'rb') as f: return base64.b64encode(f.read()).decode()
+    except OSError: return ''
+def add_picture(text, id=''):
+    """Only JPEG. Its name is a fingerprint of what is inside, so the same picture is kept once."""
+    got = hashlib.sha256(text.encode()).hexdigest()[:32]
+    if not text.startswith('/9j/') or len(text) > 900_000 or not re.fullmatch(r'[A-Za-z0-9+/]+={0,2}', text) or (id and id != got): raise ValueError('That picture could not be read.')
+    p = os.path.join(PICS, got + '.jpg')
+    if not os.path.exists(p):
+        with open(p + '.tmp', 'wb') as f: f.write(base64.b64decode(text))
+        os.replace(p + '.tmp', p)
+    return got
+
+def files_in(root): return [os.path.relpath(os.path.join(d, f), root) for d, _, F1 in os.walk(root) for f in F1]
+def digest(p):
+    h = hashlib.sha256()
+    with open(p, 'rb') as f:
+        while c := f.read(1 << 20): h.update(c)
+    return h.digest()
+def move(to):
+    """Moves all the recipes to another folder. Nothing is removed from the old place until every file in the new one has been checked."""
+    global moving
+    to = os.path.abspath((to or '').strip().strip('"')); old = DATA; low = lambda p: os.path.normcase(os.path.abspath(p)) + os.sep
+    new = to if os.path.basename(to).lower() == 'recipe box' else os.path.join(to, 'Recipe Box')
+    if not os.path.isdir(to): raise ValueError('That folder was not found.')
+    if low(new) == low(old): raise ValueError('Your recipes are already there.')
+    if low(new).startswith(low(old)) or low(new).startswith(low(PROGRAM)): raise ValueError('Choose a folder outside the Recipe Box folders.')
+    if os.path.isdir(new) and os.listdir(new): raise ValueError('There is already a Recipe Box folder there with something in it. Choose another place.')
+    if job and job.running: raise ValueError('Recipe Box is still looking for old recipes. Stop that first, or wait until it is done.')
+    if not Y._lock.acquire(timeout=60): raise ValueError('Your families are being updated. Try again in a minute.')
+    moving = True; tmp = new + ' (moving)'
+    try:
+        for _ in range(100):
+            if active <= 1: break
+            time.sleep(.1)
+        with lock:
+            L = files_in(old)
+            try:
+                if shutil.disk_usage(to).free < sum(os.path.getsize(os.path.join(old, f)) for f in L) + 20_000_000: raise ValueError('There is not enough room there.')
+                if os.path.isdir(tmp): shutil.rmtree(tmp)  # left by a move that was cut off
+                shutil.copytree(old, tmp)
+                if any(digest(os.path.join(old, f)) != digest(os.path.join(tmp, f)) for f in L): raise OSError
+                if os.path.isdir(new): os.rmdir(new)
+                os.replace(tmp, new); choose(new)
+            except OSError:
+                shutil.rmtree(tmp, ignore_errors=True); raise ValueError('Your recipes could not be copied there, so nothing was moved. Check that you can save files in that folder.')
+            left = 0
+            for f in L:                                    # only what was checked is removed
+                try: os.remove(os.path.join(old, f))
+                except OSError: left += 1
+            for d, _, _ in os.walk(old, topdown=False):
+                try: os.rmdir(d)
+                except OSError: pass
+            global families
+            families = []; open_families()
+    finally: moving = False; Y._lock.release()
+    return {'mine': MINE, 'left': old if left else ''}
+
+def find_again():
+    """A flash drive can come back under another letter."""
+    rest = os.path.splitdrive(DATA)[1]
+    for d in [DATA] + [os.path.join(d['path'], rest.lstrip('\\/')) for d in S.drives() if sys.platform == 'win32']:
+        if os.path.isdir(os.path.join(d, 'App data', 'recipes')): return d
+    return ''
+def lost_do(q):
+    global lost
+    if q['do'] == 'again': d = find_again()
+    elif q['do'] == 'use': d = next((x for x in (q['path'], os.path.join(q['path'], 'Recipe Box')) if os.path.isdir(os.path.join(x, 'App data', 'recipes'))), '')
+    else: d = FIRST
+    if not d: raise ValueError('Your recipes are not there. Check that the drive is plugged in.' if q['do'] == 'again' else 'There are no Recipe Box recipes in that folder.')
+    choose(d); lost = False; start(); return {}
+def folders(p):
+    """For choosing a folder inside the app."""
+    if not p:
+        seen = set(); L = [{'name': 'Documents', 'path': documents()}, {'name': 'Desktop', 'path': os.path.join(os.path.expanduser('~'), 'Desktop')}] + G.places() + [{'name': f"{d['name']} ({d['path']})", 'path': d['path']} for d in S.drives() if d['kind'] != 'CD or DVD']
+        return {'path': '', 'up': None, 'folders': [x for x in L if os.path.isdir(x['path']) and not (x['path'].lower() in seen or seen.add(x['path'].lower()))]}
+    p = os.path.abspath(p)
+    try: L = sorted((e.name for e in os.scandir(p) if e.is_dir() and not e.name.startswith(('.', '$')) and not (sys.platform == 'win32' and e.stat(follow_symlinks=False).st_file_attributes & 6)), key=str.lower)
+    except OSError: raise ValueError('That folder could not be opened.')
+    up = os.path.dirname(p); return {'path': p, 'up': '' if up == p else up, 'folders': [{'name': n, 'path': os.path.join(p, n)} for n in L[:2000]]}
 
 def gone(r):
     f = os.path.join(MINE, os.path.basename((r or {}).get('file') or '?'))
@@ -95,9 +209,10 @@ def readable(r):
     off = r.get('hide') or {}; get = lambda k, o=None: '' if off.get(o or k) else (r.get(k) or '')
     top = ''.join(f'<p style="white-space:pre-wrap">{e(x)}</p>' for x in ('. '.join(v for v in (get('servings') and 'Makes ' + get('servings'), get('time') and 'Takes ' + get('time')) if v), get('intro')) if x)
     steps = ''.join(f'<p>{e(x)}</p>' for x in r.get('steps', []) if x.strip())
+    pics = '' if off.get('pics') else ''.join(f'<img src="data:image/jpeg;base64,{t}" style="max-width:100%;max-height:420px;display:block;margin:12px 0">' for t in (picture(p['id']) for p in Y.tidy(r)['pics']) if t)
     with open(os.path.join(MINE, n), 'w', encoding='utf-8') as f:
         f.write(f'<!doctype html><meta charset="utf-8"><title>{e(r.get("title") or "")}</title><style>body{{font:18px/1.5 Arial,sans-serif;max-width:800px;margin:40px auto;padding:0 20px}}h1{{color:#3f5a1f}}ul{{color:#3f5a1f;font:italic 20px/1.5 Garamond,Georgia,serif;padding-left:20px}}</style>'
-                f'<h1>{e(r.get("title") or "")}</h1>{top}<ul>{body}</ul>{steps}<p style="white-space:pre-wrap">{e(get("notes"))}</p>')
+                f'<h1>{e(r.get("title") or "")}</h1>{pics}{top}<ul>{body}</ul>{steps}<p style="white-space:pre-wrap">{e(get("notes"))}</p>')
     r['file'] = n
 def recipes():
     out = [jload(os.path.join(REC, f)) for f in os.listdir(REC) if f.endswith('.json')]
@@ -186,7 +301,7 @@ def default_to(): return [c['id'] for c in confs() if c.get('auto', True)]
 def online(id): return next((f.box['recipes'][id]['data'] for f in families if id in f.box['recipes']), None)
 class Env:
     load = staticmethod(lambda: recipes()); save = staticmethod(lambda r: save(r)); new_id = staticmethod(lambda: uuid.uuid4().hex[:12])
-    conf = staticmethod(conf); change = staticmethod(change); reasons = staticmethod(reasons); sent = staticmethod(sent); cooks = staticmethod(cooks); save_cooks = staticmethod(save_cooks)
+    conf = staticmethod(conf); change = staticmethod(change); reasons = staticmethod(reasons); sent = staticmethod(sent); cooks = staticmethod(cooks); save_cooks = staticmethod(save_cooks); picture = staticmethod(picture); add_picture = staticmethod(add_picture)
 def open_families():
     global families
     old = {f.id: f for f in families}; families = [old.get(c['id']) or Y.Family(c['id'], APP, Env) for c in confs()]
@@ -224,7 +339,7 @@ def family_status():
             if i in got: got[i]['fams'].append(f.id)
             else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
     return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
-            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock')}, 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < Y.SERVER, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock')}, 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
 def family_do(q):
     f = next((f for f in families if f.id == q.get('family')), None)
     if not f: raise ValueError('You are not in that family.')
@@ -279,7 +394,9 @@ def bring_in(raw, name):
     try:
         if raw[:2] == b'PK':
             with zipfile.ZipFile(io.BytesIO(raw)) as z:
-                for i in z.infolist()[:5000]:
+                for i in z.infolist()[:20000]:
+                    if re.fullmatch(r'pictures/[0-9a-f]{32}\.jpg', i.filename) and i.file_size < 700_000:
+                        add_picture(base64.b64encode(z.read(i)).decode(), i.filename[9:-4]); continue
                     if not i.filename.endswith('.json') or i.file_size > 5_000_000: continue
                     if i.filename.startswith('log/'):
                         have1 = {c['id'] for c in cooks()}; save_cooks(cooks() + [{**Y.tidy_cook(c), **{k: str(c.get(k) or '')[:60] for k in ('id', 'recipe', 'by')}, 'mine': bool(c.get('mine')), 'sent': c.get('sent') if isinstance(c.get('sent'), dict) else {}} for c in json.loads(z.read(i)) if isinstance(c, dict) and re.fullmatch(r'[a-z0-9]{6,40}', str(c.get('id'))) and c['id'] not in have1])
@@ -316,6 +433,20 @@ def decide(n, status, recipe=None):
 
 def api(path, q):
     global job
+    if lost and path not in ('ping', 'folders'):
+        if path == 'settings': return {'lost': DATA, 'version': VERSION}
+        if path == 'lost': return lost_do(q)
+        raise ValueError('Your recipes are on a drive that is not connected.')
+    if path == 'folders': return folders(q.get('path', ''))
+    if path == 'folders/new':
+        n = re.sub(r'[<>:"/\\|?*\x00-\x1f]', ' ', q['name']).strip(' .')
+        if not n: raise ValueError('Type a name for the folder.')
+        d = os.path.join(q['path'], n)
+        try: os.makedirs(d, exist_ok=True)
+        except OSError: raise ValueError('A folder could not be made there.')
+        return folders(d)
+    if path == 'move': return move(q.get('path'))
+    if path == 'picture': return {'id': add_picture(q['data'])}
     if path == 'ping': return {}
     if path == 'recipes': return recipes()
     if path == 'save': return save(q, True)
@@ -412,25 +543,32 @@ class H(BaseHTTPRequestHandler):
         u = urllib.request.unquote(s.path.split('?')[0])
         if u == '/': return s.file(WEB, 'index.html')
         if u == '/export':
-            b = json.dumps([{**Y.tidy(r), 'id': r['id']} for r in recipes()], indent=1, ensure_ascii=False).encode()
-            s.send_response(200); s.send_header('Content-Type', 'application/json'); s.send_header('Content-Disposition', f'attachment; filename="My recipes {date.today()}.json"')
+            if lost: return s.out(404, b'{}')
+            if os.listdir(PICS): z = io.BytesIO(); everything(z); b = z.getvalue(); kind = 'zip'
+            else: b = json.dumps([{**Y.tidy(r), 'id': r['id']} for r in recipes()], indent=1, ensure_ascii=False).encode(); kind = 'json'
+            s.send_response(200); s.send_header('Content-Type', 'application/' + kind); s.send_header('Content-Disposition', f'attachment; filename="My recipes {date.today()}.{kind}"')
             s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b); return
+        m = re.fullmatch(r'/pictures/([0-9a-f]{32})\.jpg', u)
+        if m: return s.file(PICS, m[1] + '.jpg')
         if u == '/hello': return s.out(200, b'recipe-box ' + VERSION.encode())
         m = re.fullmatch(r'/found/(\d+)', u)
         if m and job and int(m[1]) < len(job.found) and job.found[int(m[1])]['type'] == 'picture':
             f = job.found[int(m[1])]['path']; return s.file(os.path.dirname(f), os.path.basename(f))
         s.file(WEB, u.lstrip('/'))
     def do_POST(s):
-        global idle
+        global idle, active
         # the JSON rule stops other websites from talking to this app
         if not s.ok_host() or not s.headers.get('Content-Type', '').startswith('application/json'): return s.out(403, b'{}')
         idle = 0
+        if moving: return s.out(400, b'{"error": "Your recipes are being moved. One moment."}')
+        active += 1
         try:
             q = json.loads(s.rfile.read(int(s.headers.get('Content-Length', 0))) or b'{}')
             s.out(200, json.dumps(api(s.path[5:], q)).encode())
         except Exception as e:
-            msg = str(e) if isinstance(e, ValueError) else f'Something went wrong ({type(e).__name__}: {e})'
+            msg = str(e) if isinstance(e, ValueError) else f'The folder with your recipes cannot be reached: {DATA}. Is the drive plugged in?' if isinstance(e, OSError) and not lost and not os.path.isdir(REC) else f'Something went wrong ({type(e).__name__}: {e})'
             s.out(400, json.dumps({'error': msg}).encode())
+        finally: active -= 1
 
 def invited():
     """recipebox://join/host/code, when someone presses the green button on an invitation page."""
@@ -448,6 +586,11 @@ def window():
     webbrowser.open(url)
 
 def start():
+    global lost, job
+    if chosen() and not os.path.isdir(REC):                # never start an empty collection just because a drive is unplugged
+        d = find_again()
+        if not d: lost = True; return
+        choose(d)
     setup(); old = os.path.join(APP, 'family.json')
     if option().get('familyLink'):                         # version 1.2 used one shared link; keep everything it had brought in
         have = {r['id'] for r in recipes()}
@@ -455,17 +598,17 @@ def start():
             if i not in have and re.fullmatch(r'[a-z0-9]{6,40}', i): save({**Y.tidy(c['data']), 'id': i, 'created': 1})
         option(familyLink='', rejoin=True)
     open_families()
+    if os.path.exists(FOUND) and not job: job = S.Scan.saved(jload(FOUND, []))
 
 def main():
-    global idle, job
+    global idle
     try:
         if urllib.request.urlopen(f'http://127.0.0.1:{PORT}/hello', timeout=2).read().startswith(b'recipe-box'): return window()
     except OSError: pass
     start()
-    if os.path.exists(FOUND): job = S.Scan.saved(jload(FOUND, []))
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    threading.Thread(target=lambda: F.send_waiting(NOTES, option().get('feedbackLink', '')), daemon=True).start()
+    threading.Thread(target=lambda: lost or F.send_waiting(NOTES, option().get('feedbackLink', '')), daemon=True).start()
     if '--updated' not in sys.argv: window()                # after an update the open window reconnects by itself
     while idle < 20 or (job and job.running) or Y.state['busy']: time.sleep(30); idle += 1   # quits about 10 minutes after the window closes
 

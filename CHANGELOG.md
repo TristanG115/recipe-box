@@ -2,6 +2,13 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.5.0 - 2026-12-28
+- When you write a recipe, "Save and exit" and "Print" now stay at the bottom of the screen.
+- Add pictures to a recipe. Your families see them too, and you choose which ones print.
+- Keep using Recipe Box while it looks for old recipes, and choose which drives or folder it looks in.
+- Move your recipes to another folder or drive from Settings and help.
+- "Cook from it" is now called "Read it in large letters". It is in the More menu, with "I made this" and the history.
+
 ## 1.4.0 - 2026-12-28
 - Start a family with step-by-step help, on your own free server or in a shared Google Drive, OneDrive or Dropbox folder.
 - Invite someone with one line you can copy, or by email. They press one button to join.
