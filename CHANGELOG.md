@@ -1,0 +1,29 @@
+# What's new
+
+Plain words, one line each. The app shows these after an update.
+
+## 1.2.0 - 2026-12-28
+- A quick tour shows you around. Skip it any time, and find it again in Settings.
+- Add notes at the start of a recipe as well as the end.
+- See the full history of a recipe: what changed, who changed it, when and why.
+- When you change a recipe, you can say why. It is up to you.
+- Give a recipe a type, such as Dessert, and a kind, such as Pie. Pick from the list or just start typing.
+- Filter and sort your recipes by type, person or time.
+- The writing screen starts simple. Turn on the extra parts you want at the side.
+- Click any file or folder name to open it in File Explorer.
+- Only one icon on the desktop now.
+
+## 1.1.0 - 2026-12-28
+- Share recipes with your family. Everyone can add and improve them, and nobody can delete them.
+- Your recipes can upload by themselves, so they are safe even if this computer breaks.
+- Note who first made a recipe, when, and who has changed it since. Empty boxes never print.
+- Add how much a recipe makes and how long it takes, and see both in your list.
+- Make half, double or triple a recipe.
+- Cooking view: big words, tap to cross things off, and the screen stays awake.
+- Print all your recipes as a cookbook.
+- Keep a second backup on another drive or in OneDrive.
+- Make everything on the screen larger or smaller, and save your own paper sizes.
+- Updates now install by themselves. You can turn that off in Settings.
+
+## 1.0.0 - 2026-12-28
+- First version. Write, find, import and print recipes.

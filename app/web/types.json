@@ -1,0 +1,15 @@
+{"types":{
+"Breakfast":["Casserole","Eggs","Muffins","Oatmeal and cereal","Pancakes and waffles"],
+"Appetizer":["Cheese","Dip","Finger food","Snack mix"],
+"Soup":["Chili","Chowder","Stew"],
+"Salad":["Fruit salad","Green salad","Pasta salad","Potato salad","Slaw"],
+"Main dish":["Beef","Casserole","Chicken","Fish and seafood","Meatless","Pasta","Pizza","Pork","Turkey"],
+"Side dish":["Beans","Potatoes","Rice and grains","Stuffing","Vegetables"],
+"Bread":["Biscuits","Quick bread","Rolls","Yeast bread"],
+"Dessert":["Bars and brownies","Cake","Candy","Cheesecake","Cobbler and crisp","Cookies","Frosting","Ice cream","Pie","Pie crust","Pudding"],
+"Sauce":["Barbecue sauce","Dressing","Gravy","Marinade","Salsa","Seasoning"],
+"Canning":["Jam and jelly","Pickles","Relish"],
+"Drink":["Cocktail","Hot drink","Punch","Smoothie"],
+"Holiday":["Christmas","Easter","Thanksgiving"],
+"Pet treats":[]},
+"also":{"main course":"Main dish","main":"Main dish","mains":"Main dish","entree":"Main dish","dinner":"Main dish","supper":"Main dish","lunch":"Main dish","beverage":"Drink","snack":"Appetizer","starter":"Appetizer","side":"Side dish","brunch":"Breakfast","condiment":"Sauce","sweets":"Dessert","seafood":"Fish and seafood","poultry":"Chicken","meat":"Beef","brownies":"Bars and brownies","bars":"Bars and brownies","pancakes":"Pancakes and waffles","jam":"Jam and jelly","cajun":"","american":"","dog biscuits":"Pet treats"}}

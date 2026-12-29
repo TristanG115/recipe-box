@@ -1,0 +1,16 @@
+# Tries the website reader on real pages. Some sites block GitHub's computers, so a failure here is a hint, not a fault.
+name: Real websites
+on:
+  workflow_dispatch:
+  push:
+    paths: ['app/webimport.py', '.github/workflows/websites.yml']
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python tests/try_websites.py

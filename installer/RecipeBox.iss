@@ -1,0 +1,67 @@
+; Installs for the current person only, so it never asks for an administrator password.
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+[Setup]
+AppId={{7D0B8B52-6E0F-4B4B-9E1C-5B0C1D7A2F31}
+AppName=Recipe Box
+AppVersion={#AppVersion}
+AppPublisher=Recipe Box
+DefaultDirName={%USERPROFILE}\Recipe Box Program
+PrivilegesRequired=lowest
+DisableProgramGroupPage=yes
+DisableWelcomePage=no
+DisableDirPage=no
+OutputDir=..\dist
+OutputBaseFilename=RecipeBoxSetup
+SetupIconFile=icon.ico
+UninstallDisplayIcon={app}\Recipe Box.exe
+UninstallDisplayName=Recipe Box
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+CloseApplications=force
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+
+[Messages]
+WelcomeLabel2=This puts Recipe Box on your computer and adds an icon to your desktop.%n%nYour recipes are kept in their own folder, so updating or removing the program never touches them.
+SelectDirDesc=Where should the program go?
+SelectDirLabel3=The program will go in this folder. You can leave it as it is.
+
+[Dirs]
+Name: "{userdocs}\Recipe Box\My Recipes"; Flags: uninsneveruninstall
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\_internal"
+; version 1.1 added a second icon that opened a folder; there is now only one
+Type: files; Name: "{userdesktop}\My Recipes.lnk"
+
+[Files]
+Source: "..\dist\Recipe Box\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{userdesktop}\Recipe Box"; Filename: "{app}\Recipe Box.exe"
+Name: "{userprograms}\Recipe Box"; Filename: "{app}\Recipe Box.exe"
+
+[Run]
+Filename: "{app}\Recipe Box.exe"; Description: "Open Recipe Box now"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\Recipe Box.exe"; Parameters: "--updated"; Flags: nowait; Check: WizardSilent
+
+[Code]
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  Result := 'The program goes here:' + NewLine + Space + WizardDirValue + NewLine + NewLine +
+    'Your recipes are saved here:' + NewLine + Space + ExpandConstant('{userdocs}\Recipe Box\My Recipes') + NewLine + NewLine +
+    'One icon is added to your desktop:' + NewLine + Space + 'Recipe Box';
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpFinished then begin
+    WizardForm.FinishedLabel.Height := ScaleY(150);
+    WizardForm.FinishedLabel.Caption := 'Recipe Box is ready. Use the Recipe Box icon on your desktop to open it.' + #13#10#13#10 +
+      'Your recipes are saved in:' + #13#10 + ExpandConstant('{userdocs}\Recipe Box\My Recipes');
+    WizardForm.RunList.Top := WizardForm.FinishedLabel.Top + ScaleY(160);
+  end;
+end;
