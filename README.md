@@ -34,6 +34,16 @@ Get-FileHash RecipeBoxSetup.exe
 
 The files in `My Recipes` are copies for reading. Make changes in the app.
 
+## Make a cookbook
+
+![A cookbook](docs/cookbook.png)
+
+Choose **Cookbooks** on the first screen. Pick the recipes, what to show with them, and a style, then print it for a binder.
+
+- Recipe Box remembers what was printed for each cookbook. Later it prints only the new and changed pages, with a sheet that says which to swap, add and take out.
+- A recipe keeps its page number for good. New ones go at the back, and extra pages are numbered 12b and 12c, so nothing else moves. The contents page sorts them by type.
+- You can keep several, such as one for yourself and one for each person you print for. They are kept on the computer that made them, and are part of its backups.
+
 ## Share recipes with family
 
 In the app, open **Settings and help**, then **Create a family**. It walks you through either way of keeping one:
@@ -156,7 +166,7 @@ In the app: **Settings and help**, then the last section, then paste a Discord w
 | `app/calories.py`, `app/foods.txt` | Estimates calories |
 | `app/updater.py`, `app/feedback.py` | Updates and feedback |
 | `app/web/page.js` | Print styles, sizes, fitting, numbers, half and double |
-| `app/web/app.js`, `more.js`, `family.js` | The screens |
+| `app/web/app.js`, `more.js`, `family.js`, `book.js` | The screens |
 
 ## Calories
 

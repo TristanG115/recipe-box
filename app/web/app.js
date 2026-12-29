@@ -33,7 +33,7 @@ async function home(demo){view='home';cur=null;[all,fam,log]=await Promise.all([
   <div class="row" style="margin-top:14px;flex-wrap:nowrap"><input id="q" class="big" placeholder="Type a name, ingredient or person to find a recipe" aria-label="Search my recipes"><button id="ff" class="big" style="white-space:nowrap" aria-expanded="false">Filter and sort</button></div>
   <div id="flt" hidden></div><div class="list" id="ls"></div>
   <p class="hint" style="margin-top:22px"><span id="fs"></span> Everything saves by itself in <button class="plain" id="of" title="Open this folder">${esc(set.mine)}</button></p>
-  <p style="margin:0"><button class="plain" data-go="book" style="padding-left:0">Print a cookbook of your recipes</button></p></main>`;
+  <p style="margin:0"><button data-go="book">Cookbooks</button></p></main>`;
   updateNote();famLine();lookNow();
   $('#of').onclick=guard(()=>api('show'));$('#add').onclick=()=>addDialog();
   const here=new Map(all.map(r=>[r.id,r])),byId=id=>here.get(id)||fam.recipes.find(x=>x.id===id),load=r=>{const{by,at,rev,fams,online,lastBy,...x}=structuredClone(r);return use(x)};
@@ -257,7 +257,7 @@ const webGet=guard(async url=>{if(!url.trim())return toast('Paste a web address 
   catch(e){if($('#ww')){$('#wg').disabled=false;$('#ww').innerHTML=`<div class="note"><p>${esc(e.message)}</p><button id="wp">Paste a whole recipe</button></div>`;$('#wp').onclick=pasteView}}});
 
 /* ---- feedback ---- */
-const NAMES={home:'Home',write:'Writing a recipe',page:'Page and print',find:'Find old recipes',website:'Get from a website',help:'Settings and help',cook:'Cooking view',book:'Cookbook',history:'Recipe history'};
+const NAMES={home:'Home',write:'Writing a recipe',page:'Page and print',find:'Find old recipes',website:'Get from a website',help:'Settings and help',cook:'Cooking view',book:'Cookbooks',history:'Recipe history'};
 async function snap(){const p=$$('#pvw,#cook').find(e=>!e.hidden),over=!!p,el=over?p:document.body,o={width:innerWidth,height:innerHeight,pixelRatio:1,backgroundColor:'#dde5da',cacheBust:false,filter:n=>!['dlg','toast','print'].includes(n.id),style:over?{}:{transform:`translateY(${-scrollY}px)`,transformOrigin:'0 0'}};
   return Promise.race([htmlToImage.toPng(el,o),new Promise((_,no)=>setTimeout(()=>no(Error('slow')),9000))])}
 document.addEventListener('click',guard(async ev=>{const b=ev.target.closest('.fbk');if(!b)return;const D=$('#dlg');b.disabled=true;b.textContent='One moment…';let img='';try{img=await snap()}catch{}b.disabled=false;b.textContent='Send feedback';

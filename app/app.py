@@ -25,10 +25,11 @@ PLACE = FIRST + '.place' if os.environ.get('RECIPEBOX_DATA') else os.path.join(o
 PROGRAM = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(HERE)
 def place(d):
     """Points everything at the folder the recipes live in."""
-    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS
+    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS, BOOKS
     DATA = d; MINE, APP = os.path.join(d, 'My Recipes'), os.path.join(d, 'App data')         # one to look in, one to leave alone
     REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback', 'history', 'pictures'))
     FOUND, SET, REJ, COOKS, FOODS = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json', 'times made.json', 'foods looked up.json'))
+    BOOKS = os.path.join(APP, 'cookbooks.json')
 def chosen():
     try:
         with open(PLACE, encoding='utf-8') as f: return f.read().strip()
@@ -85,6 +86,7 @@ def backup():
             for f in os.listdir(HIST):
                 if f.endswith('.json'): z.write(os.path.join(HIST, f), 'history/' + f)
             if os.path.exists(COOKS): z.write(COOKS, 'log/times made.json')
+            if os.path.exists(BOOKS): z.write(BOOKS, 'books/cookbooks.json')
         os.replace(t, b)
         trim(BAK)
     to = option().get('backupTo')
@@ -103,6 +105,7 @@ def everything(to):
         for f in os.listdir(PICS):
             if f.endswith('.jpg'): z.write(os.path.join(PICS, f), 'pictures/' + f, zipfile.ZIP_STORED)
         if os.path.exists(COOKS): z.write(COOKS, 'log/times made.json')
+        if os.path.exists(BOOKS): z.write(BOOKS, 'books/cookbooks.json')
     if isinstance(to, str): os.replace(to + '.tmp', to)
 def trim(d):
     for f in sorted(x for x in os.listdir(d) if re.fullmatch(r'recipes \d{4}-\d\d-\d\d\.zip', x))[:-30]: os.remove(os.path.join(d, f))
@@ -262,6 +265,14 @@ def history(id):
         if out and out[-1]['data'] == e['data']: out[-1]['by'] = out[-1]['by'] or e['by']; out[-1]['why'] = out[-1]['why'] or e['why']
         else: out.append(e)
     return {'entries': [{**e, 'ver': Y.body_mark(e['data'])} for e in out], 'away': away}
+def book(q):
+    """A cookbook: which recipes are in it, how it looks, and what has been printed."""
+    with lock:
+        L = jload(BOOKS, []) or []; id = rid(q['id'] if q.get('delete') else q['book']['id']); out = [b for b in L if b['id'] != id]
+        if not q.get('delete'):
+            b = {k: q['book'].get(k) for k in ('id', 'name', 'title', 'sub', 'style', 'both', 'parts', 'local', 'fams', 'mode', 'ids', 'sent', 'next', 'at', 'cover', 'toc')}
+            n = next((n for n, x in enumerate(L) if x['id'] == id), len(L)); out.insert(n, b)
+        jsave(BOOKS, out); return {}
 def today(): d = date.today(); return f'{d:%B} {d.day}, {d.year}'
 def save(r, by_hand=False):
     """by_hand: a person changed it on screen, so note who and when."""
@@ -398,7 +409,10 @@ def bring_in(raw, name):
                     if re.fullmatch(r'pictures/[0-9a-f]{32}\.jpg', i.filename) and i.file_size < 700_000:
                         add_picture(base64.b64encode(z.read(i)).decode(), i.filename[9:-4]); continue
                     if not i.filename.endswith('.json') or i.file_size > 5_000_000: continue
-                    if i.filename.startswith('log/'):
+                    if i.filename.startswith('books/'):
+                        for b in json.loads(z.read(i)):
+                            if isinstance(b, dict) and re.fullmatch(r'[a-z0-9]{6,40}', str(b.get('id'))) and b['id'] not in {x['id'] for x in jload(BOOKS, []) or []}: book({'book': b})
+                    elif i.filename.startswith('log/'):
                         have1 = {c['id'] for c in cooks()}; save_cooks(cooks() + [{**Y.tidy_cook(c), **{k: str(c.get(k) or '')[:60] for k in ('id', 'recipe', 'by')}, 'mine': bool(c.get('mine')), 'sent': c.get('sent') if isinstance(c.get('sent'), dict) else {}} for c in json.loads(z.read(i)) if isinstance(c, dict) and re.fullmatch(r'[a-z0-9]{6,40}', str(c.get('id'))) and c['id'] not in have1])
                     elif i.filename.startswith('history/'): past[i.filename[8:-5]] = json.loads(z.read(i))
                     else: got.append(json.loads(z.read(i)))
@@ -473,6 +487,8 @@ def api(path, q):
     if path == 'family/do': return family_do(q)
     if path == 'cooks': return [c for c in cooks() if not c.get('deleted')]
     if path == 'cook': return cook(q)
+    if path == 'books': return jload(BOOKS, []) or []
+    if path == 'book': return book(q)
     if path == 'calories': return calories(q)
     if path == 'history': return history(rid(q['id']))
     if path == 'import': return bring_in(base64.b64decode(q['data']), q.get('name', ''))

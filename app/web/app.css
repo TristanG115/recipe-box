@@ -133,3 +133,13 @@ header.bar .lookb{border-style:dashed}
 .list .th{width:76px;height:62px;object-fit:cover;border-radius:5px;flex:none;margin:6px 0 6px 14px}.cpic{display:block;max-width:100%;max-height:38vh;border-radius:6px;margin:0 0 18px}.hp{height:90px;border-radius:4px;vertical-align:middle}
 .pg .px{display:flex;justify-content:center;gap:2%;margin-bottom:.8em}.pg .px img{height:100%;object-fit:contain;min-width:0}
 .fold{border:1.5px solid var(--line);border-radius:8px;height:min(46vh,420px);overflow:auto}.fold>button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #d6ded1;border-radius:0;padding:13px 16px;font-weight:400;font-size:20px}
+/* cookbooks */
+.booked{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;max-width:1500px;align-items:start}.booked aside{position:sticky;top:88px;max-height:calc(var(--vh,100vh) - 190px);overflow:auto}.booked .panel{margin:0}.booked .panel h3{margin:18px 0 4px;font-size:20px}.booked .panel details{border-top:1px solid #d6ded1;padding:12px 0}.booked .panel summary{font-size:19px}.booked .panel>button,.booked .panel details button{width:auto;padding-left:0}
+.ways.two{grid-template-columns:1fr 1fr}.ways .on{box-shadow:inset 0 0 0 2px var(--leaf);background:var(--soft)}.kparts{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;align-items:start}.pickg{max-height:380px;overflow:auto;margin-top:10px;border:1.5px solid var(--line);border-radius:8px;padding:4px 16px}
+.kpages{flex:1;overflow:auto;display:flex;flex-wrap:wrap;gap:22px;justify-content:center;align-content:flex-start;padding:22px}.kpages .holder{margin:0}
+.narrow .booked{grid-template-columns:minmax(0,1fr)}.narrow .booked aside{position:static;max-height:none}.tiny .ways.two,.tiny .kparts{grid-template-columns:1fr}
+.bk,.bp{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pn.when{text-align:right;right:.9in;font-size:8pt;color:#777}
+.bp{position:relative;background:#fff;color:#111;width:8.5in;height:11in;overflow:hidden;padding:.8in .9in}.bp h1{font-size:24pt;line-height:1.15;margin:0 0 .2in;max-height:1in;overflow:hidden}.bpin{height:8.3in;overflow:hidden;font:12pt/1.4 Arial,"Liberation Sans",sans-serif}
+.bp h2{font-size:15pt;margin:0;padding:.16in 0 .05in}.ln{display:flex;font-size:12.5pt;line-height:.27in}.ln i{flex:1;border-bottom:1px dotted #888;margin:0 .1in .07in}
+.bl{padding:.08in 0;border-bottom:1px solid #ddd}.bl p{margin:.02in 0 0;white-space:pre-wrap}.bl .ch{font-size:10.5pt;grid-template-columns:1.4in 1fr;padding:2px 0}.bl .hp{height:.8in}.bl .stars{font-size:13pt}
+.sl{display:grid;grid-template-columns:1.7in 1.7in 1fr;gap:.15in;padding:.06in 0;border-bottom:1px solid #ddd}.sl0{margin:0 0 .15in}

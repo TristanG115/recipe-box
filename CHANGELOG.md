@@ -2,6 +2,11 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.6.0 - 2026-12-28
+- Make cookbooks for a binder, for yourself or as gifts. Choose the recipes, and whether to print pictures, notes, history and scores.
+- Recipe Box remembers what you printed for each cookbook. Later it prints only new and changed pages, and tells you where they go.
+- The contents page sorts recipes by type. A recipe keeps its page number for good.
+
 ## 1.5.0 - 2026-12-28
 - When you write a recipe, "Save and exit" and "Print" now stay at the bottom of the screen.
 - Add pictures to a recipe. Your families see them too, and you choose which ones print.

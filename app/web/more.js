@@ -69,21 +69,6 @@ function cook(){const C=$('#cook'),r=cur,off=new Set;view='cook';C.hidden=false;
     $('.cb',C).onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;off.has(t)?off.delete(t):off.add(t);b.classList.toggle('off')}};
   draw();setTimeout(()=>{if(lock&&!C.hidden&&!off.size)draw()},400)}
 
-/* ---- cookbook ---- */
-function bookView(){view='book';const L=[...all,...(fam.on?fam.recipes.filter(f=>!all.some(r=>r.id===f.id)):[])].sort((a,b)=>a.title.localeCompare(b.title));
-  app.innerHTML=bar('Print a cookbook')+`<main style="max-width:1100px"><div class="sheet"><div class="extra" style="margin-top:0"><label class="f">Title on the cover<input id="bn" value="Family Recipes"></label><label class="f">Under the title<input id="bs" placeholder="Optional"></label></div>
-  <h2 style="margin-top:24px">Style</h2><div class="pick" id="by">${Object.entries(STYLES).map(([k,s],n)=>`<button data-s="${k}" class="${n?'':'on'}">${s.name}</button>`).join('')}</div>
-  <div class="row" style="margin-top:26px"><h2 class="grow" style="margin:0">Recipes to include</h2><button id="ba">Check all</button><button id="bx">Check none</button></div><div class="bookgrid">${L.map((r,n)=>`<label class="check"><input type="checkbox" data-b="${n}" checked>${esc(r.title)}</label>`).join('')||'<p>No recipes yet.</p>'}</div>
-  <div class="row" style="margin-top:22px"><button class="go big" id="bp">Print the cookbook</button><span id="bi" class="hint"></span></div></div></main>`;
-  let style='classic';const picked=()=>$$('[data-b]:checked').map(c=>L[c.dataset.b]),info=()=>{const n=picked().length;$('#bi').textContent=n?`${n} recipe${n>1?'s':''}, with a cover and a list of contents.`:'';$('#bp').disabled=!n};info();
-  $('#by').onclick=e=>{if(e.target.dataset.s){style=e.target.dataset.s;$$('#by button').forEach(b=>b.classList.toggle('on',b===e.target))}};$('.bookgrid').onchange=info;$('#ba').onclick=()=>{$$('[data-b]').forEach(c=>c.checked=true);info()};$('#bx').onclick=()=>{$$('[data-b]').forEach(c=>c.checked=false);info()};
-  $('#bp').onclick=guard(async()=>{$('#bp').disabled=true;$('#bi').textContent='Putting the pages together…';await document.fonts.ready;await new Promise(r=>setTimeout(r,30));
-    const R=picked().map(r=>ready(structuredClone(r))),PER=31,st=STYLES[style],toc=Math.ceil(R.length/PER),body=[],at=[];let n=1;
-    for(const r of R){at.push(n);for(const h of layout(r,{...defLook(),style,margin:.9},false).pages){body.push(`<div class="bk">${h}<div class="pn">${n++}</div></div>`)}}
-    const F=`font-family:${FONTS[st.t.font].replace(/"/g,"'")};color:${st.t.color}`,T=[];
-    for(let p=0;p<toc;p++)T.push(`<div class="toc"><h1 style="${F}">Contents</h1>${R.slice(p*PER,(p+1)*PER).map((r,i)=>`<div><span>${esc(r.title.slice(0,70))}</span><i></i><span>${at[p*PER+i]}</span></div>`).join('')}</div>`);
-    $('#pagerule').textContent='@page{size:8.5in 11in;margin:0}';$('#print').innerHTML=`<div class="cover"><div class="ct" style="${F}">${esc($('#bn').value)}</div><div class="cs">${esc($('#bs').value)}</div></div>`+T.join('')+body.join('');info();await picsReady();window.print()})}
-
 /* ---- types: the built-in list plus any the family has made ---- */
 let TYPES={types:{},also:{}};
 function typeList(){const T=new Map(Object.entries(TYPES.types).map(([k,v])=>[k,new Set(v)]));for(const r of[...all,...fam.recipes])if(r.category){if(!T.has(r.category))T.set(r.category,new Set);if(r.sub)T.get(r.category).add(r.sub)}
@@ -183,6 +168,7 @@ const TOUR=[['home','','Welcome to Recipe Box','This short tour shows you where 
  ['home','#ls .r','Your recipes','Each recipe is listed here. Press Open to read or change it.'],
  ['home','#ls .r [data-m]','When you cook it','Press More. You can fill the screen with the recipe in large letters to read from while you cook. Afterward, press “I made this” to give it a score.'],
  ['home','#ff','Finding one again','Type part of a name in the box, or choose Filter and sort to narrow the list by type, person, time or score.'],
+ ['home','[data-go=book]','Make a cookbook','Print recipes for a binder, for yourself or as a gift. Later, it prints only the pages that are new or changed.'],
  ['home','[data-go=help]','Settings and help','Make the words bigger, invite your family, or set up backups. You can take this tour again from here.'],
  ['home','.fbk','Tell us what you think','If something is confusing or broken, press this. It sends a picture of the screen with your note.']];
 let tourAt=0;

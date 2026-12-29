@@ -109,3 +109,22 @@ def test_move_the_recipes(page, tmp_path):
     g.click('#mv1'); g.wait_for_selector('.fold [data-p]'); g.evaluate("p=>{const b=document.querySelector('.fold [data-p]');b.dataset.p=p}", str(tmp_path)); g.click('.fold [data-p]'); g.click('.fold >> text=Flash drive'); g.click('#fy:not([disabled])'); g.click('#sy')
     g.wait_for_function("document.querySelector('#toast').innerText.includes('were moved')"); assert api('settings')['folder'] == str(new / 'Recipe Box') and not os.path.exists(old) and sorted((r['id'], r['title']) for r in api('recipes')) == before
     home(g); g.wait_for_selector('.r img.th'); g.wait_for_function("document.querySelector('.r img.th').naturalWidth>0")
+
+def test_cookbook_prints_only_what_changed(page):
+    g = page; I = [{'amount': '1', 'unit': 'cup', 'item': 'milk'}]; mk = lambda t, c, **k: api('save', {'title': t, 'category': c, 'ingredients': I, 'steps': ['Stir.'], **k})
+    a = mk('Zucchini Bread', 'Bread'); mk('Apple Cake', 'Dessert'); mk('Bean Soup', 'Soup'); home(g); g.click('[data-go=book]'); g.click('#bn1'); g.fill('#kn', 'For Pat'); g.click('[data-md=pick]'); g.wait_for_selector('[data-ki]')
+    for t in ('Zucchini Bread', 'Apple Cake', 'Bean Soup'): g.check(f'.pickg label:has-text("{t}") input')
+    g.evaluate('window.print=()=>{window.printed=[...document.querySelectorAll("#print>*")].map(e=>{const w=document.createTreeWalker(e,4),o=[];while(w.nextNode())o.push(w.currentNode.data.trim());return o.filter(Boolean).join("\\n")})}')
+    def go(yes=True):
+        g.evaluate('window.printed=null'); g.click('#kp'); g.wait_for_function('window.printed'); g.click('#kyes' if yes else '#kno'); g.wait_for_timeout(400); return g.evaluate('window.printed')
+    first = go(False); assert len(first) == 5 and 'Family Recipes' in first[0] and [x for x in first[1].split('\n') if x in ('Bread', 'Dessert', 'Soup')] == ['Bread', 'Dessert', 'Soup']
+    assert len(go()) == 5; g.wait_for_function("document.querySelector('#kp').disabled")                                             # nothing left to print
+    lines = lambda t: dict(zip(*[iter([x for x in t.split('\n') if x.strip() and x not in ('Contents', 'Bread', 'Dessert', 'Soup')])] * 2)); assert lines(first[1]) == {'Zucchini Bread': '1', 'Apple Cake': '2', 'Bean Soup': '3'}
+    # one changes and grows, one is added before the others by type, and one leaves
+    api('save', {**next(r for r in api('recipes') if r['id'] == a['id']), 'steps': ['Stir well for a long time. ' * 40] * 9}); mk('Almond Buns', 'Bread'); g.click('#kx'); g.wait_for_selector('.r:has-text("For Pat")'); assert '1 changed' in g.inner_text('.r'); g.click('.r >> text=Open')
+    g.check('.pickg label:has-text("Almond Buns") input'); g.uncheck('.pickg label:has-text("Bean Soup") input'); p = go(); slip = p[0].replace('\n', ' ')
+    assert 'How to update this book' in slip and 'Zucchini Bread' in slip and '1, 1b' in slip and 'Bean Soup' in slip and 'Apple' not in ' '.join([p[0], *p[2:]]) and lines(p[1]) == {'Almond Buns': '4', 'Zucchini Bread': '1', 'Apple Cake': '2'}
+    assert any('\n1b' in x or x.strip().startswith('1b') or '1b\n' in x for x in p[2:]); b = api('books')[0]; assert {v['no'] for v in b['sent'].values()} == {1, 2, 4} and b['next'] == 5
+    # history and both sides
+    g.check('[data-kp=story]'); g.check('#k2'); g.wait_for_function("document.querySelector('#kw').innerText.includes('Look different now')"); p = go(); assert len(p) % 2 == 0 and any('The story of Zucchini Bread' in x for x in p)
+    g.click('#kx'); g.wait_for_selector('.r'); home(g)
