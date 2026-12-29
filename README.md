@@ -36,6 +36,12 @@ Get-FileHash RecipeBoxSetup.exe
 
 The files in `My Recipes` are copies for reading. Make changes in the app.
 
+## Make your own style
+
+On the print page, or in a cookbook, choose **Make my own from this** under the styles. Add our doodles, draw your own, or add pictures, then drag them where you like. You can also change the colors, the lettering and the background. Our own styles are never changed.
+
+Styles you make are kept on the computer or phone that made them, and are part of its backups.
+
 ## Make a cookbook
 
 ![A cookbook](docs/cookbook.png)
@@ -56,7 +62,7 @@ The family server also runs a web version, for phones, tablets, Macs and anythin
 2. Point the phone's camera at the square and open the link.
 3. Add it to the home screen. On an iPhone: **Share**, then **Add to Home Screen**. On Android: the browser's menu, then **Install app**.
 
-You can read, cook from, write, change, score and print recipes there. It keeps a copy on the phone, so it opens without a signal and sends your changes later. It shows recipes shared with a family on a server, so anything kept only on your computer, or in a shared folder, is not there.
+Press a recipe to follow along: check off the ingredients, then the directions, then give it a score. You can write, change and print recipes there too. It keeps a copy of everything on the phone, so it opens without a signal and sends your changes later. New versions arrive by themselves. It shows recipes shared with a family on a server, so anything kept only on your computer, or in a shared folder, is not there.
 
 Each phone gets a key of its own. If one is lost, choose **Use on a phone** again and remove it from the list. A phone can never manage other families on the server, or delete a whole family.
 
@@ -176,7 +182,7 @@ In the app: **Settings and help**, then the last section, then paste a Discord w
 |---|---|
 | `app/app.py` | Local server, storage, backups |
 | `app/web/kitchen.js` | Scores, calories, pictures, choosing and moving folders |
-| `app/web/art.js` | The drawings and backgrounds of the homemade styles |
+| `app/web/art.js`, `theme.js` | The homemade styles, and making your own |
 | `app/web/online.js`, `text.js`, `tools/web.py` | The web version |
 | `app/folderhost.py` | Families kept in a shared folder |
 | `app/family.py`, `family-server/` | Sharing: the app's side and the server's side |

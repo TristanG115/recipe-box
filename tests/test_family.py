@@ -5,6 +5,7 @@ WR = os.environ.get('WRANGLER') or os.path.join(HERE, 'node_modules', '.bin', 'w
 pytestmark = pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 CODE = 'test-start-code-1234567890'; PHONE = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 
+FILES = {}                                                 # where each test server's files are
 @pytest.fixture(scope='module')
 def host(tmp_path_factory):
     d = tmp_path_factory.mktemp('server'); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copytree(os.path.join(HERE, 'public'), d / 'public'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
@@ -15,7 +16,7 @@ def host(tmp_path_factory):
         try: urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=2); break
         except OSError: time.sleep(1)
     else: pytest.fail((d / 'log').read_text())
-    yield f'http://127.0.0.1:{port}'
+    FILES[f'http://127.0.0.1:{port}'] = d; yield f'http://127.0.0.1:{port}'
     os.killpg(p.pid, 15)
 
 class PC:

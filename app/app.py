@@ -25,11 +25,11 @@ PLACE = FIRST + '.place' if os.environ.get('RECIPEBOX_DATA') else os.path.join(o
 PROGRAM = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(HERE)
 def place(d):
     """Points everything at the folder the recipes live in."""
-    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS, BOOKS
+    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS, BOOKS, THEMES
     DATA = d; MINE, APP = os.path.join(d, 'My Recipes'), os.path.join(d, 'App data')         # one to look in, one to leave alone
     REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback', 'history', 'pictures'))
     FOUND, SET, REJ, COOKS, FOODS = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json', 'times made.json', 'foods looked up.json'))
-    BOOKS = os.path.join(APP, 'cookbooks.json')
+    BOOKS, THEMES = os.path.join(APP, 'cookbooks.json'), os.path.join(APP, 'themes.json')
 def chosen():
     try:
         with open(PLACE, encoding='utf-8') as f: return f.read().strip()
@@ -87,6 +87,7 @@ def backup():
                 if f.endswith('.json'): z.write(os.path.join(HIST, f), 'history/' + f)
             if os.path.exists(COOKS): z.write(COOKS, 'log/times made.json')
             if os.path.exists(BOOKS): z.write(BOOKS, 'books/cookbooks.json')
+            if os.path.exists(THEMES): z.write(THEMES, 'themes/themes.json')
         os.replace(t, b)
         trim(BAK)
     to = option().get('backupTo')
@@ -106,6 +107,7 @@ def everything(to):
             if f.endswith('.jpg'): z.write(os.path.join(PICS, f), 'pictures/' + f, zipfile.ZIP_STORED)
         if os.path.exists(COOKS): z.write(COOKS, 'log/times made.json')
         if os.path.exists(BOOKS): z.write(BOOKS, 'books/cookbooks.json')
+        if os.path.exists(THEMES): z.write(THEMES, 'themes/themes.json')
     if isinstance(to, str): os.replace(to + '.tmp', to)
 def trim(d):
     for f in sorted(x for x in os.listdir(d) if re.fullmatch(r'recipes \d{4}-\d\d-\d\d\.zip', x))[:-30]: os.remove(os.path.join(d, f))
@@ -273,6 +275,22 @@ def book(q):
             b = {k: q['book'].get(k) for k in ('id', 'name', 'title', 'sub', 'style', 'both', 'parts', 'local', 'fams', 'mode', 'ids', 'sent', 'next', 'at', 'cover', 'toc', 'pic')}
             n = next((n for n, x in enumerate(L) if x['id'] == id), len(L)); out.insert(n, b)
         jsave(BOOKS, out); return {}
+def theme(q):
+    """A style someone made. The page checks everything in it before drawing it."""
+    with lock:
+        L = jload(THEMES, []) or []; id = str(q['id'] if q.get('delete') else q['theme']['id'])
+        if not re.fullmatch(r'my[a-z0-9]{6,20}', id): raise KeyError(id)
+        n = next((n for n, x in enumerate(L) if x['id'] == id), len(L)); L[n:n + 1] = [] if q.get('delete') else [q['theme']]
+        if len(json.dumps(L)) > 20_000_000: raise ValueError('That is more drawings than Recipe Box can keep. Remove a style you no longer use.')
+        jsave(THEMES, L); return {}
+def peek(link):
+    """The name of the family an invitation is for, from the page the link opens."""
+    m = re.search(r'(https://[a-z0-9.-]+\.[a-z]+|http://127\.0\.0\.1:\d+)/join/[A-Za-z0-9_-]{12,200}', link or '', re.I)
+    if not m: return {'name': ''}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(m[0], headers={'User-Agent': 'RecipeBox/' + VERSION}), timeout=8) as f: h = re.search(r'<h1>Join (.*?)</h1>', f.read(30000).decode('utf-8', 'replace'))
+    except OSError: return {'name': ''}
+    return {'name': html.unescape(h[1])[:60] if h else ''}
 def today(): d = date.today(); return f'{d:%B} {d.day}, {d.year}'
 def save(r, by_hand=False):
     """by_hand: a person changed it on screen, so note who and when."""
@@ -418,6 +436,9 @@ def bring_in(raw, name):
                     if i.filename.startswith('books/'):
                         for b in json.loads(z.read(i)):
                             if isinstance(b, dict) and re.fullmatch(r'[a-z0-9]{6,40}', str(b.get('id'))) and b['id'] not in {x['id'] for x in jload(BOOKS, []) or []}: book({'book': b})
+                    elif i.filename.startswith('themes/'):
+                        for t in json.loads(z.read(i)):
+                            if isinstance(t, dict) and re.fullmatch(r'my[a-z0-9]{6,20}', str(t.get('id'))) and t['id'] not in {x['id'] for x in jload(THEMES, []) or []}: theme({'theme': t})
                     elif i.filename.startswith('log/'):
                         have1 = {c['id'] for c in cooks()}; save_cooks(cooks() + [{**Y.tidy_cook(c), **{k: str(c.get(k) or '')[:60] for k in ('id', 'recipe', 'by')}, 'mine': bool(c.get('mine')), 'sent': c.get('sent') if isinstance(c.get('sent'), dict) else {}} for c in json.loads(z.read(i)) if isinstance(c, dict) and re.fullmatch(r'[a-z0-9]{6,40}', str(c.get('id'))) and c['id'] not in have1])
                     elif i.filename.startswith('history/'): past[i.filename[8:-5]] = json.loads(z.read(i))
@@ -495,6 +516,9 @@ def api(path, q):
     if path == 'cook': return cook(q)
     if path == 'books': return jload(BOOKS, []) or []
     if path == 'book': return book(q)
+    if path == 'themes': return jload(THEMES, []) or []
+    if path == 'theme': return theme(q)
+    if path == 'family/peek': return peek(q.get('link'))
     if path == 'calories': return calories(q)
     if path == 'history': return history(rid(q['id']))
     if path == 'import': return bring_in(base64.b64decode(q['data']), q.get('name', ''))

@@ -40,7 +40,7 @@ function drawPics(){const e=$('#pix'),r=cur;if(!e)return;e.innerHTML=`<div class
   e.onchange=x=>{if('pp'in x.target.dataset){r.pics[+x.target.closest('figure').dataset.n].print=x.target.checked;touch()}}}
 document.addEventListener('paste',e=>{const F=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/'));if(view==='write'&&F.length&&!$('#dlg').open){e.preventDefault();addPics(F)}});
 document.addEventListener('error',e=>{const i=e.target;if(i.tagName!=='IMG'||!i.src.includes('/pictures/')&&i.src!=='data:,')return;if(i.closest('.pic'))i.replaceWith(Object.assign(document.createElement('span'),{className:'hint',textContent:'This picture has not arrived yet.'}));else i.style.visibility='hidden'},true);
-const picsReady=async()=>{await document.fonts.ready;await Promise.all($$('#print img').map(i=>i.decode().catch(()=>{})))};
+const picsReady=async()=>{await document.fonts.ready;await Promise.all([...$$('#print img').map(i=>i.src),...new Set($$('#print image').map(i=>i.getAttribute('href')))].map(u=>{const i=new Image;i.src=u;return i.decode().catch(()=>{})}))};
 
 /* ---- choosing a folder ---- */
 function pickFolder(title,yes){return new Promise(done=>{let out=null,at='';const D=dialog(`<h2>${esc(title)}</h2><p class="path" id="fp"></p><div class="fold" id="fl9"></div>${foot('<button id="fnw">New folder</button><span class="grow"></span><button id="fx">Cancel</button><button class="go big" id="fy"></button>')}`);$('#fy').textContent=yes;

@@ -2,6 +2,12 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.8.0 - 2026-12-29
+- Make your own style for recipes and cookbooks. Start from any of ours, then add doodles, your own drawings and pictures, and change the colors and lettering.
+- "Read it in large letters" is now "Follow along". Check off ingredients and directions as you cook, then rate the recipe at the end. It remembers your place.
+- Each family has its own color, so you can see at a glance where a recipe is from. You can rename a family next to its name.
+- On a phone, pressing a recipe opens it to cook from. New versions of the phone page arrive by themselves.
+
 ## 1.7.0 - 2026-12-28
 - Use your family's recipes on a phone, tablet or any computer. In Settings and help, find your family and choose "Use on a phone".
 - Six homemade styles for recipes and cookbooks: Scrapbook, Garden, Old recipe card, Strawberry, Baking day and Cross-stitch. Each page gets a drawing that suits the recipe.

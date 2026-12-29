@@ -135,9 +135,9 @@ def test_pictures_are_checked_and_backed_up(tmp_path):
         with pytest.raises(ValueError): app.add_picture(bad)
     with pytest.raises(ValueError): app.add_picture(JPG, '0' * 32)
     r = app.save({'title': 'Pictured', 'ingredients': [], 'steps': ['x'], 'pics': [{'id': i, 'print': False}, {'id': '../../x'}]}, True); assert 'data:image/jpeg' in open(os.path.join(app.MINE, r['file']), encoding='utf-8').read()
-    app.book({'book': {'id': 'book0001', 'title': 'Ours', 'sent': {r['id']: {'no': 1}}}}); z = str(tmp_path / 'all.zip'); app.everything(z); app.book({'id': 'book0001', 'delete': True}); assert app.api('books', {}) == []; app.api('delete', {'id': r['id']}); os.remove(os.path.join(app.PICS, i + '.jpg'))
+    app.theme({'theme': {'id': 'myabcdef12', 'name': 'Ours'}}); app.book({'book': {'id': 'book0001', 'title': 'Ours', 'sent': {r['id']: {'no': 1}}}}); z = str(tmp_path / 'all.zip'); app.everything(z); app.book({'id': 'book0001', 'delete': True}); app.theme({'id': 'myabcdef12', 'delete': True}); assert app.api('themes', {}) == []; assert app.api('books', {}) == []; app.api('delete', {'id': r['id']}); os.remove(os.path.join(app.PICS, i + '.jpg'))
     assert app.bring_in(open(z, 'rb').read(), 'all.zip')['added'] == 1 and app.picture(i) == JPG
-    assert app.api('books', {})[0]['sent'] == {r['id']: {'no': 1}}; b = next(x for x in app.recipes() if x['title'] == 'Pictured'); assert b['pics'] == [{'id': i, 'print': False}]; app.api('delete', {'id': b['id']})
+    assert app.api('themes', {})[0]['name'] == 'Ours'; assert app.api('books', {})[0]['sent'] == {r['id']: {'no': 1}}; b = next(x for x in app.recipes() if x['title'] == 'Pictured'); assert b['pics'] == [{'id': i, 'print': False}]; app.api('delete', {'id': b['id']})
 
 def test_move_is_safe(tmp_path, monkeypatch):
     old = app.DATA; app.save({'title': 'Traveller', 'ingredients': [], 'steps': ['x']}, True); n = len(app.recipes()); (tmp_path / 'a').mkdir(); (tmp_path / 'b' / 'Recipe Box' ).mkdir(parents=True); (tmp_path / 'b' / 'Recipe Box' / 'mine.txt').write_text('keep')

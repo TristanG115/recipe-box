@@ -3,7 +3,7 @@ import json, os, sys, time, pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
 import web, rparser as P, calories as C, family as Y
 pw = pytest.importorskip('playwright.sync_api')
-from test_family import host, two, invite, PC, WR
+from test_family import host, two, invite, PC, WR, FILES
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 
 def test_it_is_up_to_date():
@@ -44,10 +44,10 @@ def test_a_phone(browser, two, host):
     g.goto(link); g.click('#i1'); g.wait_for_selector('.r:has-text("Pie")'); assert '#' not in g.url and 'Add to Home Screen' in g.inner_text('#up'); wide = lambda: g.evaluate('document.documentElement.scrollWidth') <= 391; assert wide()
     # the version number that ties a score to a recipe has to be the same on both
     assert g.evaluate("webApi('family').then(f=>webApi.ver(f.recipes[0]))") == Y.body_mark(a.r['pie0001'])
-    g.click('.r .n'); g.wait_for_selector('#ings'); assert wide(); g.fill('#steps textarea', 'Bake the flour for an hour.'); g.click('#se'); g.wait_for_selector('.r')
+    g.click('.r .n'); g.click('#ce'); g.wait_for_selector('#ings'); assert wide(); g.fill('#steps textarea', 'Bake the flour for an hour.'); g.click('#se'); g.wait_for_selector('.r')
     until(g, "webApi('family').then(f=>!f.busy&&!f.waiting&&f.recipes[0].steps[0].includes('hour'))"); a.sync(); assert a.r['pie0001']['steps'] == ['Bake the flour for an hour.']
     # follow along
-    g.click('.r >> text=More'); g.click('#menu >> text=large letters'); g.click('.ctabs >> text=Directions'); g.click('.st'); assert g.locator('.st.off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
+    g.click('.r >> text=More'); g.click('#menu >> text=Follow along'); g.click('.ctabs >> text=Directions'); g.click('.st'); assert g.locator('.st.off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
     g.click('.r >> text=More'); g.click('#menu >> text=I made this'); g.click('[data-s5="5"]'); g.click('#s5k'); g.wait_for_selector('.r .st5'); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy)"); a.sync(); assert a.k[0]['stars'] == 5 and a.k[0]['mine'] and a.k[0]['ver'] == Y.body_mark(a.r['pie0001'])
     # paste a new one with no signal, open the app again, and send it later
     g.wait_for_function("navigator.serviceWorker.controller!==null"); ctx.set_offline(True); g.click('#add'); g.click('[data-way=new]'); g.click('#paste'); g.fill('#tx', TEXTS[0]); g.click('#ok'); g.wait_for_function("document.querySelector('.title')?.value==='Beef Stew'"); g.wait_for_timeout(800); g.reload(); g.wait_for_selector('.r:has-text("Beef Stew")'); assert g.locator('.r').count() == 2
@@ -68,3 +68,15 @@ def test_join_from_a_browser(browser, two, host):
 def test_slow_connection(browser, host):
     """The last script arrives long after the first answer. The page still has to start."""
     ctx = browser.new_context(service_workers='block'); g = ctx.new_page(); g.route('**/more.js', lambda r: (time.sleep(1.5), r.continue_())); g.goto(host + '/app/'); g.wait_for_selector('#i3', timeout=8000); ctx.close()
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_new_versions_arrive_by_themselves(browser, two, host):
+    a, b, fa, fb = two; a.write('pie0001', 'Pie', 'Bake it.'); a.sync(); ctx = browser.new_context(viewport={'width': 390, 'height': 844}); g = ctx.new_page(); g.goto(f"{host}/app/#device={fa.ask('/v2/devices', {})['code']}"); g.click('#i1'); g.wait_for_selector('.r'); g.wait_for_function('navigator.serviceWorker.controller!==null'); g.reload(); g.wait_for_selector('.r')
+    d = FILES[host] / 'public' / 'app'; js, sw = (d / 'art.js').read_text(encoding='utf-8'), (d / 'sw.js').read_text(encoding='utf-8')
+    try:
+        g.click('.r .n'); g.click('.ctabs >> text=Directions'); g.click('[data-t=d0]'); assert 'All done' in g.inner_text('#cf')
+        (d / 'art.js').write_text(js + '\nwindow.NEWER=1;\n', encoding='utf-8'); (d / 'sw.js').write_text(sw.replace("NAME='recipe-box-", "NAME='recipe-box-next-"), encoding='utf-8'); g.wait_for_timeout(1500)
+        g.evaluate('lookForNew()'); until(g, 'newer'); g.wait_for_timeout(500); assert g.locator('.cb .off').count() == 1 and not g.evaluate('window.NEWER')      # not in the middle of a recipe
+        g.click('#cx'); g.wait_for_function('window.NEWER===1'); g.wait_for_selector('#cc'); g.click('#cc'); assert g.locator('.cb .off').count() == 1                   # and it still knows the place
+        assert g.locator('.tag.fam').first.inner_text() == 'Bakers'
+    finally: (d / 'art.js').write_text(js, encoding='utf-8'); (d / 'sw.js').write_text(sw, encoding='utf-8'); ctx.close()

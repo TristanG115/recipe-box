@@ -78,7 +78,7 @@ def test_find_old_recipes(page):
     g.keyboard.press('Escape'); home(g); g.wait_for_selector('.r:has-text("Beef Stew")')
 
 def test_cooking_view_and_larger_words(page):
-    g = page; g.click('.r:has-text("Sugar") >> text=More'); g.click('#menu >> text=large letters'); g.click('[data-t=i0]'); assert g.locator('.cb .off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
+    g = page; g.click('.r:has-text("Sugar") >> text=More'); g.click('#menu >> text=Follow along'); g.click('[data-t=i0]'); assert g.locator('.cb .off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
     g.click('[data-go=help]'); g.click('[data-v="1.5"]'); home(g); assert g.evaluate('document.documentElement.scrollWidth<=innerWidth+1'); g.click('.r [data-o] >> nth=0'); g.wait_for_selector('#ings'); assert g.evaluate("document.querySelector('.ing [data-c=item]').offsetWidth>120")
     home(g); g.click('[data-go=help]'); g.click('[data-v="1"]'); home(g)
 
@@ -128,3 +128,21 @@ def test_cookbook_prints_only_what_changed(page):
     # history and both sides
     g.check('[data-kp=story]'); g.check('#k2'); g.wait_for_function("document.querySelector('#kw').innerText.includes('Look different now')"); p = go(); assert len(p) % 2 == 0 and any('The story of Zucchini Bread' in x for x in p)
     g.click('#kx'); g.wait_for_selector('.r'); home(g)
+
+def test_make_your_own_style(page, tmp_path):
+    g = page; home(g); g.click('.r >> text=Open'); g.click('#tp'); g.click('.styles [data-s=garden]'); g.click('#ty'); g.fill('#tn', 'Ours'); g.click('#a1'); g.click('[data-dd=cupcake]'); g.wait_for_selector('.hnd.on')
+    x = lambda: g.evaluate("(()=>{const r=document.querySelector('.hnd.on').getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()"); a = x(); g.mouse.move(*a); g.mouse.down(); g.mouse.move(a[0] - 60, a[1] - 90, steps=4); g.mouse.up(); b = x(); assert abs(a[0] - 60 - b[0]) < 3 and abs(a[1] - 90 - b[1]) < 3
+    g.keyboard.press('ArrowRight'); assert x()[0] > b[0] + 2
+    g.click('#a2'); r = g.locator('#dw').bounding_box(); g.mouse.move(r['x'] + 40, r['y'] + 40); g.mouse.down(); g.mouse.move(r['x'] + 200, r['y'] + 160, steps=6); g.mouse.up(); g.click('#dk'); g.wait_for_function("document.querySelectorAll('.hnd').length===2")
+    f = tmp_path / 'art.png'; f.write_bytes(__import__('base64').b64decode(g.evaluate("(()=>{const c=document.createElement('canvas');c.width=300;c.height=150;const x=c.getContext('2d');x.fillStyle='#36c';x.fillRect(0,0,300,150);return c.toDataURL().split(',')[1]})()"))); g.set_input_files('#af', str(f)); g.wait_for_selector('.stage image'); g.check('#ib'); g.click('[data-tab=cover]'); g.wait_for_selector('.stage .cover'); assert not g.locator('.hnd').count()
+    g.click('#tok'); g.wait_for_selector('.stage .pg'); assert g.locator('.styles .on:has-text("Ours")').count() == 1 and g.locator('.stage image').count() == 1; t = api('themes')[0]; assert [i['k'] for i in t['items']] == ['d', 's', 'p'] and t['base'] == 'garden' and t['items'][2]['a'] == 2 and t['items'][2]['blend']
+    # a book notices when the design changes, and ours are untouched
+    assert g.evaluate("(()=>{const id=themes[0].id,a=lookKey(id);STYLES[id].my.name='z';const b=lookKey(id);STYLES[id].my.name='Ours';return a!==b&&lookKey('garden')==='garden'&&!STYLES.garden.my})()")
+    # nothing from a bad file reaches the page
+    bad = g.evaluate("""JSON.stringify(cleanTheme({id:'x"><img>',name:'<b>',base:'__proto__',c:{t:'red;}'},f:{t:'zz'},items:[{k:'s',v:[{c:'"><script>',w:3,d:'M0 0L9 9"/><script>'}]},{k:'d',v:'constructor',x:'NaN'},{k:'p',v:'../x'}]}))"""); assert 'script' not in bad and 'red' not in bad and 'proto' not in bad and '../' not in bad and 'constructor' not in bad
+    g.click('#ty'); g.wait_for_selector('#tdel'); g.click('#tdel'); g.click('#sy'); g.wait_for_selector('#tdel', state='detached'); assert api('themes') == []; home(g)
+
+def test_follow_along_remembers_and_ends_with_a_score(page):
+    g = page; api('save', {'title': 'Toast Points', 'ingredients': [{'amount': '2', 'unit': 'slice', 'item': 'bread'}], 'steps': ['Toast it.', 'Butter it.']}); home(g); g.evaluate('home()'); g.click('.r:has-text("Toast Points") >> text=More'); g.click('#menu >> text=Follow along'); assert g.inner_text('#cmd') == 'I made this' and g.locator('.st.now').inner_text().strip().startswith('1.')
+    g.click('[data-t=i0]'); g.click('[data-t=d0]'); assert g.locator('.st.now').inner_text().strip().startswith('2.'); g.reload(); g.wait_for_selector('#cc'); assert 'Toast Points' in g.inner_text('#ck'); g.click('#cc'); assert g.locator('.cb .off').count() == 2
+    g.click('[data-t=d1]'); assert 'All done' in g.inner_text('#cf'); g.click('#cmd'); g.click('[data-s5="4"]'); g.click('#s5k'); g.wait_for_selector('.r:has-text("Toast Points") .st5'); assert 'Toast Points' not in g.inner_text('#ck')
