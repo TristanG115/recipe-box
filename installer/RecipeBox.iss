@@ -6,7 +6,7 @@
 AppId={{7D0B8B52-6E0F-4B4B-9E1C-5B0C1D7A2F31}
 AppName=Recipe Box
 AppVersion={#AppVersion}
-AppPublisher=Tristan
+AppPublisher=Recipe Box
 DefaultDirName={%USERPROFILE}\Recipe Box Program
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
