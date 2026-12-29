@@ -75,7 +75,7 @@ def is_ingredient(line):
     return len(line) < 60 and not VERBS.match(p['item']) and not line.rstrip().endswith('.')
 
 def blank(title='Untitled recipe'):
-    return {'title': title, 'servings': '', 'category': '', 'ingredients': [], 'steps': [], 'notes': '', 'nutrition': ''}
+    return {'title': title, 'servings': '', 'time': '', 'category': '', 'author': '', 'made': '', 'updated': '', 'editors': [], 'ingredients': [], 'steps': [], 'notes': '', 'nutrition': ''}
 
 def nice(t):
     t = re.sub(r'\s+', ' ', t).strip(' *-_=#:\t')

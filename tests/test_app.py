@@ -3,7 +3,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import app, webimport as W, updater as U, feedback as F
 
 PAGE = '''<html><head><title>x</title><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"My life story"},
-{"@type":["Recipe"],"name":"Grandma&#39;s Oatmeal Cookies","recipeYield":["24","24 cookies"],"recipeCategory":"Dessert","recipeIngredient":["1 1/2 cups brown sugar, packed","3 cups old-fashioned oats","1 tsp salt"],
+{"@type":["Recipe"],"name":"Baker&#39;s Oatmeal Cookies","recipeYield":["24","24 cookies"],"recipeCategory":"Dessert","totalTime":"PT1H15M","author":[{"@type":"Person","name":"Ann Baker"}],"recipeIngredient":["1 1/2 cups brown sugar, packed","3 cups old-fashioned oats","1 tsp salt"],
 "recipeInstructions":[{"@type":"HowToSection","name":"Dough","itemListElement":[{"@type":"HowToStep","text":"Mix the <b>brown sugar</b> and salt."},{"@type":"HowToStep","text":"Stir in the oats."}]},{"@type":"HowToStep","text":"Bake 10 minutes."}],
 "nutrition":{"@type":"NutritionInformation","calories":"120 kcal","fatContent":"5 g"}}]}</script></head><body><p>When I was a girl...</p></body></html>'''
 MICRO = '''<div itemscope itemtype="http://schema.org/Recipe"><h1 itemprop="name">Fudge</h1><ul><li itemprop="ingredients">2 cups sugar</li><li itemprop="ingredients">1 cup <a href="#">milk</a></li></ul><div itemprop="recipeInstructions"><p>Boil it.</p><p>Cool it.<img src=x></p></div></div>'''
@@ -25,9 +25,9 @@ def site():
 
 def test_website_takes_only_the_recipe(site):
     r = W.get(site + '/r')
-    assert r['title'] == "Grandma's Oatmeal Cookies" and r['servings'] == '24 cookies' and r['web'].endswith('/r')
+    assert r['title'] == "Baker's Oatmeal Cookies" and r['servings'] == '24 cookies' and r['web'].endswith('/r')
     assert r['ingredients'][0] == {'amount': '1 1/2', 'unit': 'cup', 'item': 'brown sugar, packed'}
-    assert r['steps'] == ['Mix the brown sugar and salt.', 'Stir in the oats.', 'Bake 10 minutes.'] and '120 Calories' in r['nutrition']
+    assert r['steps'] == ['Mix the brown sugar and salt.', 'Stir in the oats.', 'Bake 10 minutes.'] and '120 Calories' in r['nutrition'] and r['time'] == '1 hour 15 minutes' and r['author'] == 'Ann Baker'
 def test_older_and_plain_pages():
     r = W.parse_page(MICRO); assert r['title'] == 'Fudge' and len(r['ingredients']) == 2 and r['steps'] == ['Boil it.', 'Cool it.']
     r = W.parse_page(PLAIN); assert r['title'] == 'Chili' and [i['item'] for i in r['ingredients']] == ['beef', 'beans', 'cumin'] and len(r['steps']) == 2
@@ -37,8 +37,7 @@ def test_website_errors_are_plain(site):
     with pytest.raises(ValueError, match='No recipe'): W.parse_page('<p>hello</p>')
 
 def test_saving_keeps_a_readable_copy():
-    app.setup(); mine = lambda: sorted(os.listdir(app.MINE))
-    assert 'Apple Pie.html' in mine()
+    app.start(); mine = lambda: sorted(os.listdir(app.MINE))
     r = app.save({'title': 'Soup: "best"?', 'ingredients': [{'amount': '2', 'unit': 'cup', 'item': 'water'}], 'steps': ['Boil.'], 'notes': ''}); assert 'Soup best.html' in mine()
     app.save({**r, 'title': 'Stew', 'file': ''}); assert 'Stew.html' in mine() and not any(n.startswith('Soup') for n in mine())
     app.api('delete', {'id': r['id']}); assert 'Stew.html' not in mine()
@@ -61,3 +60,23 @@ def test_update_checks_the_download(site, monkeypatch):
     with pytest.raises(ValueError, match='from source'): U.install()
     monkeypatch.delitem(os.environ, 'RECIPEBOX_UPDATE_API')
     with pytest.raises(ValueError, match='unexpected place'): U.install()
+
+SOUP = lambda **k: {'title': 'Bean Soup', 'ingredients': [{'amount': '2', 'unit': 'cup', 'item': 'beans'}], 'steps': ['Simmer.'], 'notes': '', **k}
+def test_changes_are_noted(tmp_path):
+    app.api('settings', {'me': 'Ann'})
+    r = app.api('save', SOUP(author='Rose', made='1962')); assert not r['noted'] and not r.get('updated')      # still being written
+    p = os.path.join(app.REC, r['id'] + '.json'); d = json.load(open(p)); d['created'] = 1; json.dump(d, open(p, 'w'))
+    r = app.api('save', {**r, 'author': 'Rose M.'}); assert not r['noted']                                     # filling in history is not a change
+    r = app.api('save', {**r, 'steps': ['Simmer 2 hours.']}); assert r['noted'] and r['updated'] == app.today() and r['editors'] == [{'name': 'Ann', 'date': app.today()}]
+    app.api('settings', {'track': False}); r = app.api('save', {**r, 'steps': ['Simmer.']}); assert not r['noted']; app.api('settings', {'track': True})
+def test_backup_and_import(tmp_path):
+    import base64
+    app.api('settings', {'backupTo': str(tmp_path)}); z = os.listdir(tmp_path / 'Recipe Box backups'); assert len(z) == 1
+    raw = base64.b64encode(open(tmp_path / 'Recipe Box backups' / z[0], 'rb').read()).decode()
+    n = len(app.recipes()); assert app.api('import', {'data': raw})['added'] == 0
+    x = base64.b64encode(json.dumps([SOUP(title='New one', web='javascript:alert(1)', look={'bg': 'x'}, steps=['Go.', 5], editors='bad')]).encode()).decode()
+    assert app.api('import', {'data': x})['added'] == 1 and len(app.recipes()) == n + 1
+    r = next(r for r in app.recipes() if r['title'] == 'New one'); assert r['web'] == '' and 'look' not in r and r['editors'] == []
+    with pytest.raises(ValueError): app.api('import', {'data': base64.b64encode(b'hello').decode()})
+def test_news():
+    assert U.news('1.0.0')[0]['version'] == U.VERSION and U.news(U.VERSION) == [] and all(v['items'] for v in U.news())

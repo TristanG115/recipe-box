@@ -19,6 +19,18 @@ def check(force=False):
         except (OSError, ValueError, KeyError): state['error'] = 'Could not check for a new version. Check the internet connection.'
     return {'current': VERSION, 'newer': state['version'], 'notes': state['notes'], 'error': state['error']}
 
+def news(since=None):
+    """What changed, newest first, from CHANGELOG.md."""
+    here = os.path.dirname(os.path.abspath(__file__)); p = next((x for x in (os.path.join(here, 'CHANGELOG.md'), os.path.join(here, '..', 'CHANGELOG.md')) if os.path.exists(x)), None)
+    out = []
+    if p:
+        with open(p, encoding='utf-8') as f:
+            for l in f:
+                m = re.match(r'## (\d+\.\d+\.\d+)(?: - (.+))?', l)
+                if m: out.append({'version': m[1], 'date': (m[2] or '').strip(), 'items': []})
+                elif l.startswith('- ') and out: out[-1]['items'].append(l[2:].strip())
+    return [v for v in out if num(v['version']) <= num(VERSION) and (since is None or num(v['version']) > num(since))]
+
 def install():
     if not state['version']: raise ValueError('There is no newer version.')
     if not (state['url'].startswith(f'https://github.com/{REPO}/') or 'RECIPEBOX_UPDATE_API' in os.environ): raise ValueError('The update came from an unexpected place, so it was not installed.')

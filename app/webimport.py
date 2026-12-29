@@ -46,6 +46,11 @@ def _steps(x):
 
 NUT = [('calories', ''), ('fatContent', ' Fat'), ('saturatedFatContent', ' Saturated Fat'), ('proteinContent', ' Protein'), ('carbohydrateContent', ' Carbohydrate'),
        ('fiberContent', ' Dietary Fiber'), ('sugarContent', ' Sugar'), ('cholesterolContent', ' Cholesterol'), ('sodiumContent', ' Sodium')]
+def _time(x):
+    m = re.fullmatch(r'P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:[\d.]+S)?', str(x or '').strip().upper())
+    if not m: return ''
+    t = int(m[1] or 0) * 1440 + int(m[2] or 0) * 60 + int(m[3] or 0); h, n = divmod(t, 60)
+    return ' '.join(v for v in (f"{h} hour{'s' if h > 1 else ''}" if h else '', f"{n} minute{'s' if n > 1 else ''}" if n else '') if v)
 def _first(x): return clean(x[0] if isinstance(x, list) and x else x if not isinstance(x, (list, dict)) else '')
 
 def from_data(d):
@@ -53,6 +58,8 @@ def from_data(d):
     y = d.get('recipeYield'); y = y if isinstance(y, list) else [y]
     r['servings'] = max((clean(v) for v in y if v), key=len, default='')
     r['category'] = _first(d.get('recipeCategory')).split(',')[0]
+    r['time'] = _time(d.get('totalTime')) or _time(d.get('cookTime'))
+    au = d.get('author'); au = au[0] if isinstance(au, list) and au else au; r['author'] = _first(au.get('name') if isinstance(au, dict) else au)[:80]
     ing = d.get('recipeIngredient') or d.get('ingredients') or []
     if isinstance(ing, str): ing = clean(ing).split('\n')
     r['ingredients'] = [P.parse_line(clean(i)) for i in ing if isinstance(i, str) and clean(i)]

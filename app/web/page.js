@@ -2,7 +2,7 @@
 const FONTS={Arial:'Arial,"Liberation Sans",sans-serif',Garamond:'"EB Garamond",Garamond,serif','Slab':'"Zilla Slab",serif',Typewriter:'"Courier Prime",monospace',Handwriting:'"Patrick Hand",cursive','Easy to read':'Hyper,Verdana,sans-serif'};
 const G='#3f5a1f';
 const STYLES={
- grandpa:{name:'Like Grandpa’s',layout:3,cls:'',t:{font:'Arial',size:2.3,color:G,bold:1,align:'center'},i:{font:'Garamond',size:1.12,color:G,italic:1},d:{font:'Arial',size:1,color:'#111111'},mark:G,ing:30,gap:1.15,ig:.12},
+ classic:{name:'Classic',layout:3,cls:'',t:{font:'Arial',size:2.3,color:G,bold:1,align:'center'},i:{font:'Garamond',size:1.12,color:G,italic:1},d:{font:'Arial',size:1,color:'#111111'},mark:G,ing:30,gap:1.15,ig:.12},
  cookbook:{name:'Cookbook',layout:2,cls:'num',t:{font:'Garamond',size:2.9,color:'#7a1f2b',align:'left'},i:{font:'Garamond',size:1.12,color:'#222222'},d:{font:'Garamond',size:1.12,color:'#222222'},mark:'#7a1f2b',ing:33,gap:.7,ig:.25},
  card:{name:'Recipe card',layout:2,cls:'lines',t:{font:'Typewriter',size:1.7,color:'#1b2a4a',bold:1,align:'left'},i:{font:'Typewriter',size:.98,color:'#1b2a4a'},d:{font:'Typewriter',size:.98,color:'#1b2a4a'},mark:'#b3261e',ing:38,gap:.6,ig:.15},
  large:{name:'Large print',layout:2,cls:'box num',t:{font:'Easy to read',size:1.9,color:'#000000',bold:1,align:'left'},i:{font:'Easy to read',size:1,color:'#000000',bold:1},d:{font:'Easy to read',size:1,color:'#000000'},mark:'#8a1c14',ing:38,gap:.7,ig:.35,boost:1.45},
@@ -16,6 +16,17 @@ function unitText(u,a){return !u?'':num(a)>1?(PL[u]||(/s$/.test(u)?u:u+'s')):u}
 const qty=i=>[i.amount,unitText(i.unit,i.amount)].filter(Boolean).join(' ');
 const ingText=i=>[qty(i),i.item].filter(Boolean).join(' ');
 
+/* --- amounts for half, double and triple --- */
+const MULTS=[[.5,'Half'],[1,'Regular'],[2,'Double'],[3,'Triple']];
+function parseNum(s){s=s.trim();const m=s.match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);return m?(+m[1]||0)+m[2]/m[3]:/^\d*\.?\d+$/.test(s)?+s:NaN}
+function showNum(x){const w=Math.floor(x+1e-9),f=x-w;if(f<.02)return String(w);if(f>.98)return String(w+1);
+  for(const d of[2,3,4,6,8,16])for(let n=1;n<d;n++)if(Math.abs(f-n/d)<.008)return(w?w+' ':'')+n+'/'+d;return String(Math.round(x*100)/100)}
+const times=(s,m)=>{const p=String(s).split(/\s*-\s*/).map(parseNum);return p.some(isNaN)||!s?s:p.map(x=>showNum(x*m)).join('-')};
+function batch(r,m){if(m===1)return r;const y=String(r.servings||'').match(/^(\D*)(\d[\d\s\/.]*(?:-\s*\d+)?)(.*)$/s);
+  return{...r,batch:{.5:'Half batch.',2:'Double batch.',3:'Triple batch.'}[m],servings:y?y[1]+times(y[2].trim(),m)+(/^\s/.test(y[3])||!y[3]?'':' ')+y[3]:r.servings,ingredients:r.ingredients.map(i=>({...i,amount:times(i.amount,m)}))}}
+function historyText(r){const o=[];if(r.author)o.push('Recipe by '+r.author+(r.made?', '+r.made:''));else if(r.made)o.push('First made '+r.made);
+  const e=(r.editors||[]).filter(x=>x.name);if(e.length)o.push('Changed by '+e.map(x=>x.name+(x.date&&e.length<5?` (${x.date})`:'')).join(', '));else if(r.updated)o.push('Last changed '+r.updated);return o.length?o.join('. ')+'.':''}
+const mineSize=k=>k.size==='custom'&&typeof opt==='function'?opt('papers').find(p=>p.w===(+k.w||5)&&p.h===(+k.h||7)):undefined;
 function yieldText(s){s=String(s).replace(/^(serves|makes|yields?:?)\s+/i,'').trim();const m=s.match(/^([\d\s\-–to]+?)\s*(servings?|people|persons?)?$/i);return m?'Serves '+m[1].trim():'Makes '+s}
 
 /* --- which ingredients does each step mention? --- */
@@ -45,10 +56,10 @@ function markStep(text,ph,items,seen,k){
   return o+esc(text.slice(at))}
 
 /* --- look --- */
-const defLook=()=>({style:'grandpa',size:'letter',marks:false,nums:false,amounts:false,cut:true,t:{},i:{},d:{}});
+const defLook=()=>({style:'classic',size:'letter',marks:false,nums:false,amounts:false,cut:true,t:{},i:{},d:{}});
 function dims(k){if(k.size!=='custom')return SIZES[k.size]||SIZES.letter;
   const w=Math.min(11,Math.max(2.5,+k.w||5)),h=Math.min(17,Math.max(2,+k.h||7)),a=Math.sqrt(w*h);return{w,h,m:Math.min(.75,a*.075),base:a>8?12.5:a>5.5?11.5:10.5,min:a>8?9:a>5.5?8.5:7.5}}
-function css(k,pt){const s=STYLES[k.style]||STYLES.grandpa,z=dims(k),v={},m=k.margin??z.m;
+function css(k,pt){const s=STYLES[k.style]||STYLES.classic,z=dims(k),v={},m=k.margin??z.m;
   const small=z.w<7;
   for(const [p,a] of [['t','t'],['i','i'],['d','d']]){const c={...s[p],...k[p]};
     let f=(c.size||1)*(k[p].scale||1);if(p==='t'&&small)f=1+(f-1)*.62;
@@ -57,7 +68,7 @@ function css(k,pt){const s=STYLES[k.style]||STYLES.grandpa,z=dims(k),v={},m=k.ma
   return{style:Object.entries(v).map(([a,b])=>`${a}:${b.replace?b.replace(/"/g,"'"):b}`).join(';')+`;width:${z.w}in;height:${z.h}in;font-size:${pt}pt`,m,top:(s.top||0)}}
 /* part: {ing:[from,to], steps:[from,to], last:bool, first:bool} */
 function pageHTML(r,k,pt,part,ctx){
-  const s=STYLES[k.style]||STYLES.grandpa,z=dims(k),c=css(k,pt),ed=ctx.edit?' contenteditable="plaintext-only" spellcheck="false"':'';
+  const s=STYLES[k.style]||STYLES.classic,z=dims(k),c=css(k,pt),ed=ctx.edit?' contenteditable="plaintext-only" spellcheck="false"':'';
   const ings=r.ingredients.slice(...part.ing),steps=r.steps.slice(...part.steps),wide=z.w>=7;
   const nut=part.last&&r.nutrition,note=part.last&&r.notes,side=nut&&s.layout===3&&wide;
   const seen=new Set;r.steps.slice(0,part.steps[0]).forEach(t=>find(t,ctx.ph).forEach(h=>seen.add(h.n)));
@@ -66,12 +77,13 @@ function pageHTML(r,k,pt,part,ctx){
   const iw=k.ing??s.ing,twoCol=s.layout>1&&il&&(steps.length||note);
   const g=twoCol?(side?`${iw*.8}fr ${(100-iw)*.75}fr 23fr`:`minmax(0,${iw}fr) minmax(0,${100-iw}fr)`):'minmax(0,1fr)';
   const nu=nut?`<div class="nu${side?'':' full'}" data-k="u"${ed}>${esc(r.nutrition)}</div>`:'';
-  return `<div class="pg ${s.cls}${k.marks?' clr':''}" style="${esc(c.style)}"><div class="in" style="inset:${c.m+c.top}in ${c.m}in ${c.m}in"><h1 class="pt"${part.first?` data-k="t"${ed}`:' style="font-size:1.25em"'}>${esc(r.title||'Untitled recipe')}${part.first?'':', continued'}</h1>${part.first&&r.servings?`<div class="srv">${esc(yieldText(r.servings))}</div>`:''}<div class="bd" style="grid-template-columns:${g}">${il}${!twoCol&&il&&steps.length?'<div style="height:.7em"></div>':''}${steps.length||note?dl:''}${nu}</div></div></div>`}
+  const hs=part.last&&(typeof opt!=='function'||opt('printHistory'))?historyText(r):'';
+  return `<div class="pg ${s.cls}${k.marks?' clr':''}" style="${esc(c.style)}"><div class="in" style="inset:${c.m+c.top}in ${c.m}in ${c.m}in"><h1 class="pt"${part.first?` data-k="t"${ed}`:' style="font-size:1.25em"'}>${esc(r.title||'Untitled recipe')}${part.first?'':', continued'}</h1>${part.first&&(r.servings||r.time||r.batch)?`<div class="srv">${esc([r.batch,r.servings&&yieldText(r.servings)+(r.time?'.':''),r.time&&'Takes '+r.time+(r.servings?'.':'')].filter(Boolean).join(' '))}</div>`:''}<div class="bd" style="grid-template-columns:${g}">${il}${!twoCol&&il&&steps.length?'<div style="height:.7em"></div>':''}${steps.length||note?dl:''}${nu}</div>${hs?`<div class="hs">${esc(hs)}</div>`:''}</div></div>`}
 let bench;
 function fits(h){if(!bench){bench=document.createElement('div');bench.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden';document.body.append(bench)}
   bench.innerHTML=h;const e=bench.querySelector('.in');return e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1}
 function layout(r,k,edit){
-  const s=STYLES[k.style]||STYLES.grandpa,z=dims(k),ctx={edit,ph:phrases(r.ingredients)};
+  const s=STYLES[k.style]||STYLES.classic,z=dims(k),ctx={edit,ph:phrases(r.ingredients)};
   r={...r,ingredients:r.ingredients.filter(x=>x.item||x.amount),steps:r.steps.filter(x=>x.trim())};ctx.ph=phrases(r.ingredients);
   const I=r.ingredients.length,S=r.steps.length,one={ing:[0,I],steps:[0,S],first:true,last:true};
   const max=z.base*(s.boost||1),min=z.min*(s.boost?1.2:1);let pt=k.pt;

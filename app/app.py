@@ -1,5 +1,5 @@
 """Recipe Box: a small local app. Runs only on this computer (127.0.0.1)."""
-import os, sys, json, re, time, uuid, shutil, threading, zipfile, subprocess, webbrowser, mimetypes, html
+import os, sys, json, re, time, uuid, shutil, threading, zipfile, subprocess, webbrowser, mimetypes, html, base64, io
 import urllib.request
 from datetime import date
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, 'lib')]
 import rparser as P, scan as S
 
-import webimport as W, updater as U, feedback as F
+import webimport as W, updater as U, feedback as F, family as Y
 from version import VERSION
 
 PORT = int(os.environ.get('RECIPEBOX_PORT', 8737))
@@ -25,7 +25,7 @@ MINE, APP = os.path.join(DATA, 'My Recipes'), os.path.join(DATA, 'App data')   #
 PROGRAM = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(HERE)
 REC, OLD, DEL, BAK, SAVED, NOTES = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback'))
 FOUND, SET, REJ = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json'))
-lock = threading.Lock(); idle = 0; job = None
+lock = threading.RLock(); idle = 0; job = None
 
 def jload(p, d=None):
     try:
@@ -46,13 +46,36 @@ def setup():
             if os.path.exists(os.path.join(DATA, n)): os.replace(os.path.join(DATA, n), os.path.join(APP, n))
     first = not os.path.isdir(REC)
     for d in (REC, OLD, DEL, BAK, SAVED, NOTES, MINE): os.makedirs(d, exist_ok=True)
-    if first:
-        for r in jload(os.path.join(HERE, 'starter.json'), []): save(r)
-    b = os.path.join(BAK, f'recipes {date.today()}.zip')
-    if not os.path.exists(b) and os.listdir(REC):
-        with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as z:
-            for f in os.listdir(REC): z.write(os.path.join(REC, f), f)
-        for f in sorted(x for x in os.listdir(BAK) if x.endswith('.zip'))[:-30]: os.remove(os.path.join(BAK, f))
+    if first: option(seen=VERSION)                         # a new install has nothing to catch up on
+    backup()
+
+def option(**new):
+    with lock:
+        st = jload(SET, {}) or {}
+        if new: st.update(new); jsave(SET, st)
+        return st
+
+def backup():
+    """One zip a day here, and a second copy wherever Settings says."""
+    n = f'recipes {date.today()}.zip'; b = os.path.join(BAK, n)
+    if os.listdir(REC):
+        t = b + '.tmp'
+        with zipfile.ZipFile(t, 'w', zipfile.ZIP_DEFLATED) as z:
+            for f in os.listdir(REC):
+                if f.endswith('.json'): z.write(os.path.join(REC, f), f)
+        os.replace(t, b)
+        trim(BAK)
+    to = option().get('backupTo')
+    if to and os.path.exists(b):
+        try:
+            d = os.path.join(to, 'Recipe Box backups'); os.makedirs(d, exist_ok=True); shutil.copy2(b, os.path.join(d, n)); trim(d); option(backupError='', backupLast=int(time.time()))
+        except OSError: option(backupError='The second backup could not be saved. Is that drive plugged in?')
+def trim(d):
+    for f in sorted(x for x in os.listdir(d) if re.fullmatch(r'recipes \d{4}-\d\d-\d\d\.zip', x))[:-30]: os.remove(os.path.join(d, f))
+def backup_places():
+    out = [{'path': p, 'name': 'OneDrive'} for p in {os.environ.get('OneDrive') or os.environ.get('OneDriveConsumer')} if p and os.path.isdir(p)]
+    here = os.path.splitdrive(os.path.abspath(DATA))[0].lower()
+    return out + [{'path': d['path'], 'name': f"{d['name']} ({d['path']})"} for d in S.drives() if d['kind'] in ('Hard drive', 'USB or removable', 'Network drive', 'Folder') and (sys.platform != 'win32' or os.path.splitdrive(d['path'])[0].lower() != here)]
 
 def gone(r):
     f = os.path.join(MINE, os.path.basename((r or {}).get('file') or '?'))
@@ -74,22 +97,61 @@ def readable(r):
 def recipes():
     out = [jload(os.path.join(REC, f)) for f in os.listdir(REC) if f.endswith('.json')]
     return sorted((r for r in out if r), key=lambda r: r['title'].lower())
-def save(r):
-    r['id'] = rid(r.get('id') or uuid.uuid4().hex[:12]); p = os.path.join(REC, r['id'] + '.json')
+CORE = ('title', 'servings', 'time', 'ingredients', 'steps', 'notes')
+def today(): d = date.today(); return f'{d:%B} {d.day}, {d.year}'
+def save(r, by_hand=False):
+    """by_hand: a person changed it on screen, so note who and when."""
+    r['id'] = rid(r.get('id') or uuid.uuid4().hex[:12]); p = os.path.join(REC, r['id'] + '.json'); noted = False
+    if not isinstance(r.get('title'), str) or not isinstance(r.get('ingredients'), list) or not isinstance(r.get('steps'), list): raise ValueError('That is not a recipe.')
     with lock:
-        if os.path.exists(p):                              # keep one earlier copy per day
+        old = jload(p)
+        if by_hand:
+            r['family'] = old.get('family') if old else family.base(r['id'])
+            r['created'] = (old or {}).get('created') or (0 if r['family'] else int(time.time()))
+            was = old or (family.box['recipes'].get(r['id']) or {}).get('data'); o = option()
+            if was and o.get('track', True) and time.time() - r['created'] > 43200 and any(Y.shared(was)[k] != Y.shared(r)[k] for k in CORE):
+                r['updated'] = today(); noted = True; me = (o.get('me') or '').strip()
+                if me:
+                    E = [e for e in r.get('editors') or [] if isinstance(e, dict)]; hit = next((e for e in E if (e.get('name') or '').lower() == me.lower()), None)
+                    if hit: hit['date'] = today()
+                    else: E.append({'name': me, 'date': today()})
+                    r['editors'] = E
+        if old:                                            # keep one earlier copy per day
             o = os.path.join(OLD, f"{r['id']} {date.today()}.json")
             if not os.path.exists(o): shutil.copy2(p, o)
-        r['file'] = (jload(p, {}) or {}).get('file', ''); readable(r)
+        r['file'] = (old or {}).get('file', ''); readable(r)
         r['changed'] = int(time.time()); jsave(p, r)
-    return r
+    return {**r, 'noted': noted}
+
+family = None
+def bring_in(raw, name):
+    """Recipes from a file this app saved, or from one of its backups."""
+    got = []
+    try:
+        if raw[:2] == b'PK':
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                for i in z.infolist()[:5000]:
+                    if i.filename.endswith('.json') and i.file_size < 2_000_000: got.append(json.loads(z.read(i)))
+        else:
+            d = json.loads(raw.decode('utf-8-sig')); got = d if isinstance(d, list) else [d]
+        got = [g for g in got if isinstance(g, dict) and isinstance(g.get('ingredients'), list) and g.get('title')]
+    except (ValueError, zipfile.BadZipFile): got = []
+    if not got: raise ValueError('No Recipe Box recipes were found in that file.')
+    have = {Y.mark(r) for r in recipes()}; n = 0; ids = {r['id'] for r in recipes()}
+    for g in got:
+        if Y.mark(g) in have: continue
+        r = {**Y.tidy(g), 'created': int(time.time())}
+        if isinstance(g.get('unsure'), list): r['unsure'] = [str(u)[:500] for u in g['unsure'][:20]]
+        if re.fullmatch(r'[a-z0-9]{6,40}', str(g.get('id') or '')) and g['id'] not in ids: r['id'] = g['id']; r['family'] = family.base(r['id'])
+        save(r); n += 1
+    return {'added': n, 'same': len(got) - n}
 
 def decide(n, status, recipe=None):
     f = job.found[int(n)]; no = set(jload(REJ, []))
     if recipe: f['recipe'] = recipe; f['title'] = recipe.get('title') or f['title']
     if status == 'accepted' and f['status'] != 'accepted':
         if not f.get('recipe'): raise ValueError('Preview this one first so it can be read.')
-        f['recipeId'] = save({**f['recipe'], 'found': f['hash'], 'source': f['path']})['id']
+        f['recipeId'] = save({**f['recipe'], 'found': f['hash'], 'source': f['path'], 'created': int(time.time())})['id']
     if status != 'accepted' and f.get('recipeId'):
         p = f.pop('recipeId') + '.json'
         if os.path.exists(os.path.join(REC, p)): gone(jload(os.path.join(REC, p))); os.replace(os.path.join(REC, p), os.path.join(DEL, p))
@@ -100,26 +162,42 @@ def api(path, q):
     global job
     if path == 'ping': return {}
     if path == 'recipes': return recipes()
-    if path == 'save': return save(q)
+    if path == 'save': return save(q, True)
     if path == 'delete':
         f = rid(q['id']) + '.json'; gone(jload(os.path.join(REC, f))); os.replace(os.path.join(REC, f), os.path.join(DEL, f)); return {}
     if path == 'restore':
         f = rid(q['id']) + '.json'; os.replace(os.path.join(DEL, f), os.path.join(REC, f)); save(jload(os.path.join(REC, f))); return {}
     if path == 'settings':
-        st = jload(SET, {}) or {}
         if 'feedbackLink' in q:
             q['feedbackLink'] = q['feedbackLink'].strip()
             if q['feedbackLink'] and not F.valid(q['feedbackLink']): raise ValueError('That is not a Discord webhook link.')
-        if q: st.update(q); jsave(SET, st)
-        link = st.pop('feedbackLink', '')                  # never sent back to the page
-        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': bool(link)}
+        if q.get('familyLink'):
+            q['familyLink'] = q['familyLink'].strip().rstrip('/')
+            if not (q.get('me') or '').strip(): raise ValueError('Type your name first, so the family knows who you are.')
+            Y.call(q['familyLink'], '/v1/recipes?after=999999999')     # make sure it works before keeping it
+        if 'backupTo' in q and q['backupTo'] and not os.path.isdir(q['backupTo']): raise ValueError('That folder was not found.')
+        was = option().get('familyLink'); st = dict(option(**q))
+        if 'familyLink' in q and q['familyLink'] != was: family.forget()
+        if q.get('backupTo'): backup(); st = dict(option())
+        sends = bool(st.pop('feedbackLink', '')); joined = bool(st.pop('familyLink', ''))     # neither link goes back to the page
+        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': sends, 'joined': joined}
+    if path == 'places': return backup_places()
+    if path == 'family': return family.status()
+    if path == 'family/sync': threading.Thread(target=family.sync, args=(q.get('open', ''),), daemon=True).start(); return {}
+    if path == 'family/versions': return Y.call(option().get('familyLink'), f"/v1/recipes/{rid(q['id'])}/versions")
+    if path == 'import': return bring_in(base64.b64decode(q['data']), q.get('name', ''))
+    if path == 'news': return U.news(None if q.get('all') else option().get('seen', '1.0.0'))
     if path == 'web': return W.get(q['url'])
-    if path == 'update': return U.check(q.get('force'))
-    if path == 'update/install': return U.install()
+    if path == 'update':
+        u = U.check(q.get('force')); u['auto'] = bool(u['newer']) and option().get('autoUpdate', True) and option().get('tried') != u['newer']
+        return u
+    if path == 'update/install':
+        option(tried=U.state['version'])                   # if it does not work, do not try again on every start
+        return U.install()
     if path == 'feedback':
         if not q.get('text', '').strip(): raise ValueError('Type a few words first.')
         d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''))
-        left = F.send_waiting(NOTES, (jload(SET, {}) or {}).get('feedbackLink', ''))
+        left = F.send_waiting(NOTES, option().get('feedbackLink', ''))
         return {'sent': left == 0, 'folder': d}
     if path == 'line': return P.parse_line(q['text'])
     if path == 'parse':
@@ -170,6 +248,10 @@ class H(BaseHTTPRequestHandler):
         if not s.ok_host(): return s.out(403, b'{}')
         u = urllib.request.unquote(s.path.split('?')[0])
         if u == '/': return s.file(WEB, 'index.html')
+        if u == '/export':
+            b = json.dumps([{**Y.tidy(r), 'id': r['id']} for r in recipes()], indent=1, ensure_ascii=False).encode()
+            s.send_response(200); s.send_header('Content-Type', 'application/json'); s.send_header('Content-Disposition', f'attachment; filename="My recipes {date.today()}.json"')
+            s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b); return
         if u == '/hello': return s.out(200, b'recipe-box ' + VERSION.encode())
         m = re.fullmatch(r'/found/(\d+)', u)
         if m and job and int(m[1]) < len(job.found) and job.found[int(m[1])]['type'] == 'picture':
@@ -196,18 +278,22 @@ def window():
             if base and os.path.exists(p): subprocess.Popen([p, '--app=' + url, '--start-maximized']); return
     webbrowser.open(url)
 
+def start():
+    global family
+    setup(); family = Y.Family(os.path.join(APP, 'family.json'), recipes, save, lambda: uuid.uuid4().hex[:12], option)
+
 def main():
-    global idle, job
+    global idle, job, family
     try:
         if urllib.request.urlopen(f'http://127.0.0.1:{PORT}/hello', timeout=2).read().startswith(b'recipe-box'): return window()
     except OSError: pass
-    setup()
+    start()
     if os.path.exists(FOUND): job = S.Scan.saved(jload(FOUND, []))
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    threading.Thread(target=lambda: F.send_waiting(NOTES, (jload(SET, {}) or {}).get('feedbackLink', '')), daemon=True).start()
+    threading.Thread(target=lambda: F.send_waiting(NOTES, option().get('feedbackLink', '')), daemon=True).start()
     if '--updated' not in sys.argv: window()                # after an update the open window reconnects by itself
-    while idle < 20 or (job and job.running): time.sleep(30); idle += 1   # quits about 10 minutes after the window closes
+    while idle < 20 or (job and job.running) or Y.state['busy']: time.sleep(30); idle += 1   # quits about 10 minutes after the window closes
 
 if __name__ == '__main__':
     try: main()
