@@ -2,6 +2,14 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.12.0 - 2026-12-29
+- Recipes from links are read much more carefully. Ingredients, parts such as a sauce or a filling, and directions are kept apart, and talk about channels and music is left out.
+- Recipe Box can use what is said in a video. It reads the closed captions when the page has them, or you can paste a transcript or choose a video you saved.
+- "Check it against the video" compares the two, fills in missing amounts, and tells you where they differ.
+- If your family has a server, it reads each post a second time. When both readings match on every amount, Recipe Box says so.
+- Pins now use the list of ingredients on the pin when the website cannot be read.
+- Filter your recipes by where they came from: any link, a post or video, a website, or one app such as Pinterest.
+
 ## 1.11.0 - 2026-12-29
 - Send feedback now reaches the person who runs your family's server, from computers and phones. Before you send, "What else is sent" shows exactly what goes with it.
 - On a phone you can add a picture to your feedback.

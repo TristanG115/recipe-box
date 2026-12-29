@@ -5,6 +5,8 @@
   // the web version, for phones and browsers. Cloudflare serves these files itself, for free.
   "assets": { "directory": "./public" },
   "d1_databases": [{ "binding": "DB", "database_name": "family-recipes" }],
+  // a second reading of posts, and hearing what is said in a video. The free plan includes some use every day.
+  "ai": { "binding": "AI" },
   // kitchen timers, so a phone can be told even when it is closed
   "durable_objects": { "bindings": [{ "name": "TIMERS", "class_name": "KitchenTimer" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["KitchenTimer"] }]

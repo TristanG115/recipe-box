@@ -4,7 +4,7 @@
 // Every save of a recipe is a new version, and versions are never changed.
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
-import { KitchenTimer, getPage, pushKeys, pushHost, food, canNote, sendNote } from './extras.js';
+import { KitchenTimer, getPage, pushKeys, pushHost, food, canNote, sendNote, canAI, readPost, listen } from './extras.js';
 export { KitchenTimer };
 const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 6;
 const PIC_SIZE = 900_000, PICS_PER_RECIPE = 30, PICS_PER_FAMILY = 800;      // the free database holds 500 MB
@@ -171,7 +171,7 @@ async function handle(req, env) {
   if (!p.startsWith('/v2/')) return fail(404, 'Not found');
   const text = req.body ? await req.text() : '';
   const pic = p.match(/^\/v2\/recipes\/([a-z0-9]{6,40})\/pictures\/([0-9a-f]{32})$/);        // a picture travels as plain base64 text, not JSON
-  if (text.length > (pic ? PIC_SIZE : p === '/v2/feedback' ? PIC_SIZE + 20_000 : p.startsWith('/v2/shelf/') ? SHELF_SIZE : MAX_SIZE)) return fail(413, 'That is too long to share.');
+  if (text.length > (pic ? PIC_SIZE : p === '/v2/feedback' ? PIC_SIZE + 20_000 : p === '/v2/listen' ? 1_500_000 : p.startsWith('/v2/shelf/') ? SHELF_SIZE : MAX_SIZE)) return fail(413, 'That is too long to share.');
   let b = {}; if (text && !pic) { try { b = JSON.parse(text); } catch { return fail(400, 'That could not be read.'); } if (!b || typeof b !== 'object') return fail(400, 'That could not be read.'); }
   // a timer is known only to the phone that made it, so its long random name is enough to stop it
   if (post && p === '/v2/timers/stop') { if (env.TIMERS && /^[A-Za-z0-9_-]{22,60}$/.test(b.id || '')) await env.TIMERS.get(env.TIMERS.idFromName(b.id)).fetch('https://timer/', { method: 'POST', body: '{"stop":true}' }); return json({}); }
@@ -236,12 +236,21 @@ async function handle(req, env) {
   const top = await creatorOf(db, F), creator = top === me.id, paused = !!await db.prepare('SELECT 1 FROM paused WHERE family = ?1').bind(F).first();
   if (get && p === '/v2/me') {
     await finishClosing(db); const c = await db.prepare('SELECT until FROM closing WHERE family = ?1').bind(F).first();
-    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) ? 2 : 0 });
+    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) ? 2 : 0, ai: canAI(env) });
   }
   // a few things are limited to so many a day for each person, so a stolen key could not be used to bother anyone else
   const spare = async (what, max) => { const id = `${what}:${me.id}${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
   if (post && p === '/v2/page') { if (!await spare('page', 150)) return fail(429, 'That is a lot of websites for one day. Try again tomorrow.'); const r = await getPage(env, clean(b.url, 2000)); return r.res || fail(r.status, r.error, { blocked: r.blocked }); }
   if (get && p === '/v2/food') return json(await spare('food', 100) ? await food(env, clean(url.searchParams.get('q'), 80)) : { wait: true, foods: [] });
+  // reading a post a second time, and hearing what is said in a video. The day's limits are for the whole server, so it stays inside what Cloudflare gives for free.
+  const shared = async (what, max) => { const id = `${what}:all${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
+  if (post && (p === '/v2/read' || p === '/v2/listen')) {
+    if (!canAI(env)) return fail(404, 'This server cannot do that yet.'); const ear = p === '/v2/listen', used = 'That is all for today. It works again tomorrow.';
+    if (ear ? !/^[A-Za-z0-9+/]{200,}=*$/.test(b.audio || '') : !clean(b.written, 9000) && !clean(b.spoken, 15000)) return fail(400, 'There is nothing to read.');
+    if (!await spare(ear ? 'ear' : 'read', ear ? 40 : 40) || !await shared(ear ? 'ear' : 'read', ear ? 100 : 220)) return fail(429, used);
+    const r = ear ? await listen(env, b.audio) : await readPost(env, String(b.written || '').slice(0, 7000), String(b.spoken || '').slice(0, 12000));
+    return r.text != null ? json({ text: r.text }) : fail(r.full ? 429 : 502, r.full ? used : 'That did not work this time.');
+  }
   if (post && p === '/v2/feedback') {
     const image = String(b.image || ''), info = [b.info, b.screen && 'Screen: ' + clean(b.screen, 200)].filter(Boolean).join('\n').slice(0, 3000);      // "screen" is from version 1.9 and 1.10 on a phone
     if (!canNote(env)) return fail(404, 'Feedback is not set up on this server.'); if (!clean(b.text, 4000)) return fail(400, 'Type a few words first.'); if (image && !/^(\/9j\/|iVBOR)[A-Za-z0-9+/]+=*$/.test(image)) return fail(400, 'That picture could not be read.');

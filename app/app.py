@@ -344,9 +344,9 @@ def save(r, by_hand=False):
     return {**r, 'noted': noted, 'logged': logged}
 
 families = []
-def by_family():
-    """The first family whose server passes feedback on."""
-    f = next((f for f in families if next((c for c in confs() if c['id'] == f.id), {}).get('feedback')), None); return f and (lambda q: f.ask('/v2/feedback', q))
+def by_family(can='feedback', path='/v2/feedback'):
+    """Asks the first family whose server can do this."""
+    f = next((f for f in families if next((c for c in confs() if c['id'] == f.id), {}).get(can)), None); return f and (lambda q: f.ask(path, q))
 def confs(): return option().get('families') or []
 def conf(id): return next((c for c in confs() if c['id'] == id), {})
 def change(id, **new):
@@ -393,7 +393,7 @@ def family_status():
             if i in got: got[i]['fams'].append(f.id)
             else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
     return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
-            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock')}, 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai')}, 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
 def family_do(q):
     f = next((f for f in families if f.id == q.get('family')), None)
     if not f: raise ValueError('You are not in that family.')
@@ -566,6 +566,10 @@ def api(path, q):
         option(tried=U.state['version'])                   # if it does not work, do not try again on every start
         return U.install()
     if path == 'update/older': return [{'version': x['version'], 'date': x['date']} for x in U.older()]
+    if path in ('post/read', 'post/listen'):
+        do = by_family('ai', '/v2/' + path[5:])
+        if not do: raise ValueError('Your family\u2019s server cannot do that yet.')
+        return do({k: q[k] for k in ('written', 'spoken', 'audio') if q.get(k)})
     if path == 'feedback':
         if not q.get('text', '').strip(): raise ValueError('Type a few words first.')
         d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''), str(q.get('info') or ''))

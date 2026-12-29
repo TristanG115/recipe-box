@@ -48,7 +48,7 @@ def call(host, path, body=None, key='', method=None, more=None):
     q = urllib.request.Request(host + path, (body if pic else json.dumps(body)).encode() if body is not None else None, method=method or ('POST' if body is not None else 'GET'),
         headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/' + VERSION, **(more or {})})
     try:
-        with urllib.request.urlopen(q, timeout=20) as f: return f.read(1_000_000).decode('ascii', 'replace') if pic and body is None else json.load(f)
+        with urllib.request.urlopen(q, timeout=90 if path in ('/v2/read', '/v2/listen') else 20) as f: return f.read(1_000_000).decode('ascii', 'replace') if pic and body is None else json.load(f)
     except urllib.error.HTTPError as e:
         try: d = json.load(e)
         except ValueError: d = {}
@@ -208,7 +208,7 @@ class Family:
         s.env.save_shelf(st); s.keep()
     def sync(s, skip=''):
         try:
-            d = s.ask('/v2/me'); s.env.change(s.id, name=str(d['family']['name'])[:60], role=d['role'], admin=d['admin'], me=str(d['me'])[:60], creator=bool(d.get('creator')), server=int(d.get('server') or 2), mail=bool(d.get('mail')), lock=bool(d.get('lock')), closing=str(d.get('closing') or '')[:40], paused=bool(d.get('paused')), timers=bool(d.get('timers')), feedback=d.get('feedback') == 2)
+            d = s.ask('/v2/me'); s.env.change(s.id, name=str(d['family']['name'])[:60], role=d['role'], admin=d['admin'], me=str(d['me'])[:60], creator=bool(d.get('creator')), server=int(d.get('server') or 2), mail=bool(d.get('mail')), lock=bool(d.get('lock')), closing=str(d.get('closing') or '')[:40], paused=bool(d.get('paused')), timers=bool(d.get('timers')), feedback=d.get('feedback') == 2, ai=d.get('ai') is True)
             s.pull()
             if (d.get('server') or 2) >= 3: s.bin()
             s.settle(skip); pics = (d.get('server') or 2) >= 4; no = s.pictures(True) if pics else ''

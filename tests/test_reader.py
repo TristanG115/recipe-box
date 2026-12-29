@@ -34,7 +34,7 @@ def test_lines(read):
 POSTS = {
  'one long line': ('This lemon chicken is SO good! \U0001f60d Ingredients 2 lbs chicken thighs Olive oil 1 (15oz) can chickpeas, drained 1/2 tsp salt Salt & pepper to taste Instructions Heat the oven to 400 degrees. Bake for 35 minutes until golden. Follow @someone for more recipes! #dinner', 'Lemon chicken', ['chicken thighs', 'Olive oil', '(15oz) can chickpeas, drained', 'salt', 'Salt & pepper to taste'], ['Heat the oven to 400 degrees.', 'Bake for 35 minutes until golden.']),
  'emoji': ('9K likes, 40 comments - baker on May 3, 2026: "Banana loaf \U0001f34c\n\nsave this for later!\n\nIngredients:\n\U0001f9c8 1/2 cup butter\n\U0001f34c 3 bananas\n\nMethod:\n1\ufe0f\u20e3 Mash it.\n2\ufe0f\u20e3 Bake for 50 min.\n\nTag a friend!\n#baking".', 'Banana loaf', ['butter', 'bananas'], ['Mash it.', 'Bake for 50 min.']),
- 'no titles': ('Dinner made easy! 1 lb pork 1 onion, minced 4 cloves garlic 1/4 cup oil 1 can tomatoes Throw this together and bake until bubbly. #easy', 'Untitled recipe', ['pork', 'onion, minced', 'garlic', 'oil', 'tomatoes'], ['Throw this together and bake until bubbly.']),
+ 'no titles': ('Dinner made easy! 1 lb pork 1 onion, minced 4 cloves garlic 1/4 cup oil 1 can tomatoes Throw this together and bake until bubbly. #easy', 'Dinner made easy', ['pork', 'onion, minced', 'garlic', 'oil', 'tomatoes'], ['Throw this together and bake until bubbly.']),
  'amount last': ('Ingredients:\n\u25cf Milk - 250 ml\n\u25cf Flour - 450 g\nInstructions:\n00:10 Mix it.\n01:20 Bake for 30 minutes.', 'Untitled recipe', ['Milk', 'Flour'], ['Mix it.', 'Bake for 30 minutes.'])}
 @pytest.mark.parametrize('k', POSTS)
 def test_posts(read, k):
@@ -57,3 +57,33 @@ def test_a_pin_and_a_lemon8_post(read):
 def test_words_after_the_directions_do_not_take_them_along(read):
     r = read.page.evaluate('t=>Post.read(t)', 'Creamy Garlic Pasta \U0001f35d so easy!! Follow for more Ingredients: 8 oz pasta 4 cloves garlic, minced 1/2 cup parmesan. Instructions: 1. Boil the pasta. 2. Cook the garlic. 3. Toss it all. Save this for later! #pasta')
     assert r['title'] == 'Creamy Garlic Pasta' and [i['item'] for i in r['ingredients']] == ['pasta', 'garlic, minced', 'parmesan'] and r['steps'] == ['Boil the pasta.', 'Cook the garlic.', 'Toss it all.']
+SAID = "[Music] hey guys welcome back so today we're making cranberry sauce first you want to take twelve ounces of cranberries and rinse them then add a half a cup of blueberries and a pinch of salt now we're going to add half a teaspoon of cinnamon and a third of a cup of maple syrup and then pour in one and a half cups of water bring it to a simmer and cook it for ten minutes until the berries pop don't forget to subscribe"
+def test_what_is_said_in_a_video(read):
+    r = read.page.evaluate("t=>Post.spoken(t,{title:'Cranberry Sauce | Holiday'})", SAID); got = [(i['amount'], i['unit'], i['item']) for i in r['ingredients']]
+    assert r['title'] == 'Cranberry Sauce' and got == [('12', 'ounce', 'cranberries'), ('1/2', 'cup', 'blueberries'), ('1', 'pinch', 'salt'), ('1/2', 'teaspoon', 'cinnamon'), ('1/3', 'cup', 'maple syrup'), ('1 1/2', 'cup', 'water')], got
+    assert any('minutes' in s for s in r['steps']) and not any('subscribe' in s.lower() or 'hey guys' in s for s in r['steps'])
+def test_the_video_against_the_post(read):
+    c = read.page.evaluate("t=>{const r=Post.read('Cranberry Sauce\\nIngredients:\\n12 oz cranberries\\n1/2 cup blueberries\\ncinnamon\\n1/2 cup maple syrup\\n1 1/2 cups water\\n1 pinch salt\\nDirections:\\nSimmer it all.');return Post.compare(r,t)}", SAID)
+    assert c['r']['ingredients'][2]['amount'] == '1/2' and c['match'] == 4 and any('Maple syrup' in n and '1/2 cup' in n and '1/3 cup' in n for n in c['notes']), c
+def test_nothing_invented_gets_in(read):
+    go = lambda w, a: read.page.evaluate("([w,a])=>Post.settle(Post.read(w),a,{written:w})", [w, a]); w = 'Garlic Pasta! 8 oz pasta 2 cloves garlic 1 tbsp butter 1/4 tsp salt 1. Boil the pasta for 9 minutes. 2. Toss with the garlic. #pasta'
+    good = 'NAME: Garlic Pasta\nING: 8 | oz | pasta\nING: 2 | cloves | garlic\nING: 1 | tbsp | butter\nING: 1/4 | tsp | salt\nSTEP: Boil the pasta for 9 minutes.\nSTEP: Toss with the garlic.'
+    r = go(w, good); assert 'read twice' in r['unsure'][0] and len(r['unsure']) == 1 and len(r['ingredients']) == 4
+    r = go(w, good.replace('ING: 8 | oz', 'ING: 2 | oz').replace('1/4 | tsp', '8 | tsp')); assert any('salt: 8 tsp' in u for u in r['unsure']), r['unsure']      # real numbers, but beside the wrong food
+    r = go(w, good + '\nING: 3 | cups | unicorn milk'); assert not any('unicorn' in i['item'] for i in r['ingredients'])
+    r = go(w, good.replace('| tbsp | butter', '| tbsp | butter').replace('ING: 1 |', 'ING: 5 |')); assert [i['amount'] for i in r['ingredients'] if i['item'] == 'butter'] == [''] and any('butter' in u for u in r['unsure'])
+    r = go(w, good.replace('9 minutes', '19 minutes')); assert any('step 1' in u and '19' in u for u in r['unsure'])
+    r = go(w, good.replace('ING: 1/4 | tsp | salt\n', '')); assert any('salt missing' in u for u in r['unsure'])
+    assert go(w, 'Sorry, here is a poem.')['steps'] == ['Boil the pasta for 9 minutes.', 'Toss with the garlic.']
+def test_captions_that_a_page_links_to(read):
+    go = lambda u, P: read.page.evaluate("""async([u,P])=>{window.api=async(p,q)=>{const k=Object.keys(P).find(k=>q.url.startsWith(k));if(!k)throw Error('no');return{url:q.url,html:P[k]}};try{const r=await Post.open(u);return[r.title,r.ingredients.map(i=>[i.amount,i.unit,i.item].join(' ')),r.heard,r.unsure]}catch(e){return[e.message,e.go]}}""", [u, P])
+    srt = '1\n00:00:00,100 --> 00:00:03,000\nadd two cups of flour and\n\n2\n00:00:03,000 --> 00:00:06,000\none teaspoon of salt then mix in\n\n3\n00:00:06,000 --> 00:00:09,000\na cup of milk and bake it for twenty minutes\n'
+    u = 'https://www.facebook.com/watch/videos/123'; r = go(u, {u: '<meta property="og:description" content="4K views · 9 reactions | Easy Milk Bread! | Ann Cooks">{"captions_url":"https:\\/\\/cdn.fbcdn.net\\/a.srt?x=1\\u0026y=2"}', 'https://cdn.fbcdn.net/a.srt?x=1&y=2': srt}); assert r[1] == ['2 cup flour', '1 teaspoon salt', '1 cup milk'] and r[2] and 'Milk Bread' in r[0], r
+    u = 'https://www.youtube.com/watch?v=abcdefghijk'; page = lambda q: '{"shortDescription":"Milk Bread\\nIngredients\\n2 cups flour\\n1 tsp salt\\nmilk\\nBake it.","captions":{"captionTracks":[{"baseUrl":"https://www.youtube.com/api/timedtext?v=1%s","languageCode":"en","kind":"asr"}],"audioTracks":[]}}' % q
+    xml = '<?xml version="1.0"?><transcript><text start="0">add two cups of flour and one teaspoon of salt then it&amp;#39;s time to</text><text start="3">mix in a cup of milk and bake it for twenty minutes</text></transcript>'
+    r = go(u, {u: page(''), 'https://www.youtube.com/api/timedtext': xml}); assert r[1][-1] == '1 cup milk' and r[2] and any('came from the video' in x for x in r[3]), r
+    r = go(u, {u: page('\\u0026exp=xpe'), 'https://www.youtube.com/api/timedtext': xml}); assert not r[2] and r[1][-1].strip() == 'milk'      # it asks for its own player's token, so it is left alone
+    u = 'https://www.facebook.com/watch/videos/9'; r = go(u, {u: '<meta property="og:description" content="Only 4 ingredients! Recipe here: https://ann.example.com/dip/ #dip">'}); assert r == ['That post leads to ann.example.com, but the recipe there could not be read.', 'https://ann.example.com/dip/']
+def test_ingredients_on_a_pin(read):
+    r = read.page.evaluate("""async()=>{window.api=async(p,q)=>{if(!q.url.includes('pinterest'))throw Error('no');return{url:q.url,html:'<script type="application/ld+json">{"name":"Roll-Ups","recipeYield":"6","recipeIngredient":["1 lb Shrimp, large","4 cloves Garlic"]}</script>{"link":"https://ann.example.com/rolls/?a=1\\\\u0026b=2"}'}};const r=await Post.open('https://www.pinterest.com/pin/123456789012/');return[r.title,r.servings,r.web,r.ingredients.map(i=>i.item),r.unsure[0]]}""")
+    assert r[:4] == ['Roll-Ups', '6 servings', 'https://ann.example.com/rolls/?a=1&b=2', ['Shrimp, large', 'Garlic']] and 'ann.example.com did not let' in r[4], r

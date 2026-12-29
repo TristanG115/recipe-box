@@ -79,6 +79,14 @@ def test_find_old_recipes(page):
 
 def test_switches_beside_a_recipe_have_room(page):
     g = page; g.click('.r [data-o] >> nth=0'); g.wait_for_selector('#xp .sw'); assert g.evaluate("[...document.querySelectorAll('#xp .sw')].every((e,i,a)=>e.offsetWidth>200&&e.scrollHeight<=e.offsetHeight+1&&(!i||e.getBoundingClientRect().top>=a[i-1].getBoundingClientRect().bottom-1))"); home(g)
+def test_filter_by_where_it_came_from(page):
+    g = page
+    for t, w in (('Pin Pie', 'https://www.pinterest.com/pin/12345678/'), ('Tok Tacos', 'https://www.tiktok.com/@a/video/7'), ('Site Stew', 'https://www.foods.example.com/stew')): api('save', {'title': t, 'web': w, 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'milk'}], 'steps': ['Stir.']})
+    home(g); g.evaluate('home()'); g.wait_for_selector('text=Pin Pie')
+    if g.locator('#flt').is_hidden(): g.click('#ff')
+    names = lambda: g.evaluate("[...document.querySelectorAll('.r .nm')].map(e=>e.firstChild.data.trim())"); see = lambda v: (g.select_option('[data-s1=from]', v), names())[1]
+    assert see('posts') == ['Pin Pie', 'Tok Tacos'] and see('sites') == ['Site Stew'] and see('links') == ['Pin Pie', 'Site Stew', 'Tok Tacos'] and see('Pinterest') == ['Pin Pie'] and 'Pin Pie' not in see('own') and see('foods.example.com') == ['Site Stew']
+    g.click('#fcl'); g.fill('#q', 'tiktok'); assert names() == ['Tok Tacos']; g.fill('#q', '')
 def test_feedback_shows_what_is_sent(page):
     g = page; g.click('.fbk >> nth=0'); g.wait_for_selector('#fi2'); g.click('#dlg summary'); assert 'Screen: Home' in g.inner_text('#dlg pre'); g.fill('#ft2', 'Hi'); g.click('#fg'); g.wait_for_function("!document.querySelector('#dlg').open")
     note = g.evaluate("api('feedback',{text:'x',info:'I',image:''}).then(r=>r.folder)"); d = os.path.dirname(note); n = sorted(os.listdir(d))[0]
