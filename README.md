@@ -4,15 +4,17 @@
 
 A very simple recipe app for Windows. Write a recipe, get one from a website, or find old ones on the computer. Print them on a full page, a recipe card or in a cookbook, and share them with your family.
 
-![Your recipes](docs/04-home.png)
+![Your recipes](docs/home.png)
 
 | Write | Print | Cook |
 |---|---|---|
-| ![](docs/05-write.png) | ![](docs/06-print.png) | ![](docs/09-cook.png) |
+| ![](docs/write.png) | ![](docs/print.png) | ![](docs/cook.png) |
 
-| Find old recipes | Settings | Earlier versions |
+| History of a recipe | Filter and sort | Find old recipes |
 |---|---|---|
-| ![](docs/12-find.png) | ![](docs/02-settings.png) | ![](docs/10-versions.png) |
+| ![](docs/history.png) | ![](docs/filter.png) | ![](docs/find.png) |
+
+A short tour starts the first time you open it.
 
 ## Install
 
@@ -63,6 +65,10 @@ python -m pytest
 ```
 
 The family tests also need `npm install` in `family-server`.
+
+## Recipe types
+
+The built-in types and kinds are in `app/web/types.json`. A type someone makes in the app travels with their recipe, so the whole family sees it.
 
 ## Release an update
 
