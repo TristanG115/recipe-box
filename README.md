@@ -2,29 +2,57 @@
 
 # Recipe Box
 
-A very simple recipe app for Windows, made for my grandpa. Write a recipe, get one from a website, or find old ones on the computer, then print it on a full page or a recipe card. It runs on his computer and needs no account.
+A very simple recipe app for Windows. Write a recipe, get one from a website, or find old ones on the computer. Print them on a full page, a recipe card or in a cookbook, and share them with your family.
 
-![Page and print](docs/3-print.png)
+![Your recipes](docs/04-home.png)
 
-| Home | Write | From a website |
+| Write | Print | Cook |
 |---|---|---|
-| ![](docs/1-home.png) | ![](docs/2-write.png) | ![](docs/6-website-result.png) |
+| ![](docs/05-write.png) | ![](docs/06-print.png) | ![](docs/09-cook.png) |
 
-| Find old recipes | Preview | Feedback |
+| Find old recipes | Settings | Earlier versions |
 |---|---|---|
-| ![](docs/7-find.png) | ![](docs/8-preview.png) | ![](docs/10-feedback.png) |
+| ![](docs/12-find.png) | ![](docs/02-settings.png) | ![](docs/10-versions.png) |
 
 ## Install
 
-Download `RecipeBoxSetup.exe` from the latest release and run it. It installs for the current person, so it needs no administrator password.
+Download **RecipeBoxSetup.exe** from the [latest release](../../releases/latest) and run it. It needs no administrator password, and everything the app needs is inside.
+
+Windows may warn that the publisher is unknown, because the app is not signed. You can check your download against the SHA-256 in the release notes:
+
+```powershell
+Get-FileHash RecipeBoxSetup.exe
+```
 
 | What | Where |
 |---|---|
 | Recipes to open or print | `Documents\Recipe Box\My Recipes` |
-| Data, backups, saved feedback | `Documents\Recipe Box\App data` |
-| The program | `Recipe Box Program` in the user folder |
+| Data, daily backups, saved feedback | `Documents\Recipe Box\App data` |
+| The program | `Recipe Box Program` in your user folder |
 
 The files in `My Recipes` are copies for reading. Make changes in the app.
+
+## Share recipes with family
+
+Family recipes live in a small server you own, on Cloudflare's free plan. Anyone with the family link can see, add and change recipes. The server keeps every version and has no way to delete one. Nobody can get in without the link.
+
+1. Make up a long random code, at least 20 letters and numbers.
+2. Choose the button, sign in to Cloudflare, and enter the code as `FAMILY_CODE`.
+
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TristanG115/recipe-box/tree/main/family-server)
+3. Your family link is the address Cloudflare gives you, then `/join/`, then the code. For example: `https://family-recipes.you.workers.dev/join/your-code`
+4. In Recipe Box, open **Settings and help**, type your name, paste the link and join.
+
+Or from a terminal:
+
+```
+cd family-server
+npm install
+npx wrangler deploy
+npx wrangler secret put FAMILY_CODE
+```
+
+Treat the link like a house key: share it with family only, and never put it in this repository.
 
 ## Run from source
 
@@ -34,27 +62,33 @@ python app/app.py
 python -m pytest
 ```
 
+The family tests also need `npm install` in `family-server`.
+
 ## Release an update
 
-Raise `VERSION` in `app/version.py` and push to `main`. GitHub Actions tests it on Windows, builds the installer, checks that it installs and starts, and publishes a release. Installed copies then show **Update now**. The download is checked against the SHA-256 that GitHub lists before it runs.
+1. Raise `VERSION` in `app/version.py`.
+2. Add a section for it at the top of `CHANGELOG.md`. The app shows these lines after it updates.
+3. Push to `main`.
 
-Updates only reach installed copies while this repository is public, because they download without signing in.
+GitHub Actions tests it on Windows, builds the installer, installs it, checks that it can update itself, and publishes the release. Installed copies update by themselves the next time they open. Each download is checked against the SHA-256 that GitHub lists before it runs.
 
 ## Feedback
 
-In the app: Help and settings, then the setup section, then paste a Discord webhook link. The link is stored on that computer only. Do not commit it.
+In the app: **Settings and help**, then the last section, then paste a Discord webhook link. It is stored on that computer only.
 
 ## Where things are
 
 | File | Does |
 |---|---|
-| `app/app.py` | Local server and storage |
-| `app/rparser.py` | Turns text into recipes |
-| `app/readers.py` | Reads Word, Works, WordPerfect, RTF, PDF, Excel, email, HTML |
+| `app/app.py` | Local server, storage, backups |
+| `app/family.py`, `family-server/` | Sharing: the app's side and the server's side |
+| `app/rparser.py`, `app/readers.py` | Turn text and old files into recipes |
 | `app/scan.py` | Searches drives, read-only |
 | `app/webimport.py` | Gets the recipe out of a web page |
 | `app/updater.py`, `app/feedback.py` | Updates and feedback |
-| `app/web/page.js` | Print styles, sizes, fitting, ingredient numbers |
-| `app/web/app.js` | The screens |
+| `app/web/page.js` | Print styles, sizes, fitting, numbers, half and double |
+| `app/web/app.js`, `app/web/more.js` | The screens |
 
-Bundled: Tesseract.js and html-to-image, plus fonts from Fontsource. Each keeps its own license.
+## License
+
+[MIT](LICENSE). Bundled parts keep their own licenses, in `app/licenses`.
