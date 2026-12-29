@@ -42,9 +42,22 @@ On the print page, or in a cookbook, choose **Make my own from this** under the 
 
 Styles you make are on your computer and your phone, and are part of the backups. Press **Share** to let a family use one, or to save it as a file that anyone can open.
 
+## Recipes from posts
+
+Press **Add a recipe**, then **Get it from a link**. Paste the link of a post, or all the words you copied with it. Recipe Box finds the ingredients and directions, leaves out greetings, hashtags and "follow for more", and keeps the link.
+
+- **Pinterest:** it follows the pin to the page with the recipe.
+- **Lemon8 and many YouTube videos:** it reads the words under the post.
+- **Instagram, TikTok and Facebook:** these often do not show a post to other apps. Recipe Box then asks you to copy the words under the post and paste them. It never signs in or goes around a block.
+- If the recipe is only spoken in the video, there are no words to read. You can still save the link.
+
+On Android, install the phone version and it appears in the Share list. On an iPhone, a Shortcut does the same. The steps are in **Settings and help**.
+
 ## Timers
 
-While you follow along, press the time in a step, such as **Start 10 minutes**. Recipe Box rings while it is open. The first time on a phone, it asks what should happen when the phone is locked:
+While you follow along, press the time in a step, such as **Start 10 minutes**. On a Windows computer, the timer is handed to Windows, so it rings even after Recipe Box is closed. The computer has to be on and awake.
+
+The first time on a phone, it asks what should happen when the phone is locked:
 
 - **The iPhone's own timer.** Rings like an alarm, even on silent. Apple only allows this through a Shortcut, so each iPhone sets it up once. The app shows the steps.
 - **A notification.** Shows up to five times until you press it. On an iPhone, Recipe Box has to be on the home screen, and the notification may be quiet.
@@ -208,6 +221,8 @@ In the app: **Settings and help**, then the last section, then paste a Discord w
 | `app/folderhost.py` | Families kept in a shared folder |
 | `app/family.py`, `family-server/` | Sharing: the app's side and the server's side |
 | `app/rparser.py`, `app/readers.py` | Turn text and old files into recipes |
+| `app/web/post.js` | Finds the recipe in the words of a post |
+| `app/alarm.py` | Hands timers to Windows |
 | `app/scan.py` | Searches drives, read-only |
 | `app/webimport.py` | Fetches a web page |
 | `app/calories.py`, `app/foods.txt` | Estimates calories |

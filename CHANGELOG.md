@@ -2,6 +2,13 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.10.0 - 2026-12-29
+- Make a recipe from a post. Paste a link from Pinterest, TikTok, Instagram, YouTube or another app, or paste the words under the post. Recipe Box takes just the recipe, leaves out the rest and keeps the link.
+- Search looks inside recipes too. Type "potato" for recipes with potato in the name, then the ones that use potatoes.
+- Timers on a Windows computer are now handed to Windows, so they ring even when Recipe Box is closed.
+- Fixed: the switches beside a recipe were squeezed on top of each other.
+- Fixed: a menu could close by itself while Recipe Box looked for new family recipes.
+
 ## 1.9.0 - 2026-12-29
 - Timers: press the time in a step to start one. On a phone they can also reach you when it is locked or closed.
 - A shopping list: add what a recipe needs, then copy it, share it, or send it to Reminders on an iPhone.

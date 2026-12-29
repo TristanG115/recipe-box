@@ -77,6 +77,8 @@ def test_find_old_recipes(page):
     g = page; g.click('#add'); g.click('[data-way=find]'); g.click('#st'); g.wait_for_selector('.fr:has-text("Beef Stew")'); g.click('.fr [data-a=preview]'); assert 'Beef Stew' in g.inner_text('.ppage'); g.click('#pa'); g.wait_for_function("document.querySelector('#tb').innerText.includes('Accepted (1)')")
     g.keyboard.press('Escape'); home(g); g.wait_for_selector('.r:has-text("Beef Stew")')
 
+def test_switches_beside_a_recipe_have_room(page):
+    g = page; g.click('.r [data-o] >> nth=0'); g.wait_for_selector('#xp .sw'); assert g.evaluate("[...document.querySelectorAll('#xp .sw')].every((e,i,a)=>e.offsetWidth>200&&e.scrollHeight<=e.offsetHeight+1&&(!i||e.getBoundingClientRect().top>=a[i-1].getBoundingClientRect().bottom-1))"); home(g)
 def test_cooking_view_and_larger_words(page):
     g = page; g.click('.r:has-text("Sugar") >> text=More'); g.click('#menu >> text=Follow along'); g.click('[data-t=i0]'); assert g.locator('.cb .off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
     g.click('[data-go=help]'); g.click('[data-v="1.5"]'); home(g); assert g.evaluate('document.documentElement.scrollWidth<=innerWidth+1'); g.click('.r [data-o] >> nth=0'); g.wait_for_selector('#ings'); assert g.evaluate("document.querySelector('.ing [data-c=item]').offsetWidth>120")
@@ -156,3 +158,12 @@ def test_a_book_for_a_printer(page):
 def test_times_in_directions(page):
     g = page; f = lambda t: [x['sec'] for x in g.evaluate('t=>findTimes(t)', t)]
     for t, w in {'Bake for 10 to 12 minutes at 350F.': [600], 'Rest 1 hour and 30 minutes, then stir 45 seconds.': [5400, 45], 'Simmer 1 1/2 hours.': [5400], 'Cook ½ hour': [1800], '45 Minuten backen, 2-3 Std. ruhen.': [2700, 7200], 'Cuire 25 minutes': [1500], 'Hornear 1 hora': [3600], '30分焼く': [1800], 'Выпекать 20 минут': [1200], 'Bake at 350F in a 9x13 pan. Add 2 eggs.': [], 'Microwave 2 min. Stir. Microwave 2 min.': [120]}.items(): assert f(t) == w, (t, f(t))
+
+def test_search_looks_inside(page):
+    g = page
+    I = lambda *x: [{'amount': a, 'unit': u, 'item': i} for a, u, i in x]
+    api('save', {'title': 'Potato Soup', 'ingredients': I(('6', '', 'potatoes'), ('1', 'cup', 'cream')), 'steps': ['Simmer.']}); api('save', {'title': 'Shepherd Pie', 'ingredients': I(('3', '', 'large potatoes, peeled'), ('1', 'pound', 'beef')), 'steps': ['Layer it.']}); api('save', {'title': 'Fish Supper', 'ingredients': I(('4', '', 'cod fillets')), 'steps': ['Fry.', 'Serve with potato chips.']}); api('save', {'title': 'Licorice Drops', 'ingredients': I(('1', 'cup', 'sugar')), 'steps': ['Boil.']})
+    home(g); g.evaluate('home()'); names = lambda q: (g.fill('#q', q), g.evaluate("[...document.querySelectorAll('.r .nm')].map(e=>e.firstChild.data.trim())"))[1]
+    for q in ('potato', 'Potatoes'): assert names(q) == ['Potato Soup', 'Shepherd Pie', 'Fish Supper'], q
+    assert g.locator('.r .why').all_inner_texts() == ['Uses 3 large potatoes, peeled', 'In step 2'] and names('potato beef') == ['Shepherd Pie'] and names('rice') == ['Plain Rice', 'Licorice Drops']
+    names('')

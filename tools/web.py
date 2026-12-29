@@ -3,7 +3,7 @@ import hashlib, json, os, re, shutil, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); WEB = os.path.join(ROOT, 'app', 'web'); sys.path.insert(0, os.path.join(ROOT, 'app'))
 from version import VERSION
 import updater
-SCRIPTS = ['text.js', 'reader.js', 'online.js', 'art.js', 'page.js', 'app.js', 'kitchen.js', 'family.js', 'more.js', 'book.js', 'theme.js', 'kit.js']
+SCRIPTS = ['text.js', 'reader.js', 'post.js', 'online.js', 'art.js', 'page.js', 'app.js', 'kitchen.js', 'family.js', 'more.js', 'book.js', 'theme.js', 'kit.js']
 def build():
     out = {}
     def add(name, p):
@@ -16,7 +16,7 @@ def build():
     out['index.html'] = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Recipe Box</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#3e5c22">'
         '<meta name="apple-mobile-web-app-title" content="Recipe Box"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png"><link rel="manifest" href="app.webmanifest"><link rel="stylesheet" href="app.css"><style id="pagerule"></style></head><body>'
         '<div id="app"></div><div id="toast" role="status" aria-live="polite"></div><div id="cook" hidden></div><div id="tour" hidden></div><dialog id="dlg"></dialog><div id="print"></div>\n' + ''.join(f'<script src="{s}"></script>' for s in SCRIPTS) + '</body></html>\n').encode()
-    out['app.webmanifest'] = json.dumps({'name': 'Recipe Box', 'short_name': 'Recipe Box', 'id': '/app/', 'start_url': '/app/', 'scope': '/app/', 'display': 'standalone', 'background_color': '#dde5da', 'theme_color': '#3e5c22', 'icons': [{'src': 'icon-180.png', 'sizes': '180x180', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any'}]}, indent=1).encode()
+    out['app.webmanifest'] = json.dumps({'name': 'Recipe Box', 'short_name': 'Recipe Box', 'id': '/app/', 'start_url': '/app/', 'scope': '/app/', 'display': 'standalone', 'share_target': {'action': '/app/', 'method': 'GET', 'params': {'title': 'title', 'text': 'text', 'url': 'link'}}, 'background_color': '#dde5da', 'theme_color': '#3e5c22', 'icons': [{'src': 'icon-180.png', 'sizes': '180x180', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any'}]}, indent=1).encode()
     files = sorted(f for f in out if f != 'index.html'); sig = hashlib.sha256(b''.join(out[f] for f in sorted(out))).hexdigest()[:12]
     out['sw.js'] = ('// Keeps the app itself in the browser, so it opens without a signal. Recipes are kept by online.js, never here.\n'
         f"const NAME='recipe-box-{VERSION}-{sig}',FILES={json.dumps(['./'] + files)};\n"

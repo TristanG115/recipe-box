@@ -40,6 +40,7 @@ def tidy_cook(c):
     st = c.get('stars'); d = _s(c.get('date'), 10)
     return {'date': d if re.fullmatch(r'\d{4}-\d\d-\d\d', d) else '', 'stars': st if isinstance(st, int) and 0 <= st <= 5 else 0, 'note': _s(c.get('note'), 2000), 'ver': _s(c.get('ver'), 40), 'deleted': bool(c.get('deleted'))}
 
+BIN = threading.Lock()
 class Gone(ValueError): pass
 class Login(ValueError): pass
 def call(host, path, body=None, key='', method=None, more=None):
@@ -81,8 +82,9 @@ class Family:
     def off(s): return {*(s.box.get('trash') or {}), *(s.box.get('gone') or [])}
     def bin(s):
         """What the family's creator has deleted. It stays in the trash for 30 days."""
-        s.turn = t = getattr(s, 'turn', 0) + 1; d = s.ask('/v2/trash')
-        if t != s.turn: return                             # someone pressed something meanwhile, and that newer answer counts
+        with BIN: s._bin()                                 # one at a time, so an older answer never replaces a newer one
+    def _bin(s):
+        d = s.ask('/v2/trash')
         s.box['trash'] = {x['id']: {k: str(x.get(k) or '')[:200] for k in ('title', 'by', 'until')} for x in d['trash']}; s.box['gone'] = [str(x)[:40] for x in d['gone']]
         for i in s.box['gone']: s.box['recipes'].pop(i, None)
         for r in s.env.load():                             # a copy on this computer is this person's own, so it stays

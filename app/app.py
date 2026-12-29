@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, 'lib')]
 import rparser as P, scan as S
 
-import webimport as W, updater as U, feedback as F, family as Y, calories as C, folderhost as G
+import webimport as W, updater as U, feedback as F, family as Y, calories as C, folderhost as G, alarm as A
 from version import VERSION
 
 PORT = int(os.environ.get('RECIPEBOX_PORT', 8737))
@@ -542,6 +542,8 @@ def api(path, q):
     if path == 'list': return keep_list(q)
     if path == 'theme/share': return share_theme(q)
     if path == 'pdf': return make_pdf(q)
+    if path == 'alarm/set': return A.put(q['id'], q.get('label', ''), q['at'], os.path.join(WEB, 'icon-180.png'))
+    if path == 'alarm/stop': return A.stop(q['id'])
     if path == 'themes': return all_themes()
     if path == 'theme': return theme(q)
     if path == 'family/peek': return peek(q.get('link'))

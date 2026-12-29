@@ -5,6 +5,15 @@
  "start_url": "/app/",
  "scope": "/app/",
  "display": "standalone",
+ "share_target": {
+  "action": "/app/",
+  "method": "GET",
+  "params": {
+   "title": "title",
+   "text": "text",
+   "url": "link"
+  }
+ },
  "background_color": "#dde5da",
  "theme_color": "#3e5c22",
  "icons": [

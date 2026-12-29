@@ -185,7 +185,7 @@ header.bar .lookb{border-style:dashed}
 .cf{display:flex;gap:14px;align-items:center;border-top:3px solid var(--leaf);background:var(--paper);padding:12px 24px;font-size:20px}.phone .cf{padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));font-size:18px;gap:8px}.phone .cf button{white-space:nowrap}.phone .cnote{font-size:20px}.phone #ce{order:0;padding:9px 12px;font-size:16px}
 /* making a style */
 .th2{position:relative}.hnd{position:absolute;padding:0;border:2px dashed transparent;background:none;border-radius:4px;cursor:grab;touch-action:none;min-width:24px;min-height:24px}.hnd:hover,.hnd:focus-visible{border-color:#7a8d63}.hnd.on{border-color:#1d5fbf}.hnd:active{cursor:grabbing}.side .famc{padding:16px}
-#dw{display:block;width:min(420px,100%,56vh);aspect-ratio:1;margin:0 auto;border:2px solid var(--line);border-radius:8px;background:#fff;touch-action:none;cursor:crosshair}.sw{width:44px;height:44px;border-radius:50%;padding:0}.sw.on{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--leaf)}
+#dw{display:block;width:min(420px,100%,56vh);aspect-ratio:1;margin:0 auto;border:2px solid var(--line);border-radius:8px;background:#fff;touch-action:none;cursor:crosshair}button.sw{width:44px;height:44px;border-radius:50%;padding:0}button.sw.on{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--leaf)}
 .phone .th2 .hnd{min-width:36px;min-height:36px}
 .phone .cf .grow,.phone dialog .row>.grow{min-width:0;flex:1 1 0}.phone .cf button{padding-left:14px;padding-right:14px}
 .phone #cook .pbar .grow{flex:1 1 100%;order:0}.phone #cook #ce{order:1;margin-left:0}.phone #cook #cx{order:2;margin-left:auto;padding:9px 16px;font-size:16px}.phone #cook .ctabs{order:3}
@@ -199,3 +199,4 @@ header.bar .lookb{border-style:dashed}
 @media print{.export>div{break-after:page}}
 #toast{pointer-events:none}#toast button{pointer-events:auto}.phone #toast{bottom:100px}
 .phone #ck .row{flex-wrap:wrap}.phone #ck .grow{flex:1 1 100%;min-width:0}
+.why{display:block;font-size:16px;color:var(--leaf);font-weight:700}

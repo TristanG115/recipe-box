@@ -6,9 +6,9 @@ WEB = os.path.join(os.path.dirname(__file__), '..', 'app', 'web')
 def read():
     with pw.sync_playwright() as w:
         b = w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); g = b.new_page(); g.goto('about:blank')
-        for f in ('text.js', 'reader.js'): g.add_script_tag(path=os.path.join(WEB, f))
+        for f in ('text.js', 'reader.js', 'post.js'): g.add_script_tag(path=os.path.join(WEB, f))
         def go(h): r = g.evaluate("h=>{try{return Reader.read(h,'https://x.test/r')}catch(e){return{error:e.message}}}", h); return r
-        go.line = lambda l, e=False: g.evaluate('([l,e])=>{const p=Reader.line(l,e);return[p.amount,p.unit,p.item]}', [l, e]); yield go; b.close()
+        go.page = g; go.line = lambda l, e=False: g.evaluate('([l,e])=>{const p=Reader.line(l,e);return[p.amount,p.unit,p.item]}', [l, e]); yield go; b.close()
 LD = lambda d: f'<html lang="en"><script type="application/ld+json">{d}</script><h1>Cake</h1><p>When I was a girl...</p><img src=x onerror="window.BAD=1">'
 def test_the_tidy_copy(read):
     r = read(LD('''{"@context":"https://schema.org","@graph":[{"@type":"WebPage","name":"My life story"},{"@type":["Recipe"],"name":"Baker&#39;s Oatmeal Cookies","recipeYield":["24","24 cookies"],"recipeCategory":"Dessert","totalTime":"PT1H15M","author":[{"@type":"Person","name":"Ann Baker"}],"recipeIngredient":["1 1/2 cups brown sugar, packed","3 cups old-fashioned oats","1 tsp salt"],
@@ -30,3 +30,30 @@ def test_other_languages(read, lang, ing, how, lines, steps):
     r = read(f'<html lang="{lang}"><h1>X</h1><h2>{ing}</h2><ul>{"".join(f"<li>{x}</li>" for x in lines)}</ul><h2>{how}</h2><ol>{"".join(f"<li>{x}</li>" for x in steps)}</ol>'); assert r['steps'] == steps and len(r['ingredients']) == 3 and all(i['amount'] for i in r['ingredients'] if '少々' not in i['amount']), r
 def test_lines(read):
     for l, w in {'200g Mehl': ['200', 'g', 'Mehl'], '2 EL Öl': ['2', 'EL', 'Öl'], '1,5 dl mjölk': ['1.5', 'dl', 'mjölk'], '2 c. à soupe de sucre': ['2', 'c. à soupe', 'de sucre'], '½ TL Salz': ['1/2', 'TL', 'Salz'], '2-3 huevos': ['2-3', '', 'huevos'], 'Salz': ['', '', 'Salz'], '醤油 大さじ1': ['大さじ1', '', '醤油'], '3 cucharadas de aceite': ['3', 'cucharadas', 'de aceite']}.items(): assert read.line(l) == w, (l, read.line(l))
+
+POSTS = {
+ 'one long line': ('This lemon chicken is SO good! \U0001f60d Ingredients 2 lbs chicken thighs Olive oil 1 (15oz) can chickpeas, drained 1/2 tsp salt Salt & pepper to taste Instructions Heat the oven to 400 degrees. Bake for 35 minutes until golden. Follow @someone for more recipes! #dinner', 'Lemon chicken', ['chicken thighs', 'Olive oil', '(15oz) can chickpeas, drained', 'salt', 'Salt & pepper to taste'], ['Heat the oven to 400 degrees.', 'Bake for 35 minutes until golden.']),
+ 'emoji': ('9K likes, 40 comments - baker on May 3, 2026: "Banana loaf \U0001f34c\n\nsave this for later!\n\nIngredients:\n\U0001f9c8 1/2 cup butter\n\U0001f34c 3 bananas\n\nMethod:\n1\ufe0f\u20e3 Mash it.\n2\ufe0f\u20e3 Bake for 50 min.\n\nTag a friend!\n#baking".', 'Banana loaf', ['butter', 'bananas'], ['Mash it.', 'Bake for 50 min.']),
+ 'no titles': ('Dinner made easy! 1 lb pork 1 onion, minced 4 cloves garlic 1/4 cup oil 1 can tomatoes Throw this together and bake until bubbly. #easy', 'Untitled recipe', ['pork', 'onion, minced', 'garlic', 'oil', 'tomatoes'], ['Throw this together and bake until bubbly.']),
+ 'amount last': ('Ingredients:\n\u25cf Milk - 250 ml\n\u25cf Flour - 450 g\nInstructions:\n00:10 Mix it.\n01:20 Bake for 30 minutes.', 'Untitled recipe', ['Milk', 'Flour'], ['Mix it.', 'Bake for 30 minutes.'])}
+@pytest.mark.parametrize('k', POSTS)
+def test_posts(read, k):
+    t, name, items, steps = POSTS[k]; r = read.page.evaluate('t=>Post.read(t,{web:"https://x.test/p"})', t); assert r['title'] == name and [i['item'] for i in r['ingredients']] == items and r['steps'] == steps and r['web'] == 'https://x.test/p' and r['unsure'], r
+def test_not_a_recipe(read):
+    for t in ('Comment LASAGNA and I will send you the recipe! #lasagna', 'What a day at the beach', ''): assert read.page.evaluate('t=>Post.read(t)', t) is None
+    f = lambda u, pages: read.page.evaluate("""async([u,P])=>{window.api=async(p,q)=>{const k=Object.keys(P).find(k=>q.url.startsWith(k));if(!k)throw Error('no');return{url:q.url,html:P[k]}};try{const r=await Post.open(u);return[r.title,r.web,r.ingredients.length]}catch(e){return e.message}}""", [u, pages])
+    blog = '<h1>Soup</h1><h2>Ingredients</h2><ul><li>2 cups milk</li><li>1 onion</li></ul><h2>Directions</h2><p>Heat it.</p>'
+    assert f('https://www.pinterest.com/pin/1/', {'https://www.pinterest.com': '<script>{"link":"https:\\/\\/blog.test\\/soup"}</script>', 'https://blog.test/soup': blog}) == ['Soup', 'https://blog.test/soup', 2]
+    assert f('https://www.tiktok.com/@a/video/12', {'https://www.tiktok.com/oembed': '{"title":"Tea recipe: Ingredients: 1 cup milk 2 bags tea Instructions: 1. Boil. 2. Pour.","author_name":"Ann"}'})[1:] == ['https://www.tiktok.com/@a/video/12', 2]
+    assert 'did not show' in f('https://www.instagram.com/p/x/', {'https://www.instagram.com': '<title>Login</title>'}) and 'another way' in f('https://www.instagram.com/p/x/', {'https://www.instagram.com': '<meta property="og:description" content="Comment SOUP for the recipe">'})
+def test_a_pin_and_a_lemon8_post(read):
+    go = lambda u, P: read.page.evaluate("""async([u,P])=>{window.api=async(p,q)=>{const k=Object.keys(P).find(k=>q.url.startsWith(k));if(!k)throw Error('no');return{url:q.url,html:P[k]}};try{const r=await Post.open(u);return[r.title,r.web,r.ingredients.length,r.steps.length]}catch(e){return[e.message,e.url,e.name,e.go]}}""", [u, P])
+    pin = '<meta property="og:title" content="Pin on Dinner"><meta property="og:description" content="This Pin was discovered by Ann.">{"closeup_unified_description":"%s","grid_title":"Bean \\u0026 Rice Bowl","link":%s}'
+    u = 'https://www.pinterest.com/pin/123456789012/'
+    assert go(u, {u: pin % ('Ingredients:\\n1 cup rice\\n2 cans beans\\n1 tsp salt\\nInstructions:\\nCook the rice.\\nStir in the beans.', 'null')}) == ['Bean & Rice Bowl', u, 3, 2]
+    assert go(u, {u: pin % ('So good for a busy night!', '"https://ann.example.com/bean-bowl/"')}) == ['That pin leads to ann.example.com, but the recipe there could not be read.', 'https://ann.example.com/bean-bowl/', 'Bean & Rice Bowl', 'https://ann.example.com/bean-bowl/']
+    u = 'https://www.lemon8-app.com/@ann/77'
+    assert go(u, {u: '<section id="article-content"><h1>Green Rice</h1><article><p>Ingredients</p><p>1 cup rice</p><p>1 lime</p><p>2 cups stock</p><p>Directions</p><p>Boil the rice in the stock.</p><p>Squeeze in the lime.</p></article></section>'}) == ['Green Rice', u, 3, 2]
+def test_words_after_the_directions_do_not_take_them_along(read):
+    r = read.page.evaluate('t=>Post.read(t)', 'Creamy Garlic Pasta \U0001f35d so easy!! Follow for more Ingredients: 8 oz pasta 4 cloves garlic, minced 1/2 cup parmesan. Instructions: 1. Boil the pasta. 2. Cook the garlic. 3. Toss it all. Save this for later! #pasta')
+    assert r['title'] == 'Creamy Garlic Pasta' and [i['item'] for i in r['ingredients']] == ['pasta', 'garlic, minced', 'parmesan'] and r['steps'] == ['Boil the pasta.', 'Cook the garlic.', 'Toss it all.']
