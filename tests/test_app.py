@@ -37,7 +37,8 @@ def test_feedback(site, monkeypatch):
     for bad in ('http://evil.example', 'https://a.example/path', 'file:///x'): got['to'] = bad; F._to[:] = 0, ''; assert F.maker() == ''
     got['to'] = site; F._to[:] = 0, ''; assert send(text='Second') ['sent'] is True and got['path'] == '/feedback'      # and sends the one that was waiting
     q = json.loads(got['post']); assert q['text'].startswith('Second') and set(q) == {'text', 'who', 'family'}
-    got['code'] = 500; r = send(text='Third'); assert r['sent'] is False and r['can'] is True
+    got['code'] = 500; r = send(text='Third'); assert r['sent'] is False and r['can'] is True and r['offline'] is False          # the server did answer, so it is not the internet
+    F._to[1] = 'http://127.0.0.1:9'; r = send(text='Fourth'); assert r['sent'] is False and r['offline'] is True; F._to[1] = site
     got['code'] = 204; assert app.send_notes() == 0 and app.api('settings', {})['canSend'] is True
 
 def test_opens_the_browser_people_chose(monkeypatch):

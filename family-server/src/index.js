@@ -5,7 +5,7 @@
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
 import { VERSION } from './version.js';
-import { KitchenTimer, getPage, pushKeys, pushHost, food, canNote, sendNote, makerAt, passOn, canAI, readPost, listen } from './extras.js';
+import { KitchenTimer, getPage, pushKeys, pushHost, food, canNote, needs, sendNote, makerAt, passOn, canAI, readPost, listen } from './extras.js';
 export { KitchenTimer };
 const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 6;
 const PIC_SIZE = 900_000, PICS_PER_RECIPE = 30, PICS_PER_FAMILY = 800;      // the free database holds 500 MB
@@ -447,8 +447,8 @@ async function handle(req, env) {
     if (!to && !canNote(env)) return fail(404, 'Feedback is not set up on this server.'); if (bad) return fail(400, bad); if (!await spare('note', 20)) return fail(429, 'Thank you. That is enough for one day.');
     const note = { text: String(b.text).trim().slice(0, 6000), info, image: String(b.image || ''), who: me.name, family: me.family_name };
     if (to && to !== url.origin && await passOn(to, note)) return json({ sent: true });
-    const r = canNote(env) ? await sendNote(env, note) : { ok: false };
-    return r.ok ? json({ sent: true }) : fail(502, 'That could not be sent. Try again later.' + (me.admin && r.why ? ' The email service said: ' + r.why : ''));
+    const r = canNote(env) ? await sendNote(env, note) : { ok: false }, lacks = me.admin && to === url.origin && needs(env);
+    return r.ok ? json({ sent: true }) : fail(502, lacks ? `Your server cannot send feedback yet: ${lacks}. In Cloudflare, open your server, then Settings, then Variables and Secrets.` : 'That could not be sent. Try again later.' + (me.admin && r.why ? ' The email service said: ' + r.why : ''));
   }
   if (get && p === '/v2/push') return env.TIMERS ? json({ key: (await pushKeys(db)).public }) : fail(404, 'Timers are not set up on this server.');
   if (post && p === '/v2/timers') {

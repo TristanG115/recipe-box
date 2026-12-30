@@ -21,7 +21,7 @@ def straight(who, family):
         with urllib.request.urlopen(r, timeout=30): pass
     return go
 
-why = ''                                                   # what went wrong the last time
+why = ''; offline = False                                  # what went wrong the last time, and whether nobody answered at all
 def keep(folder, text, image, screen, info=''):
     d = os.path.join(folder, time.strftime('%Y-%m-%d %H.%M.%S')); n = 2
     while os.path.exists(d): d = re.sub(r'( \(\d+\))?$', f' ({n})', d, count=1); n += 1
@@ -43,14 +43,14 @@ def pack(d):
 
 def send_waiting(folder, *ways):
     """Tries each way for each note. Returns how many notes are still waiting."""
-    global why
+    global why, offline
     with _lock:
-        left = 0; why = ''
+        left = 0; why = ''; offline = False; heard = False
         for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
             flag = os.path.join(folder, n, 'not sent yet')
             if not os.path.exists(flag): continue
             for go in filter(None, ways):
                 try: go(pack(os.path.join(folder, n))); os.remove(flag); break
-                except (OSError, ValueError) as e: why = str(e)
+                except (OSError, ValueError) as e: why = str(e); heard = heard or isinstance(e, urllib.error.HTTPError) or isinstance(e, ValueError) and 'could not be reached' not in why
             else: left += 1
-        return left
+        offline = left > 0 and not heard; return left
