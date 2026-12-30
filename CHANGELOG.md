@@ -2,7 +2,7 @@
 
 Plain words, one line each. The app shows these after an update.
 
-## 1.24.0 - 2026-12-30
+## 1.25.0 - 2026-12-30
 - Find old recipes now reads recipes that are only a picture: screenshots kept in a Word file, scanned PDFs, and photos of a printed page. Your computer reads them itself. Handwriting is not read.
 - Preview shows the original file on the left, the way it really looks, and every part of the recipe on the right. Words that are not in the recipe are marked. Press them to put them in, type over anything, and then accept it.
 - The type of recipe and the notes at the start are filled in too, when the file says enough.
@@ -13,6 +13,10 @@ Plain words, one line each. The app shows these after an update.
 - Fixed: Send feedback said it was waiting for the internet when something else was wrong. Your note is still kept and sent later.
 - If you run a server and it cannot send feedback yet, Recipe Box tells you which setting is missing.
 - Updating a server no longer removes settings typed in Cloudflare.
+
+## 1.24.0 - 2026-12-30
+- Every shared recipe in the list says who it is from: the author or the website, and who added it. Older recipes had left that out.
+- On a phone, Buy me a coffee is at the top of Recipes, Shopping, Family and More, and nowhere else.
 
 ## 1.23.0 - 2026-12-30
 - On a computer too, a link to a post that cannot be read is saved, and handed to your home computer that reads posts. The recipe fills itself in, and until then the link opens the post.
