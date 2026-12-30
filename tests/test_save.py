@@ -84,3 +84,31 @@ def test_a_post_that_leads_to_several_recipes(page):
 def test_the_directions_beside_the_list_are_taken_too(page):
     r, _, _ = pressed(page, 'https://www.tiktok.com/@anna/video/1', '<title>TikTok</title><div><p>Salmon and Rice Bowl</p><div><h4>Ingredients:</h4><ul><li>1 lb salmon</li><li>1 cup rice</li><li>1 tbsp oil</li><li>1/2 tsp salt</li></ul></div><div><h4>Instructions:</h4><ol><li>Cook the rice until soft.</li><li>Fry the salmon in the oil for 5 minutes.</li></ol></div></div>', {})
     assert r['title'] == 'Salmon and Rice Bowl' and len(r['ingredients']) == 4 and len(r['steps']) == 2, r
+
+def threads(*posts, top=''):
+    """A page of posts that does not say anywhere that they are posts. Only the time beside each name leads to the post itself."""
+    one = lambda k, who, when, words: f'<div><div><div role=button><div><a href="/@{who}"><span>{who}</span></a> <a href="/@{who}/post/{k}"><time datetime="2026-05-0{k}">{when}</time></a></div><div role=button>Translate</div><div>{words}</div><div><span>1</span><span>/</span><span>3</span></div><div><span>448</span><br><span>18</span></div></div></div></div>'
+    return f'<title>(3) Talk</title><div><div>For you<br>Search<br>Messages</div><div>{top}{"".join(one(k + 1, *p) for k, p in enumerate(posts))}</div><div>Follow suggestions<br>Bob<br>I write about 3 cups of tea</div></div>'
+def test_a_recipe_that_goes_on_in_the_next_post(page):
+    """The writer goes on in posts of their own under the first. What other people answer is left out."""
+    web = 'https://talk.example/@anna/post/1'; a = '#TomatoSoup#Keto<br>Ingredients:<br>* 3 tomatoes<br>* 1 cup broth<br>* 2 tbsp olive oil<br>* 1 tsp salt<br>Directions:<br>1. Chop the tomatoes.<br>2.'; b = 'Boil them in the broth.<br>3. Stir in the oil and the salt.'
+    r, _, _ = pressed(page, web, threads(('anna', '37m', a), ('anna', '36m', b), ('bob', '20m', 'I used 2 cups of milk and 1 tbsp of butter'), ('carl', '5m', 'Recipe please')), {})
+    assert r and [i['item'] for i in r['ingredients']] == ['tomatoes', 'broth', 'olive oil', 'salt'] and [s.rstrip('.') for s in r['steps']] == ['Chop the tomatoes', 'Boil them in the broth', 'Stir in the oil and the salt'] and r['title'].lower() == 'tomato soup', r
+def test_a_link_in_an_answer_is_not_the_recipe_of_the_post(page):
+    web = 'https://talk.example/@anna/post/1'; r, asked, _ = pressed(page, web, threads(('anna', '11h', 'I am having a friend over for lunch tomorrow. I would like a soup recipe that is interesting. Any ideas?'), ('bob', '8h', f'Our garlic pasta recipe is lovely: <a href="{BLOG}">cook.example</a>')), {BLOG: PAGES['https://cook.example/pasta']})
+    assert r is None and BLOG not in asked, (r, asked)
+def test_the_post_in_the_middle_of_a_page_of_posts(page):
+    tall = lambda t, h=150: f'<div style="min-height:{h}px">{t}</div>'; web = 'https://talk.example/search?q=recipe'
+    r, _, _ = pressed(page, web, threads(('bob', '09/20/26', tall('Cheesecake<br>2 cups crumbs<br>1/2 cup butter<br>3 eggs<br>1 cup sour cream')), ('anna', '08/15/26', tall('Tomato Soup<br><b>Ingredients</b><br>\u2022 3 tomatoes<br>\u2022 1 cup broth<br>\u2022 2 tbsp olive oil<br>\u2022 1 tsp salt', 400) + 'AI content'), ('carl', '05/29/26', tall('My uncle makes this every Sunday'))), {})
+    assert r and [i['item'] for i in r['ingredients']] == ['tomatoes', 'broth', 'olive oil', 'salt'] and r['title'] == 'Tomato Soup', r
+def test_a_list_whose_directions_are_on_another_page(page):
+    """The post has the list, and leads to the page with the whole recipe."""
+    post = '<title>Garlic Pasta</title><div><h1>Garlic Pasta</h1><a href="%s">See recipe</a><div>Ingredients<br>\u2022 8 oz Pasta<br>\u2022 3 cloves Garlic<br>\u2022 1 cup %s<br>\u2022 1 tsp Salt</div></div>'
+    r, asked, _ = pressed(page, 'https://pins.example/pin/1', post % (BLOG, 'Heavy cream'), {BLOG: PAGES['https://cook.example/pasta']})
+    assert r and len(r['ingredients']) == 5 and len(r['steps']) == 3 and r['web'] == BLOG and any('no directions' in x and 'cook.example' in x for x in r['unsure']), (r, asked)
+    # another dish there: what the post says stays
+    r, asked, _ = pressed(page, 'https://pins.example/pin/2', (post % (BLOG, 'Rice')).replace('Pasta', 'Beans').replace('Garlic', 'Leeks').replace('Salt', 'Cumin'), {BLOG: PAGES['https://cook.example/pasta']})
+    assert r and len(r['ingredients']) == 4 and not any(r['steps']) and 'Leeks' in r['title'], (r, asked)
+def test_the_card_of_a_link_is_not_food(page):
+    web = 'https://talk.example/@anna/post/1'; r, _, _ = pressed(page, web, threads(('anna', '37m', 'Oat Pancakes<br>Ingredients<br>\u2022 2 cups oats<br>\u2022 2 eggs<br>\u2022 1 cup milk<br>\u2022 1/2 tsp salt'), ('anna', '36m', '<a href="https://quick.example/?s=oat"><div>quick.example</div><div>Search for "Oat Pancakes with Milk"</div></a>')), {})
+    assert r and len(r['ingredients']) == 4 and r['title'] == 'Oat Pancakes', r

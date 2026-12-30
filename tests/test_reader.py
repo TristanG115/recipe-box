@@ -119,37 +119,37 @@ def test_a_page_without_a_recipe_is_not_guessed_at(read):
     page = 'How to look after your pans\nCook Channel\n21.2M subscribers\nSubscribe\n10,752,247 views\nHere is what you need to know about pans.\nPan one\nWash it by hand, never put it in the machine\nLicensed music\nSoft butter song\nCook Channel\n2 pans on sale at the shop\nBest chocolate cake in 10 minutes\nSweet Kitchen\n3.4M views\n2 years ago\n5 dinners with chicken\nEasy Food\n880K views\n1 month ago'
     assert read.page.evaluate(BEST, {'written': page}) is None and read.page.evaluate('t=>Post.read(t)', page) is None
 # lists the way people write them
-READ = "t=>{const r=Post.read(t);return r&&{title:r.title,all:r.ingredients.map(i=>[i.amount,i.unit,i.item].filter(Boolean).join(' ')),steps:r.steps,notes:r.notes,servings:r.servings}}"
+SEEN = "t=>{const r=Post.read(t);return r&&{title:r.title,all:r.ingredients.map(i=>[i.amount,i.unit,i.item].filter(Boolean).join(' ')),steps:r.steps,notes:r.notes,servings:r.servings}}"
 HOW = '\n\nMethod\n1. Heat the pot.\n2. Add everything and cook for 10 minutes.\n3. Serve it hot.'
 def test_the_amount_after_the_name(read):
-    go = lambda t: read.page.evaluate(READ, t)
+    go = lambda t: read.page.evaluate(SEEN, t)
     r = go('Ham and Rice Soup\n\nIngredients, makes 4 serves\n✅ Fish Stock, 3 cups (700ml)\n✅ Plain Yogurt, 1 tub (approx. 200g)\n✅ Cooked Ham, 2 lb (900g), diced\n✅ Dry Rice, 1 cup (approx. 180g)\n✅ Fresh Spinach, 2 large handfuls\n✅ Salt & Pepper, to taste' + HOW)
     assert r['all'] == ['3 cup Fish Stock (700ml)', '1 tub Plain Yogurt (approx. 200g)', '2 pound Cooked Ham (900g), diced', '1 cup Dry Rice (approx. 180g)', '2 large handfuls Fresh Spinach', 'Salt & Pepper, to taste'] and len(r['steps']) == 3 and r['title'] == 'Ham and Rice Soup' and r['servings'].startswith('4 serv'), r
     r = go('INGREDIENTS\n\nFor the cake:\n\n• Carrots (grated) — about 1⅓ cups\n• Eggs — 2 large\n• Honey — ⅓ cup (100 g), or ⅓ cup sugar\n• Oil — 6 tbsp (85 g)\n• Salt — A pinch\n\nFor the topping:\n\n• Cream Cheese — ¾ cup (180 g)\n• Honey — 1–2 tbsp\n\nINSTRUCTIONS\n\n1. Mash the carrots, about 1⅓ cups.\n\n2. Mix in 6 tablespoons of oil.')
     assert r['all'] == ['For the cake:', '1 1/3 cup Carrots (grated)', '2 large Eggs', '1/3 cup Honey (100 g), or 1/3 cup sugar', '6 tablespoon Oil (85 g)', '1 pinch Salt', 'For the topping:', '3/4 cup Cream Cheese (180 g)', '1-2 tablespoon Honey'] and len(r['steps']) == 2, r
 def test_names_of_the_parts_without_a_colon(read):
-    r = read.page.evaluate(READ, 'Fish Rice Bowl\nRecipe\n**Fish Spices\n- 1 tablespoon paprika\n- 1 teaspoon salt\n- 1 tablespoon oil to cook\n**Green Sauce\n- 1 whole small onion\n- Chopped dill\n- 2 cups cream')
+    r = read.page.evaluate(SEEN, 'Fish Rice Bowl\nRecipe\n**Fish Spices\n- 1 tablespoon paprika\n- 1 teaspoon salt\n- 1 tablespoon oil to cook\n**Green Sauce\n- 1 whole small onion\n- Chopped dill\n- 2 cups cream')
     assert r['all'] == ['Fish Spices:', '1 tablespoon paprika', '1 teaspoon salt', '1 tablespoon oil to cook', 'Green Sauce:', '1 whole small onion', 'Chopped dill', '2 cup cream'], r
-    r = read.page.evaluate(READ, 'Rice for two\nIngredients\nFor Rice\n2 cups rice\n4 cups water\n\nTo fry greens\n¼ cup carrots\n½ teaspoon salt\n\nSauce + noodles\n2 cups milk\n1 tablespoon butter')
+    r = read.page.evaluate(SEEN, 'Rice for two\nIngredients\nFor Rice\n2 cups rice\n4 cups water\n\nTo fry greens\n¼ cup carrots\n½ teaspoon salt\n\nSauce + noodles\n2 cups milk\n1 tablespoon butter')
     assert r['all'] == ['For Rice:', '2 cup rice', '4 cup water', 'To fry greens:', '1/4 cup carrots', '1/2 teaspoon salt', 'Sauce + noodles:', '2 cup milk', '1 tablespoon butter'], r
 def test_a_list_in_one_sentence(read):
-    r = read.page.evaluate(READ, 'Garlic Rice at home! So tasty.\n\n🍚 Ingredients\n\nRice, garlic, onion, green chilli, oil, salt, fresh coriander leaves, spices\n\nKeywords:\n\ngarlic rice recipe\nrice recipe\neasy garlic rice')
+    r = read.page.evaluate(SEEN, 'Garlic Rice at home! So tasty.\n\n🍚 Ingredients\n\nRice, garlic, onion, green chilli, oil, salt, fresh coriander leaves, spices\n\nKeywords:\n\ngarlic rice recipe\nrice recipe\neasy garlic rice')
     assert r['all'] == ['Rice', 'garlic', 'onion', 'green chilli', 'oil', 'salt', 'fresh coriander leaves', 'spices'] and not r['steps'], r
 def test_links_and_search_words_are_not_food(read):
-    r = read.page.evaluate(READ, 'Lemon Rice\n\nIngredients:\n• 1 cup rice\n• 2 tsp oil\n• 1 lemon\n• Salt\n\nInstructions:\n1. Boil the rice.\n2. Add the lemon, mix well and enjoy.\n\n🌟🌟🌟🌟🌟🌟\n\nrice\nrice recipe\nhow to make rice\nlemon rice recipe\nveg rice\neasy rice recipe\nRice recipe at home\n\n🌟🌟🌟🌟🌟🌟')
+    r = read.page.evaluate(SEEN, 'Lemon Rice\n\nIngredients:\n• 1 cup rice\n• 2 tsp oil\n• 1 lemon\n• Salt\n\nInstructions:\n1. Boil the rice.\n2. Add the lemon, mix well and enjoy.\n\n🌟🌟🌟🌟🌟🌟\n\nrice\nrice recipe\nhow to make rice\nlemon rice recipe\nveg rice\neasy rice recipe\nRice recipe at home\n\n🌟🌟🌟🌟🌟🌟')
     assert len(r['all']) == 4 and r['steps'] == ['Boil the rice.', 'Add the lemon, mix well and enjoy.'], r
-    r = read.page.evaluate(READ, 'Sopa de arroz\nINGREDIENTES:\n1 taza de arroz\n2 cucharadas de aceite\n1 cebolla\n100 gramos de queso\n.\nHaga clic en el siguiente enlace para ver otras recetas\nlinks.example/anna')
+    r = read.page.evaluate(SEEN, 'Sopa de arroz\nINGREDIENTES:\n1 taza de arroz\n2 cucharadas de aceite\n1 cebolla\n100 gramos de queso\n.\nHaga clic en el siguiente enlace para ver otras recetas\nlinks.example/anna')
     assert len(r['all']) == 4, r
 def test_the_oven_and_the_pan_are_kept(read):
-    r = read.page.evaluate(READ, 'Oat bread\nIngredients\n220g flour\n8g baking powder\n2 eggs\n\nPAN SIZE - 8 x 4 inches\nOVEN TEMP 350F (176C)\nTIME - 40-45 MINUTES')
+    r = read.page.evaluate(SEEN, 'Oat bread\nIngredients\n220g flour\n8g baking powder\n2 eggs\n\nPAN SIZE - 8 x 4 inches\nOVEN TEMP 350F (176C)\nTIME - 40-45 MINUTES')
     assert len(r['all']) == 3 and '350F' in r['notes'] and '40-45' in r['notes'] and '8 x 4' in r['notes'], r
 def test_praise_is_not_a_list_of_ingredients(read):
-    assert read.page.evaluate(READ, 'The best noodles\n\nINGREDIENTS: 👇\n➡️ PRINTABLE RECIPE: https://anna.example/p/1\n\nThese noodles are CRAZY good! Wait until you see how silky this sauce gets.\nWhy you will love this one:\n• Creamy and silky without being too heavy\n• Perfect for an easy dinner with butter\n• The sauce coats every noodle beautifully\n• Simple ingredients, but restaurant flavor') is None
+    assert read.page.evaluate(SEEN, 'The best noodles\n\nINGREDIENTS: 👇\n➡️ PRINTABLE RECIPE: https://anna.example/p/1\n\nThese noodles are CRAZY good! Wait until you see how silky this sauce gets.\nWhy you will love this one:\n• Creamy and silky without being too heavy\n• Perfect for an easy dinner with butter\n• The sauce coats every noodle beautifully\n• Simple ingredients, but restaurant flavor') is None
 
 def test_times_beside_a_name_are_not_amounts(read):
-    assert read.page.evaluate(READ, 'Anna\n•\n3h\nOpen this post\n\nLeek & Walnut Tart\nhttps://\ncook.example/recipe\ns/dinner/leek-walnut-tart/\n\nCook Weekly · 7d\nLeek & Walnut Tart\nThis winter make a leek and walnut tart with butter\n120 saved') is None
+    assert read.page.evaluate(SEEN, 'Anna\n•\n3h\nOpen this post\n\nLeek & Walnut Tart\nhttps://\ncook.example/recipe\ns/dinner/leek-walnut-tart/\n\nCook Weekly · 7d\nLeek & Walnut Tart\nThis winter make a leek and walnut tart with butter\n120 saved') is None
 def test_one_x_is_a_count(read):
-    r = read.page.evaluate(READ, 'Two minute lazy Apple Crumble\n\nIngredients;\n1x pack of 4 Annas Snack Apple Pies\n2x Pouches of Happy Cow Greek Style Peach Yogurt\n\nHeat the pies in the microwave for 1 minute, until hot.\n\nPour the yogurt over the top and serve.')
+    r = read.page.evaluate(SEEN, 'Two minute lazy Apple Crumble\n\nIngredients;\n1x pack of 4 Annas Snack Apple Pies\n2x Pouches of Happy Cow Greek Style Peach Yogurt\n\nHeat the pies in the microwave for 1 minute, until hot.\n\nPour the yogurt over the top and serve.')
     assert [x.split(' ')[0] for x in r['all']] == ['1', '2'] and r['all'][0].endswith('Apple Pies') and not any(' x ' in x for x in r['all']) and len(r['steps']) == 2 and 'Apple Crumble' in r['title'], r
 def test_a_post_that_was_cut_short(read):
     r = read.page.evaluate("t=>Post.read(t)", 'Rice bowl\nIngredients:\n2 cups rice\n4 cups water\n1 tbsp oil\n1 tsp salt\n\nTo fry greens...'); assert any('cut short' in x for x in r['unsure']) and len([i for i in r['ingredients'] if i['item']]) == 4, r
@@ -179,3 +179,62 @@ def test_the_name_is_in_the_address(read):
     assert r.get('title') == 'Quick salmon and rice bowl', r
 def test_a_list_inside_a_heading(read):
     r = read.page.evaluate(SITE, '<h1>Rice Bowl</h1><h4>Method</h4><p>Cook the rice in the water until it is soft, then stir in the butter and the salt.</p><h4>Ingredients</h4><h5>• 2 cups rice<br>• 4 cups water<br>• 50g butter<br>• salt<br>• coriander leaves and extra yoghurt</h5>'); assert len(r['all']) == 5 and r['all'][-1].startswith('coriander'), r
+READ = "t=>{const r=Post.read(t);return r&&{title:r.title,all:r.ingredients.map(i=>[i.amount,i.unit,i.item].filter(Boolean).join(' ')),steps:r.steps,notes:r.notes,unsure:r.unsure}}"
+RETOLD = '''Bean Stew for a Busy Night
+A warm and filling stew that takes no effort, ready in half an hour.
+%s
+- 2 cans white beans
+- 1 cup chicken broth
+- 2 tbsp olive oil
+- 1 packet (1 oz) onion soup mix
+%s
+Why it works
+The beans make their own thick sauce.
+%s
+1. **Warm the oil:** Heat the olive oil in a large pot.
+2. **Add the rest:** Stir in the beans, the broth and the soup mix.
+3. Simmer for 20 minutes until thick.
+Tips
+- Use black beans for a change.
+Keywords: bean stew recipe,easy bean stew,one pot beans'''
+@pytest.mark.parametrize('ing,how', [('What you need', 'Quick method'), ("#### Ingredients You'll Need", '#### Step-by-Step Instructions'), ("**Ingredients You'll Need:**", '**Simple Instructions:**'), ('Ingredients (makes 4 bowls):', 'Directions:')])
+def test_a_recipe_that_is_told_a_second_time(read, ing, how):
+    """Some sites put a summary under a post, which tells the same recipe again. It is one recipe, not two."""
+    want = ['white beans', 'chicken broth', 'olive oil', 'onion soup mix']; again = RETOLD % (ing, '', how); short = 'Bean Stew \U0001f372\nIngredients:\n\u2022 2 cans white beans\n\u2022 1 cup chicken broth\n\u2022 2 tbsp olive oil\n\u2022 1 packet (1 oz) onion soup mix\n'
+    r = read.page.evaluate(SEEN, short + 'Directions:\nHeat the oil in a pot.\nStir in everything else.\nSimmer for 20 minutes.\n#stew\n' + again)
+    assert len(r['all']) == 4 and all(w in x for w, x in zip(want, r['all'])) and len(r['steps']) == 3 and r['title'] == 'Bean Stew', r
+    # the first telling has no directions, so the second one, which has them, is taken
+    r = read.page.evaluate(SEEN, short + '\u2026\nSome dinners are too good to forget\n#stew\n' + again)
+    assert len(r['all']) == 4 and all(w in x for w, x in zip(want, r['all'])) and len(r['steps']) == 3 and 'Bean Stew' in r['title'], r
+    r = read.page.evaluate(SEEN, again); assert len(r['all']) == 4 and len(r['steps']) == 3, r
+def test_two_parts_are_not_the_same_recipe_twice(read):
+    r = read.page.evaluate(SEEN, 'Lemon Cake\nIngredients for the cake:\n2 cups flour\n1 cup sugar\n3 eggs\nIngredients for the icing:\n1 cup icing sugar\n2 tbsp lemon juice\nDirections:\n1. Mix and bake it all for 30 minutes.\n2. Stir the icing and pour it over the cake.'); assert len([x for x in r['all'] if x[-1] != ':']) == 5, r
+def test_a_list_sorted_by_shelf(read):
+    """Pins sort the list by where things stand in the shop. Those names stand between the dots, without one of their own."""
+    r = read.page.evaluate(SEEN, 'Leek Soup\nIngredients\nProduce\n\u2022 3 Leeks\n\u2022 2 cloves Garlic\nPasta & Grains\n\u2022 1/2 cup White rice\nBaking & Spices\n\u2022 1 tsp Salt\nOils & Vinegars\n\u2022 1 tbsp Olive oil\nDairy\n\u2022 1 cup Milk')
+    assert [x for x in r['all'] if x[-1] != ':'] == ['3 Leeks', '2 clove Garlic', '1/2 cup White rice', '1 teaspoon Salt', '1 tablespoon Olive oil', '1 cup Milk'], r
+def test_a_list_told_in_one_sentence(read):
+    r = read.page.evaluate(SEEN, 'ALB\u00d3NDIGAS EN SALSA \U0001f35d\n1 kilo de carne picada cocida 1 hora en agua con sal. Para la salsa: aceite, 3 zanahorias, 2 cebollas, un chorro de vinagre y 1 litro de caldo de pollo, bien triturado. Se junta todo y se deja reducir hasta que la salsa quede espesa.\nGuarda la receta y cu\u00e9ntame: \u00bfte gusta picante?')
+    all = [x for x in r['all'] if x[-1] != ':']; assert len(all) == 6 and all[0].startswith('1 kilo') and 'zanahorias' in all[2] and 'vinagre' in all[4] and all[5].startswith('1 litro'), r
+    assert not any(x.startswith('1 hora') for x in all) and any('Se junta todo' in s for s in r['steps']) and r['title'] == 'Alb\u00f3ndigas En Salsa', r
+def test_the_name_is_only_in_the_search_words(read):
+    r = read.page.evaluate(SEEN, '#SopaDeTomate#Keto#SinGluten\nFull recipe Link \U0001f517 in bio!\nIngredientes:\n* 3 tomates\n* 1 taza de caldo\n* 2 cucharadas de aceite\nPreparaci\u00f3n:\n1. Corta los tomates.\n2. Cocina todo 20 minutos.'); assert r['title'] == 'Sopa De Tomate' and len(r['all']) == 3, r
+def test_tiktok_without_its_short_answer(read):
+    """The short answer for other websites often comes without the words. The page of the video has them."""
+    say = 'Peach Toast \\ud83c\\udf51\\n\\nIngredients:\\n2 slices bread\\n1 peach\\n1 tbsp honey\\n\\nDirections:\\n1. Toast the bread.\\n2. Slice the peach on top and add the honey.'
+    f = """async([P])=>{window.api=async(p,q)=>{const k=Object.keys(P).find(k=>q.url.startsWith(k));if(!k)throw Error('no');return{url:q.url,html:P[k]}};try{const r=await Post.open('https://www.tiktok.com/@ann/video/12');return[r.title,r.web,r.ingredients.length,r.steps.length]}catch(e){return e.message}}"""
+    empty = '{"version":"1.0","type":"video","provider_name":"TikTok"}'
+    page = '<title>TikTok - Make Your Day</title><script type="application/json">{"seo":{"desc":"Make your day"},"detail":{"itemInfo":{"itemStruct":{"id":"12","desc":"%s","author":{"nickname":"Ann"}}}},"more":[{"desc":"Something else"}]}</script>' % say
+    assert read.page.evaluate(f, [{'https://www.tiktok.com/oembed': empty, 'https://www.tiktok.com/@ann/video/12': page}]) == ['Peach Toast', 'https://www.tiktok.com/@ann/video/12', 3, 2]
+    assert 'did not show' in read.page.evaluate(f, [{'https://www.tiktok.com/oembed': empty, 'https://www.tiktok.com/@ann/video/12': '<title>TikTok</title>'}])
+def test_no_direction_is_lost_when_a_recipe_is_told_twice(read):
+    list = 'Ingredients:\n6 chicken cutlets\n1/2 cup yogurt\n1 cup parmesan cheese\n2 green onions, sliced\n'
+    first = 'Cheesy Chicken\nThe best one.\n' + list + 'Directions:\nHeat the oven to 400 degrees. Arrange the chicken in a dish.\nIn a bowl, stir the yogurt and the cheese and spread it over the chicken.\nWithout taking it out, turn the oven up until the top is brown. The dish then has to stand for 5 minutes.\n'
+    for between in ('\U0001f9d1\u200d\U0001f373: Anna\n#chicken\n#dinner\n', ''):
+        r = read.page.evaluate(SEEN, first + between + 'Cheesy Chicken\n' + list + 'Directions:\n1. Heat the oven.\n2. Bake it.'); assert len(r['all']) == 4 and '5 minutes' in ' '.join(r['steps']) and 'Bake it' not in ' '.join(r['steps']), r
+def test_a_list_with_dots_in_one_long_line(read):
+    r = read.page.evaluate('async t=>{const r=await Post.best({written:t});return{title:r.title,all:r.ingredients.map(i=>[i.amount,i.unit,i.item].filter(Boolean).join(" ")),steps:r.steps}}', '4 ingredients, hardly any work, and dinner is done \U0001f64c \U0001f90d Slow Cooker Garlic Pasta \u2022 2\u20133 chicken breasts \u2022 12 oz bow tie pasta \u2022 1 bottle Tasty Wings Garlic Sauce \u2022 2 cups chicken broth Add chicken, garlic sauce, and broth to your slow cooker. Cover and cook on low for 4 hours, and then shred it. Then stir in the pasta, and cook on high for 30 minutes, so that it is soft. Save this for a busy night, friends! #pasta')
+    assert len(r['all']) == 4 and 'Garlic Sauce' in r['all'][2] and r['title'] == 'Slow Cooker Garlic Pasta' and len(r['steps']) >= 1 and r['steps'][0].startswith('Add chicken'), r
+def test_chatter_under_a_list_with_dots(read):
+    r = read.page.evaluate(SEEN, 'Oat Pancakes\nIngredients\n\u2022 2 cups oats\n\u2022 2 eggs\n\u2022 1 cup milk\n\u2022 pinch of salt\nSome things are too good to forget\nSearch Results for \u201cFluffy Things\u201d \u2013 Annas Place'); assert len(r['all']) == 4, r
+    r = read.page.evaluate(SEEN, 'La receta que piden: arroz con leche suave, ideal para fiestas y reuniones.\nIngredientes (porciones para 6-8)\n- 1 taza de arroz\n- 4 tazas de leche\n- 1 raja de canela\nPreparaci\u00f3n\n1. Lava el arroz.\n2. Cocina todo 20 minutos.'); assert r['title'] == 'Arroz con leche suave' and len(r['all']) == 3, r
