@@ -62,6 +62,10 @@ def test_what_is_said_in_a_video(read):
     r = read.page.evaluate("t=>Post.spoken(t,{title:'Cranberry Sauce | Holiday'})", SAID); got = [(i['amount'], i['unit'], i['item']) for i in r['ingredients']]
     assert r['title'] == 'Cranberry Sauce' and got == [('12', 'ounce', 'cranberries'), ('1/2', 'cup', 'blueberries'), ('1', 'pinch', 'salt'), ('1/2', 'teaspoon', 'cinnamon'), ('1/3', 'cup', 'maple syrup'), ('1 1/2', 'cup', 'water')], got
     assert any('minutes' in s for s in r['steps']) and not any('subscribe' in s.lower() or 'hey guys' in s for s in r['steps'])
+def test_a_half_said_with_a_number(read):
+    # captions that were typed by a person say "1/2 a cup"
+    r = read.page.evaluate("t=>Post.spoken(t,{title:'Plum Cake'})", "Today we're making plum cake. You'll start with 1/2 a cup of softened butter. Add 3/4 cup of sugar and 1/2 a tsp of vanilla extract. Whisk together one and 1/2 cups of flour and 1/4 of a teaspoon of salt. Then fold in half a cup of raisins and one cup of coarsely chopped, toasted walnuts. Bake it for 50 minutes."); got = [(i['amount'], i['unit'], i['item'].split()[-1]) for i in r['ingredients']]
+    assert got == [('1/2', 'cup', 'butter'), ('3/4', 'cup', 'sugar'), ('1/2', 'teaspoon', 'extract'), ('1 1/2', 'cup', 'flour'), ('1/4', 'teaspoon', 'salt'), ('1/2', 'cup', 'raisins'), ('1', 'cup', 'walnuts')], got
 def test_the_video_against_the_post(read):
     c = read.page.evaluate("t=>{const r=Post.read('Cranberry Sauce\\nIngredients:\\n12 oz cranberries\\n1/2 cup blueberries\\ncinnamon\\n1/2 cup maple syrup\\n1 1/2 cups water\\n1 pinch salt\\nDirections:\\nSimmer it all.');return Post.compare(r,t)}", SAID)
     assert c['r']['ingredients'][2]['amount'] == '1/2' and c['match'] == 4 and any('Maple syrup' in n and '1/2 cup' in n and '1/3 cup' in n for n in c['notes']), c
@@ -95,3 +99,83 @@ def test_amounts_after_the_item(read):
     assert not any('amounts are missing' in u for u in r.get('unsure') or [])
     # one name that happens to end in a number is left alone
     r = read(page.replace('Farina 00 1 kg', '1 kg Farina 00').replace('Uova 8', '8 uova').replace('Biscotti (circa 42 pezzi) 350 g', '350 g biscotti').replace('Zucchero 200 g', '200 g zucchero').replace('Latte 1,5 l', 'Farina tipo 00')); assert r['ingredients'][4] == {'amount': '', 'unit': '', 'item': 'Farina tipo 00'}
+# what stands around a post on the page: names, times, likes, and what other people wrote under it
+BEST = "async a=>{const r=await Post.best(a);return r&&{title:r.title,food:r.ingredients.filter(i=>i.item).map(i=>[i.amount,i.unit,i.item].filter(Boolean).join(' ')),steps:r.steps,unsure:r.unsure}}"
+OAT = 'Oat bars, the ones from last week\nIngredients\n200g oats\n80g butter\n2.5g salt\n1 egg\nDirections\nMix it all.\nBake for 20 minutes.'
+def test_comments_are_not_part_of_the_recipe(read):
+    best = lambda t, **k: read.page.evaluate(BEST, {'written': t, **k}); bars = ['200 gram oats', '80 gram butter', '2.5 gram salt', '1 egg']
+    talk = '85w\nsam.b148\nyum\n1wReply\nkitchen_kim\n• 200g oats = 2 cups\n• 80g butter = 6 tablespoons\n• 2.5g salt = 1/2 teaspoon\nThere you go!\n4w57 likesReply\nView replies (4)\nlee\nMy oven only goes to 170, I used 1 cup of milk\n12w10 likesReply'
+    r = best('anna.bakes\n•\nFollow\nOriginal audio\n25.9K likes\n' + OAT + '\n' + talk); assert r['food'] == bars and r['steps'] == ['Mix it all.', 'Bake for 20 minutes.'], r
+    # nobody wrote a recipe: a few amounts from different people do not make one
+    assert best('anna.bakes\nMy best oat bars ever, come and get them at the shop!\n61w\nsam\nI take 2 cups of oats\n10wReply\nkim\nand 1 cup of butter with 3 eggs\n33w\n2 likesReply\nSee translation\nlee\nMine has 2 tbsp sugar\n40wReply') is None
+    # the recipe is in a comment
+    r = best('Anna Baker\nOat bars! The recipe is in the comments\n47\n6\n28\nSam\n3h\nLooks great\nReply\nAnna Baker\n2h\nAuthor\n' + OAT + '\nReply\nKim\n1h\nI put in 3 cups of sugar and 2 tbsp honey\nReply'); assert r['food'] == bars and len(r['steps']) == 2, r
+    r = best('Oat bars\nposted by someone\n19\nHot\nTop\nanna\n21·\n3 years ago\n' + OAT + '\nslayer of ovens\n7·\n3 years ago\nI wish there were fewer adverts, it costs 5 cups of coffee'); assert r['food'] == bars and r['steps'][:2] == ['Mix it all.', 'Bake for 20 minutes.'] and len(r['steps']) == 2, r
+def test_words_a_site_hides_in_a_post(read):
+    r = read.page.evaluate(BEST, {'written': 'Facebook\n' * 30 + 'a\u034f\nk\u034f\n7\u034f\n' + OAT + '\n\n#oats #bars See less\n' + 'Facebook\n' * 30, 'title': '(20+) Facebook'})
+    r2 = read.page.evaluate(BEST, {'written': 'Oat bars\nLikes\n115K\nViews\n3M\n' + OAT}); assert r2['food'] == r['food'], r2
+    assert r['food'] == ['200 gram oats', '80 gram butter', '2.5 gram salt', '1 egg'] and r['steps'] == ['Mix it all.', 'Bake for 20 minutes.'] and r['title'] == 'Oat bars, the ones from last week', r
+def test_a_page_without_a_recipe_is_not_guessed_at(read):
+    page = 'How to look after your pans\nCook Channel\n21.2M subscribers\nSubscribe\n10,752,247 views\nHere is what you need to know about pans.\nPan one\nWash it by hand, never put it in the machine\nLicensed music\nSoft butter song\nCook Channel\n2 pans on sale at the shop\nBest chocolate cake in 10 minutes\nSweet Kitchen\n3.4M views\n2 years ago\n5 dinners with chicken\nEasy Food\n880K views\n1 month ago'
+    assert read.page.evaluate(BEST, {'written': page}) is None and read.page.evaluate('t=>Post.read(t)', page) is None
+# lists the way people write them
+READ = "t=>{const r=Post.read(t);return r&&{title:r.title,all:r.ingredients.map(i=>[i.amount,i.unit,i.item].filter(Boolean).join(' ')),steps:r.steps,notes:r.notes,servings:r.servings}}"
+HOW = '\n\nMethod\n1. Heat the pot.\n2. Add everything and cook for 10 minutes.\n3. Serve it hot.'
+def test_the_amount_after_the_name(read):
+    go = lambda t: read.page.evaluate(READ, t)
+    r = go('Ham and Rice Soup\n\nIngredients, makes 4 serves\n✅ Fish Stock, 3 cups (700ml)\n✅ Plain Yogurt, 1 tub (approx. 200g)\n✅ Cooked Ham, 2 lb (900g), diced\n✅ Dry Rice, 1 cup (approx. 180g)\n✅ Fresh Spinach, 2 large handfuls\n✅ Salt & Pepper, to taste' + HOW)
+    assert r['all'] == ['3 cup Fish Stock (700ml)', '1 tub Plain Yogurt (approx. 200g)', '2 pound Cooked Ham (900g), diced', '1 cup Dry Rice (approx. 180g)', '2 large handfuls Fresh Spinach', 'Salt & Pepper, to taste'] and len(r['steps']) == 3 and r['title'] == 'Ham and Rice Soup' and r['servings'].startswith('4 serv'), r
+    r = go('INGREDIENTS\n\nFor the cake:\n\n• Carrots (grated) — about 1⅓ cups\n• Eggs — 2 large\n• Honey — ⅓ cup (100 g), or ⅓ cup sugar\n• Oil — 6 tbsp (85 g)\n• Salt — A pinch\n\nFor the topping:\n\n• Cream Cheese — ¾ cup (180 g)\n• Honey — 1–2 tbsp\n\nINSTRUCTIONS\n\n1. Mash the carrots, about 1⅓ cups.\n\n2. Mix in 6 tablespoons of oil.')
+    assert r['all'] == ['For the cake:', '1 1/3 cup Carrots (grated)', '2 large Eggs', '1/3 cup Honey (100 g), or 1/3 cup sugar', '6 tablespoon Oil (85 g)', '1 pinch Salt', 'For the topping:', '3/4 cup Cream Cheese (180 g)', '1-2 tablespoon Honey'] and len(r['steps']) == 2, r
+def test_names_of_the_parts_without_a_colon(read):
+    r = read.page.evaluate(READ, 'Fish Rice Bowl\nRecipe\n**Fish Spices\n- 1 tablespoon paprika\n- 1 teaspoon salt\n- 1 tablespoon oil to cook\n**Green Sauce\n- 1 whole small onion\n- Chopped dill\n- 2 cups cream')
+    assert r['all'] == ['Fish Spices:', '1 tablespoon paprika', '1 teaspoon salt', '1 tablespoon oil to cook', 'Green Sauce:', '1 whole small onion', 'Chopped dill', '2 cup cream'], r
+    r = read.page.evaluate(READ, 'Rice for two\nIngredients\nFor Rice\n2 cups rice\n4 cups water\n\nTo fry greens\n¼ cup carrots\n½ teaspoon salt\n\nSauce + noodles\n2 cups milk\n1 tablespoon butter')
+    assert r['all'] == ['For Rice:', '2 cup rice', '4 cup water', 'To fry greens:', '1/4 cup carrots', '1/2 teaspoon salt', 'Sauce + noodles:', '2 cup milk', '1 tablespoon butter'], r
+def test_a_list_in_one_sentence(read):
+    r = read.page.evaluate(READ, 'Garlic Rice at home! So tasty.\n\n🍚 Ingredients\n\nRice, garlic, onion, green chilli, oil, salt, fresh coriander leaves, spices\n\nKeywords:\n\ngarlic rice recipe\nrice recipe\neasy garlic rice')
+    assert r['all'] == ['Rice', 'garlic', 'onion', 'green chilli', 'oil', 'salt', 'fresh coriander leaves', 'spices'] and not r['steps'], r
+def test_links_and_search_words_are_not_food(read):
+    r = read.page.evaluate(READ, 'Lemon Rice\n\nIngredients:\n• 1 cup rice\n• 2 tsp oil\n• 1 lemon\n• Salt\n\nInstructions:\n1. Boil the rice.\n2. Add the lemon, mix well and enjoy.\n\n🌟🌟🌟🌟🌟🌟\n\nrice\nrice recipe\nhow to make rice\nlemon rice recipe\nveg rice\neasy rice recipe\nRice recipe at home\n\n🌟🌟🌟🌟🌟🌟')
+    assert len(r['all']) == 4 and r['steps'] == ['Boil the rice.', 'Add the lemon, mix well and enjoy.'], r
+    r = read.page.evaluate(READ, 'Sopa de arroz\nINGREDIENTES:\n1 taza de arroz\n2 cucharadas de aceite\n1 cebolla\n100 gramos de queso\n.\nHaga clic en el siguiente enlace para ver otras recetas\nlinks.example/anna')
+    assert len(r['all']) == 4, r
+def test_the_oven_and_the_pan_are_kept(read):
+    r = read.page.evaluate(READ, 'Oat bread\nIngredients\n220g flour\n8g baking powder\n2 eggs\n\nPAN SIZE - 8 x 4 inches\nOVEN TEMP 350F (176C)\nTIME - 40-45 MINUTES')
+    assert len(r['all']) == 3 and '350F' in r['notes'] and '40-45' in r['notes'] and '8 x 4' in r['notes'], r
+def test_praise_is_not_a_list_of_ingredients(read):
+    assert read.page.evaluate(READ, 'The best noodles\n\nINGREDIENTS: 👇\n➡️ PRINTABLE RECIPE: https://anna.example/p/1\n\nThese noodles are CRAZY good! Wait until you see how silky this sauce gets.\nWhy you will love this one:\n• Creamy and silky without being too heavy\n• Perfect for an easy dinner with butter\n• The sauce coats every noodle beautifully\n• Simple ingredients, but restaurant flavor') is None
+
+def test_times_beside_a_name_are_not_amounts(read):
+    assert read.page.evaluate(READ, 'Anna\n•\n3h\nOpen this post\n\nLeek & Walnut Tart\nhttps://\ncook.example/recipe\ns/dinner/leek-walnut-tart/\n\nCook Weekly · 7d\nLeek & Walnut Tart\nThis winter make a leek and walnut tart with butter\n120 saved') is None
+def test_one_x_is_a_count(read):
+    r = read.page.evaluate(READ, 'Two minute lazy Apple Crumble\n\nIngredients;\n1x pack of 4 Annas Snack Apple Pies\n2x Pouches of Happy Cow Greek Style Peach Yogurt\n\nHeat the pies in the microwave for 1 minute, until hot.\n\nPour the yogurt over the top and serve.')
+    assert [x.split(' ')[0] for x in r['all']] == ['1', '2'] and r['all'][0].endswith('Apple Pies') and not any(' x ' in x for x in r['all']) and len(r['steps']) == 2 and 'Apple Crumble' in r['title'], r
+def test_a_post_that_was_cut_short(read):
+    r = read.page.evaluate("t=>Post.read(t)", 'Rice bowl\nIngredients:\n2 cups rice\n4 cups water\n1 tbsp oil\n1 tsp salt\n\nTo fry greens...'); assert any('cut short' in x for x in r['unsure']) and len([i for i in r['ingredients'] if i['item']]) == 4, r
+SITE = "h=>{const r=Reader.read(h,'https://annas.example/p/1');return{title:r.title,servings:r.servings,all:r.ingredients.map(i=>[i.amount,i.unit,i.item].filter(Boolean).join(' ')),steps:r.steps,unsure:r.unsure||[]}}"
+def test_a_page_with_a_second_part_and_the_name_of_the_site_on_top(read):
+    li = lambda *a: '<ul>' + ''.join(f'<li><p>{x}</p></li>' for x in a) + '</ul>'
+    r = read.page.evaluate(SITE, '<title>Tomato Noodles (30 Mins) - by Anna</title><meta property="og:title" content="Tomato &amp; Basil Noodles"><h1>Annas Kitchen</h1><h1>Tomato &amp; Basil Noodles</h1><p>So good.</p><h1>Ingredients:<div><div><button>Link</button></div></div></h1><p>(serves 4)</p>' + li('400 g noodles', '1 tbsp salt, for the water') + '<h4>Sauce:</h4>' + li('2 tbsp olive oil', '6 garlic cloves', '500 g tomatoes', 'Black pepper, to taste') + '<h4>Optional for serving:</h4>' + li('Extra cheese') + '<p>Kitchen utensils: a large pot; a knife</p><h1>Method:</h1><ol><li><p>Boil the noodles in a large pot of water.</p></li><li><p>Fry the garlic in the oil until it smells good.</p></li></ol><h2>This post is for paid subscribers</h2><p>Subscribe</p>')
+    assert r['title'] == 'Tomato & Basil Noodles' and r['all'] == ['400 gram noodles', '1 tablespoon salt, for the water', 'Sauce:', '2 tablespoon olive oil', '6 garlic cloves', '500 gram tomatoes', 'Black pepper, to taste', 'Optional for serving:', 'Extra cheese'] and len(r['steps']) == 2 and '4' in r['servings'], r
+    assert any('paying' in x for x in r['unsure']), r
+def test_steps_that_sit_in_the_list_of_ingredients(read):
+    r = read.page.evaluate(SITE, '<title>Olive Rice - Easy Dinners with Videos by Chef Anna - ANNAS</title><meta property="og:title" content="Olive Rice - Easy Dinners with Videos by Chef Anna - ANNAS"><meta property="og:site_name" content="Annas"><div class="ingredients-box"><h4>Ingredients</h4><ul><li>2 cups rice</li><li>4 tbsp olive oil</li><li>1 cup olives</li></ul><h4>Steps</h4><ul class="steps"><li><span>Step 1</span><p>Boil the rice until it is soft.</p></li><li><span>Step 2</span><p>Stir in the oil and the olives, and serve.</p></li></ul></div>')
+    one = read.page.evaluate(SITE, '<h1>Crumble</h1><h2>Ingredients</h2><ul><li>1x pack of apple pies</li><li>2x pouches of yogurt</li></ul><h2>Method</h2><p>Heat the pies until they are hot, then pour the yogurt over them.</p>'); assert [x.split(' ')[1] for x in one['all']] == ['pack', 'pouches'] or [x.split(' ')[1] for x in one['all']] == ['pack', 'pouch'], one
+    assert r['title'] == 'Olive Rice' and len(r['all']) == 3 and r['steps'] == ['Boil the rice until it is soft.', 'Stir in the oil and the olives, and serve.'], r
+def test_food_that_sounds_like_a_part(read):
+    r = read.page.evaluate("t=>Post.read(t)", 'Rice Bowl\nIngredients:\nCrispy fish:\n4 fish fillets\n1 cup flour\nGarlic powder\nItalian seasoning\nPaprika\n\nLemon Sauce:\n2 cups cream\n14 cup pasta water\nParmesan to garnish\nOlive oil\n\nSteps:\n1. Fry the fish.\n2. Heat the cream.')
+    all = [' '.join(filter(None, [i['amount'], i['unit'], i['item']])) for i in r['ingredients']]
+    assert 'Italian seasoning' in all and 'Parmesan to garnish' in all and 'Lemon Sauce:' in all, all
+    assert '14 cup pasta water' in all and any('14 cup' in x and '1/4' in x for x in r['unsure']), r['unsure']
+    assert not any('1/4' in x for x in read.page.evaluate("t=>Post.read(t)", 'Soup\nIngredients:\n12 oz pasta\n14 oz tomatoes\n2 cups water\n1 tsp salt\nSteps:\n1. Boil it all.')['unsure'])
+OPENED = "async([h,url])=>{window.api=async()=>({html:h,url});try{return await Post.open(url)}catch(e){return{error:e.message}}}"
+def test_a_small_site_that_keeps_the_words_in_its_description(read):
+    say = 'Tuna Rice Bowl&#10;&#10;Ingredients:&#10;1 can tuna&#10;2 cups rice&#10;1 tbsp soy sauce&#10;&#10;Steps:&#10;1. Cook the rice.&#10;2. Stir in the tuna and the soy sauce.'
+    r = read.page.evaluate(OPENED, [f'<title>Anna: "Tuna"</title><meta property="og:description" content="{say}"><body><p>Press to open the app</p></body>', 'https://small.example/@anna/12'])
+    assert r.get('title') == 'Tuna Rice Bowl' and len(r['ingredients']) == 3 and len(r['steps']) == 2, r
+def test_the_name_is_in_the_address(read):
+    r = read.page.evaluate(OPENED, ['<title>Post by @anna · 1 image</title><meta property="og:title" content="Post by @anna · 1 image"><h2>Ingredients:</h2><ul><li>1 lb salmon</li><li>1 cup rice</li><li>1 tbsp oil</li></ul><h2>Instructions:</h2><ol><li>Cook the rice until it is soft.</li><li>Fry the salmon in the oil for 5 minutes.</li></ol>', 'https://small.example/anna/760148/quick-salmon-and-rice-bowl'])
+    assert r.get('title') == 'Quick salmon and rice bowl', r
+def test_a_list_inside_a_heading(read):
+    r = read.page.evaluate(SITE, '<h1>Rice Bowl</h1><h4>Method</h4><p>Cook the rice in the water until it is soft, then stir in the butter and the salt.</p><h4>Ingredients</h4><h5>• 2 cups rice<br>• 4 cups water<br>• 50g butter<br>• salt<br>• coriander leaves and extra yoghurt</h5>'); assert len(r['all']) == 5 and r['all'][-1].startswith('coriander'), r
