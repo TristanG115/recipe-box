@@ -2,6 +2,10 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.20.0 - 2026-12-30
+- Connect a computer with a code. Press Show a code on one device, and type it under Join a family on the other.
+- That works for someone new in your family, and for your own second computer or phone, where you stay the same person.
+
 ## 1.19.0 - 2026-12-30
 - Make any amount of a recipe. Press Other, beside Half and Double, and type how many you want.
 - Or say what you have, such as 1 egg, and Recipe Box works out how much you can make.

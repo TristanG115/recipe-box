@@ -222,3 +222,29 @@ def test_the_phone_list_shows_what_was_asked_for(iphone, two):
     g.click(row + ' .n'); until(g, "document.querySelector('.fx')?.innerText.includes('calories')"); g.wait_for_timeout(1500); g.click('#rb')
     g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting)"); a.sync(); assert fa.box['recipes']['soup0001']['rev'] == before
     g.evaluate("keepOpt({listWho:false,listCal:false}).then(()=>home())"); g.wait_for_selector(row); g.wait_for_timeout(600); t = g.inner_text(row); assert 'Rose' not in t and 'calories' not in t and 'Serves 4' in t
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_a_code_connects_the_computer(iphone, browser, two, host, tmp_path):
+    """The phone shows a code. The app on the computer takes it, and is the same person there. Then the other way round, and for someone new."""
+    import socket, subprocess, threading, urllib.request; from http.server import BaseHTTPRequestHandler, HTTPServer; g = iphone; a, b, fa, fb = two
+    class Where(BaseHTTPRequestHandler):
+        def log_message(s, *x): pass
+        def do_GET(s): t = json.dumps({'to': host}).encode(); s.send_response(200); s.send_header('Content-Length', str(len(t))); s.end_headers(); s.wfile.write(t)
+    w = HTTPServer(('127.0.0.1', 0), Where); threading.Thread(target=w.serve_forever, daemon=True).start(); s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close(); url = f'http://127.0.0.1:{port}/'
+    P = subprocess.Popen([sys.executable, os.path.join(ROOT, 'app', 'app.py')], env={**os.environ, 'RECIPEBOX_DATA': str(tmp_path / 'pc'), 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_PORT': str(port), 'RECIPEBOX_CLOUDS': str(tmp_path), 'RECIPEBOX_UPDATE_API': 'http://127.0.0.1:1/', 'RECIPEBOX_FEEDBACK_AT': f'http://127.0.0.1:{w.server_port}/'})
+    api = lambda p, q={}: json.load(urllib.request.urlopen(urllib.request.Request(url + 'api/' + p, json.dumps(q).encode(), {'Content-Type': 'application/json'})))
+    try:
+        for _ in range(60):
+            try: urllib.request.urlopen(url + 'hello', timeout=1); break
+            except OSError: time.sleep(.3)
+        api('settings', {'toured': True}); c = browser.new_context(viewport={'width': 1300, 'height': 850}); p = c.new_page(); p.set_default_timeout(12000); bad = []; p.on('pageerror', lambda e: bad.append(str(e)))
+        g.click('#tabs >> text=Family'); g.click('[data-do=share]'); g.click('[data-k=me]'); g.click('#cd2'); g.wait_for_selector('.code'); code = g.inner_text('.code'); assert __import__('re').fullmatch(r'\w{4}-\w{4}', code) and g.evaluate('document.documentElement.scrollWidth') <= 394; g.click('#px')
+        p.goto(url); p.click('text=I was invited, or I already use'); p.fill('#fl1', 'ZZZZ-ZZZZ'); p.wait_for_selector('#jh:has-text("run out")'); p.fill('#fl1', code.lower().replace('-', ' ')); p.wait_for_selector('#jh:has-text("as Ann")'); assert not p.locator('#mn').is_visible() and p.inner_text('#jn') == 'Connect'
+        p.click('#jn'); p.wait_for_selector('.r:has-text("Pumpkin Loaf")'); st = api('settings'); assert st['me'] == 'Ann' and st['pid'] == fa.ask('/v2/me')['person'] and len(fa.ask('/v2/people')['people']) == 2
+        # what is written there arrives as hers
+        api('save', {'title': 'From the den', 'ingredients': [], 'steps': ['Stir.']}); api('family/sync'); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>f.recipes.some(r=>r.title==='From the den')||(f.busy||webApi('family/sync'),false))"); assert g.evaluate("webApi('family').then(f=>f.recipes.find(r=>r.title==='From the den').wrote)") == 'Ann'
+        # somebody new, with a code from the computer, on a phone
+        v = api('family/do', {'family': api('family')['families'][0]['id'], 'do': 'code'})['code']; k = browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, user_agent=IPHONE); n = k.new_page(); n.set_default_timeout(12000); n.goto(host + '/app/'); n.click('#i6'); n.fill('#pl1', 'hello'); n.click('#i3'); n.wait_for_selector('#ie1:has-text("does not look like")')
+        n.fill('#pl1', v); n.click('#i3'); n.wait_for_selector('#ih:has-text("Join Bakers")'); n.fill('#mn', 'Gus'); n.click('#i2'); n.wait_for_selector('.r:has-text("From the den")'); assert 'Gus' in {x['name'] for x in fa.ask('/v2/people')['people']}
+        k.close(); c.close(); assert not bad, bad
+    finally: P.kill(); w.shutdown()

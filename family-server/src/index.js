@@ -171,8 +171,11 @@ async function mail(env, db, F, to, me, family, link) {
   return r.ok ? '' : 'The email could not be sent. Copy the link instead.';
 }
 
-async function invite(db, { kind, family = null, role = 'member', by, note = '' }) {
-  const code = secret(18), until = new Date(Date.now() + DAYS * 864e5).toISOString();
+// a code that is easy to read out and type on another computer. 30 letters and numbers that do not look alike, 8 times.
+// It is much shorter than a link, so it lasts a day or an hour instead of a week, and wrong ones are counted: see tooMany.
+const SHORT = '23456789ABCDEFGHJKMNPQRSTVWXYZ', short = () => { let s = ''; while (s.length < 8) { const b = crypto.getRandomValues(new Uint8Array(1))[0]; if (b < 240) s += SHORT[b % 30]; } return s; };
+async function invite(db, { kind, family = null, role = 'member', by, note = '', easy = false }) {
+  const code = easy ? short() : secret(18), until = new Date(Date.now() + (easy ? 1 : DAYS) * 864e5).toISOString();
   await db.prepare('INSERT INTO invites (code, kind, family, role, by, note, at, until) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(await print(code), kind, family, role, by, note, now(), until).run();
   return { code, until };
 }
@@ -256,6 +259,11 @@ async function handle(req, env) {
     if (!await perDay(db, 'page1:' + await from(), 30) || !await perDay(db, 'page1:all', 400)) return fail(429, 'That is a lot of websites for one day. Try again tomorrow.');
     const r = await getPage(env, clean(b.url, 2000)); return r.res || fail(r.status, r.error, { blocked: r.blocked });
   }
+  // short codes could be guessed at, so each address gets few tries, and everyone together not many more. With 650 billion codes, that finds nothing.
+  if (post && ['/v2/look', '/v2/join', '/v2/start', '/v2/link', '/v2/asks/new'].includes(p) && b.code != null && String(b.code).length < 12) {
+    b.code = String(b.code).toUpperCase().replace(/[^0-9A-Z]/g, '');
+    if (!await perDay(db, 'code:' + await from(), 60) || !await perDay(db, 'code:all', 4000)) return fail(429, 'Too many codes were tried today. Use the link instead, or try again tomorrow.');
+  }
   // what an invitation is for, without using it up
   if (post && p === '/v2/look') {
     const i = await db.prepare('SELECT i.by, i.kind, f.name FROM invites i LEFT JOIN families f ON f.id = i.family WHERE i.code = ?1 AND i.used IS NULL AND i.until > ?2').bind(await print(clean(b.code, 200)), now()).first();
@@ -303,7 +311,14 @@ async function handle(req, env) {
     const fp = await print(clean(b.code, 200)), t = now(), i = await db.prepare("SELECT i.*, f.name AS fname, m.name AS mname, m.role AS mrole FROM invites i JOIN families f ON f.id = i.family JOIN members m ON m.id = i.note AND m.gone IS NULL WHERE i.code = ?1 AND i.kind = 'device' AND i.used IS NULL AND i.until > ?2").bind(fp, t).first();
     if (!i || !(await db.prepare('UPDATE invites SET used = ?2 WHERE code = ?1 AND used IS NULL').bind(fp, t).run()).meta.changes) return fail(403, 'That link has been used or has run out. Make a new one on your computer.');
     const key = secret(32); await db.prepare('INSERT INTO devices (id, family, member, key, name, at, grp) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(newId(), i.family, i.note, await print(key), clean(b.name, 40) || 'Phone or browser', t, clean(b.group, 40)).run();
-    return json({ family: { id: i.family, name: i.fname }, key, role: i.mrole, admin: false, creator: await creatorOf(db, i.family) === i.note, me: i.mname, person: await personOf(db, i.note) });
+    const out = { family: { id: i.family, name: i.fname }, key, role: i.mrole, admin: false, creator: await creatorOf(db, i.family) === i.note, me: i.mname, person: await personOf(db, i.note) };
+    if (String(b.code).length < 12) {                      // a code is for the person, so their other families on this server come along
+      out.more = []; for (const m of (await db.prepare('SELECT m.id, m.family, m.name, m.role, f.name AS fname FROM persons p JOIN members m ON m.id = p.member AND m.gone IS NULL JOIN families f ON f.id = m.family WHERE p.person = ?1 AND m.id <> ?2 LIMIT 20').bind(out.person, i.note).all()).results) {
+        const k = secret(32); await db.prepare('INSERT INTO devices (id, family, member, key, name, at, grp) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(newId(), m.family, m.id, await print(k), clean(b.name, 40) || 'Phone or browser', t, clean(b.group, 40)).run();
+        out.more.push({ family: { id: m.family, name: m.fname }, key: k, role: m.role, admin: false, creator: await creatorOf(db, m.family) === m.id, me: m.name, person: out.person });
+      }
+    }
+    return json(out);
   }
   // for the person who runs the server, if a family loses its only owner
   if (post && p === '/v2/recover') {
@@ -328,7 +343,7 @@ async function handle(req, env) {
   if (get && p === '/v2/devices') return json({ devices: (await db.prepare('SELECT name, at, grp FROM devices WHERE member = ?1 ORDER BY at').bind(me.id).all()).results });
   if (post && p === '/v2/devices') {
     if ((await db.prepare('SELECT COUNT(*) AS n FROM devices WHERE member = ?1').bind(me.id).first()).n >= 20) return fail(403, 'That is a lot of phones. Remove one you no longer use first.');
-    const code = secret(18), until = new Date(Date.now() + 36e5).toISOString();
+    const code = b.easy === true ? short() : secret(18), until = new Date(Date.now() + 36e5).toISOString();
     await db.prepare("INSERT INTO invites (code, kind, family, role, by, note, at, until) VALUES (?1, 'device', ?2, 'member', ?3, ?4, ?5, ?6)").bind(await print(code), F, me.name, me.id, now(), until).run(); return json({ code, until });
   }
   if (post && p === '/v2/devices/remove') { await db.prepare('DELETE FROM devices WHERE member = ?1 AND grp = ?2').bind(me.id, clean(b.group, 40)).run(); return json({}); }
@@ -384,9 +399,9 @@ async function handle(req, env) {
   if (!get && paused && p !== '/v2/keep' && p !== '/v2/leave') return fail(403, 'The person who runs this server has paused this family. Your recipes are safe.');
   if (get && p === '/v2/people') return json({ you: me.id, creator: top, people: await people(), events: owner ? (await db.prepare('SELECT at, who, what FROM events WHERE family = ?1 ORDER BY seq DESC LIMIT 40').bind(F).all()).results : [], invites: owner ? (await db.prepare('SELECT substr(code, 1, 16) AS id, note, by, until FROM invites WHERE family = ?1 AND kind = \'join\' AND used IS NULL AND until > ?2 ORDER BY at').bind(F, now()).all()).results : [] });
   if (post && p === '/v2/invites') {
-    if (b.kind === 'start') return me.admin ? json(await invite(db, { kind: 'start', by: me.name, note: clean(b.note) })) : fail(403, 'Only the person who runs this server can do that.');
+    if (b.kind === 'start') return me.admin ? json(await invite(db, { kind: 'start', by: me.name, note: clean(b.note), easy: b.easy === true })) : fail(403, 'Only the person who runs this server can do that.');
     if (!owner) return fail(403, 'Only an owner can invite people.');
-    const v = await invite(db, { kind: 'join', family: F, by: me.name, note: clean(b.note) }); await note(db, F, me.name, 'made an invitation'); return json(v);
+    const v = await invite(db, { kind: 'join', family: F, by: me.name, note: clean(b.note), easy: b.easy === true }); await note(db, F, me.name, 'made an invitation'); return json(v);
   }
   if (post && p === '/v2/invites/mail') {
     if (!owner || !canMail(env)) return fail(403, 'This server does not send email.');

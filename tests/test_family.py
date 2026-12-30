@@ -322,3 +322,25 @@ def test_an_owner_hears_when_the_server_falls_behind(monkeypatch):
     import app; day = lambda n: time.strftime('%Y-%m-%d', time.localtime(time.time() - n * 86400)); c = {'admin': True, 'ver': '1.2.0'}
     monkeypatch.setattr(app.U, 'news', lambda: [{'date': day(5)}]); assert app.stale(c) and app.stale({**c, 'ver': ''}) and not app.stale({**c, 'ver': app.VERSION}) and not app.stale({**c, 'admin': False}) and not app.stale({**c, 'folder': 'x'}) and not app.stale({'admin': True})
     monkeypatch.setattr(app.U, 'news', lambda: [{'date': day(1)}]); assert not app.stale(c)
+
+def test_short_codes(two, host, tmp_path):
+    """Something to type on another computer. It works once, not for long, and nobody can sit and guess."""
+    a, b, fa, fb = two; v = fa.ask('/v2/invites', {'kind': 'join', 'easy': True}); c = v['code']; assert re.fullmatch(r'[2-9A-HJKMNP-TV-Z]{8}', c) and v['until'] < time.strftime('%Y-%m-%dT%H:%M', time.gmtime(time.time() + 86500))
+    look = Y.call(host, '/v2/look', {'code': f'{c[:4]} - {c[4:]}'.lower()}); assert look == {'kind': 'join', 'by': 'Ann', 'family': 'Bakers'}                     # typed any way
+    with pytest.raises(ValueError): fb.ask('/v2/invites', {'kind': 'join', 'easy': True})                       # only owners invite
+    with pytest.raises(Y.Same): Y.accept(f'{host}/join/{c}', 'ann')
+    got = Y.accept(f'{host}/join/{c}', 'Cat'); assert got['me'] == 'Cat'
+    with pytest.raises(ValueError, match='has been used'): Y.accept(f'{host}/join/{c}', 'Dan')
+    # my own other computer: the same person, in every family of theirs on this server, and no invitation
+    d = PC(tmp_path, 'Ann2'); second = Y.call(host, '/v2/start', {'code': fa.ask('/v2/invites', {'kind': 'start'})['code'], 'me': 'Ann', 'name': 'Work friends', 'pid': ''}, fa.env.conf(fa.id)['key'])
+    m = fa.ask('/v2/devices', {'easy': True})['code']; assert Y.call(host, '/v2/look', {'code': m})['kind'] == 'device'
+    with pytest.raises(ValueError): Y.accept(f'{host}/join/{m}', 'Eve')
+    x = Y.call(host, '/v2/link', {'code': m, 'name': 'Den PC', 'group': 'g9'}); assert x['me'] == 'Ann' and [y['family']['name'] for y in x['more']] == ['Work friends'] and not x['admin']
+    for y in (x, *x['more']): assert Y.call(host, '/v2/me', key=y['key'])['person'] == fa.ask('/v2/me')['person']
+    with pytest.raises(ValueError, match='has been used'): Y.call(host, '/v2/link', {'code': m, 'name': 'x', 'group': 'g'})
+    with pytest.raises(ValueError, match='Too many codes'):
+        for n in range(80):
+            try: Y.call(host, '/v2/look', {'code': 'ZZZZ%04d' % n})
+            except ValueError as e:
+                if 'Too many' in str(e): raise
+    assert Y.call(host, '/v2/look', {'code': fa.ask('/v2/invites', {'kind': 'join'})['code']})['kind'] == 'join'      # links go on working

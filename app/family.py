@@ -7,7 +7,7 @@ from folderhost import Folder
 TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web', 'seen', 'wrote', 'wid')      # wrote and wid are the person who wrote it down, by name and by number; seen is the post that led to the page in web
 LATER = ('intro', 'sub', 'calories', 'cal', 'pics', 'seen', 'wrote', 'wid')               # fields added over time; empty ones do not count as a change
 ID = re.compile(r'[0-9a-f]{16}')                           # the number of a person
-LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{12,200})/?', re.I)
+LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{8,200})/?', re.I)
 SERVER = 6                                                 # the newest server this app knows; older ones still work
 state = {'busy': False, 'again': False, 'last': 0}
 _lock = threading.Lock()

@@ -113,6 +113,8 @@ There is a web version for phones, tablets, Macs and anything else with a browse
 
 **Another phone or computer of your own:** choose **Me, on another phone or computer** instead. You stay one person.
 
+**On a Windows computer,** or without a camera: press **Show a code** there. In Recipe Box on the other computer, open **Join a family** and type it, such as `K7M2-PQ4X`. A code for someone else works once within a day. A code for yourself works once within an hour, and your name, recipes, cookbooks, styles and shopping list are there right away. There is no account and no password.
+
 **Without a family:** open the web version, type your name and press **Start**. The recipes are kept on that phone only, so save a copy now and then. On an iPhone, add it to the Home Screen first and start from the new icon, because Safari and the icon keep their things apart. You can join a family later, and choose whether your recipes come along.
 
 **Add it to the home screen.** On an iPhone: **Share**, then **Add to Home Screen**. On Android: the browser's menu, then **Install app**.
@@ -146,7 +148,7 @@ In a shared folder the app follows these rules, but the drive itself does not en
 
 **How a server keeps people out**
 
-- Each invitation works once, for one person, for 7 days.
+- Each invitation works once, for one person, for 7 days. A code lasts a day, or an hour if it lets in a device of your own, and only 60 can be tried from one place in a day.
 - Each person gets their own key. When someone is removed, their key stops working at once.
 - Only fingerprints of keys and invitations are stored, so a copy of the database does not let anyone in.
 - Whoever runs the server can read its database, so use one run by someone you trust.

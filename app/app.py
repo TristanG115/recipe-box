@@ -442,7 +442,7 @@ def join(q):
             to = r.get('to') if isinstance(r.get('to'), list) else []
             want = q.get('all') and not r.get('private') and not (isinstance(r.get('to'), list) and not to and not first)
             save({**r, 'to': to + [c['id']] if want else to})
-        option(families=confs() + [c], me=option().get('me') or c['me'], rejoin=False)
+        option(families=confs() + [c], me=c['me'] if c.get('device') else option().get('me') or c['me'], rejoin=False)       # connected as someone who is already in: then this computer uses their name
     open_families(); sync(); return {'name': c['name'], 'id': c['id'], 'folder': c.get('folder', '')}
 def leave(id):
     f = next(f for f in families if f.id == id)
@@ -472,6 +472,10 @@ def family_do(q):
     do = q['do']; host = conf(f.id).get('host', '')
     if do == 'people': return f.ask('/v2/people')
     if do in ('invite', 'start'): d = f.ask('/v2/invites', {'kind': 'start' if do == 'start' else 'join'}); return {'link': f"{host}/{'start' if do == 'start' else 'join'}/{d['code']}", 'until': d['until']}
+    if do == 'code':
+        d = f.ask('/v2/devices', {'easy': True}) if q.get('me') else f.ask('/v2/invites', {'kind': 'join', 'easy': True})
+        if len(d['code']) > 8: raise ValueError('The server of this family is too old for codes. Use the link for now.')
+        return {'code': d['code'][:4] + '-' + d['code'][4:], 'until': d['until']}
     if do == 'mail': return f.ask('/v2/invites/mail', {'code': q['link'].rsplit('/', 1)[-1], 'email': q['email']})
     if do == 'answer': return f.ask('/v2/asks/answer', {'id': q['id'], 'yes': q.get('yes') is True})
     if do in ('trash', 'restore'): d = f.ask(f"/v2/recipes/{rid(q['id'])}/{do}", {}); f.bin(); return d
@@ -638,6 +642,19 @@ def api(path, q):
             try: return {'open': bool(host and Y.call(host, '/version').get('open'))}
             except ValueError: return {'open': False}
         return join({**q, 'link': f'{host}/start/open-to-anyone'})
+    if path == 'family/short':                             # a short code is typed without an address: it belongs to a server this computer knows, or to the usual one
+        code = re.sub(r'[^0-9A-Z]', '', str(q.get('code') or '').upper()); why = None
+        for host in dict.fromkeys([c['host'] for c in confs() if c.get('host')] + [F.maker()]):
+            if not host: continue
+            try: d = Y.call(host, '/v2/look', {'code': code}); return {'kind': d['kind'], 'by': d['by'], 'name': d['family'], 'link': f"{host}/{'start' if d['kind'] == 'start' else 'join'}/{code}", 'host': host}
+            except ValueError as e: why = why or e
+        raise why or ValueError('That code could not be checked. Look at the internet connection, or use the link.')
+    if path == 'family/link':                             # this computer is another one of someone who is already in
+        d = Y.call(q['host'], '/v2/link', {'code': q['code'], 'name': platform.node()[:40] or 'Computer', 'group': uuid.uuid4().hex[:16]}); got = None
+        for x in [d, *(d.get('more') or [])]:
+            if not any(c['id'] == x['family']['id'] for c in confs()): one = join({**q, 'made': {**Y.settled(q['host'], x), 'device': True}}); got = got or one
+        if not got: raise ValueError('This computer is already in that family.')
+        return got
     if path == 'family/peek': return peek(q.get('link'))
     if path == 'calories': return calories(q)
     if path == 'history': return history(rid(q['id']))
