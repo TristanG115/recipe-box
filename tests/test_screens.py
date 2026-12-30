@@ -15,7 +15,7 @@ def page(tmp_path_factory):
     errors = []
     with pw.sync_playwright() as w:
         b = w.firefox.launch() if os.environ.get('RECIPEBOX_TEST_IN') == 'firefox' else w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); g = b.new_page(viewport={'width': 1440, 'height': 900}); g.set_default_timeout(15000)
-        g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL)
+        g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann'})")
         yield g
         b.close()
     p.kill(); assert not errors, errors
@@ -116,7 +116,7 @@ def test_cooking_view_and_larger_words(page):
     home(g); g.click('[data-go=help]'); g.click('[data-v="1"]'); home(g)
 
 def test_family_in_a_shared_folder(page):
-    g = page; g.click('[data-go=help]'); g.click('#fc'); g.click('[data-k=folder]'); g.click('#cg'); g.wait_for_function("document.querySelector('#de').innerText.includes('your own name')")
+    g = page; g.click('[data-go=help]'); g.click('#fc'); g.click('[data-k=folder]'); g.fill('#mn', ''); g.click('#cg'); g.wait_for_function("document.querySelector('#de').innerText.includes('your own name')")
     g.fill('#mn', 'Ann'); g.fill('#fn1', 'Bakers'); g.click('#cg'); g.wait_for_selector('#fo'); g.click('#ix'); g.wait_for_selector('.famc h3:has-text("Bakers")'); g.click('[data-do=people]'); g.wait_for_selector('.where:has-text("Ann")'); g.click('#px')
     home(g); g.wait_for_function("fam.recipes.some(r=>r.title==='Beef Stew')"); g.click('.r:has-text("Beef Stew") >> text=More'); g.click('#menu >> text=from Bakers'); g.click('#sy'); g.wait_for_function("fam.families[0].trash.length===1")
     g.click('[data-go=help]'); g.click('[data-do=more]'); g.click('#menu >> text=Deleted'); g.click('[data-b]'); g.wait_for_selector('text=Nothing is in the trash'); g.click('#px'); home(g)
@@ -181,8 +181,8 @@ def test_make_your_own_style(page, tmp_path):
     g.click('#ty'); g.wait_for_selector('#tdel'); g.click('#tdel'); g.click('#sy'); g.wait_for_selector('#tdel', state='detached'); assert api('themes') == []; home(g)
 
 def test_follow_along_remembers_and_ends_with_a_score(page):
-    g = page; api('save', {'title': 'Toast Points', 'ingredients': [{'amount': '2', 'unit': 'slice', 'item': 'bread'}], 'steps': ['Toast it.', 'Butter it.']}); home(g); g.evaluate('home()'); g.click('.r:has-text("Toast Points") >> text=More'); g.click('#menu >> text=Follow along'); assert g.inner_text('#cmd') == 'I made this' and g.locator('.st.now').inner_text().strip().startswith('1.')
-    g.click('[data-t=i0]'); g.click('[data-t=d0]'); assert g.locator('.st.now').inner_text().strip().startswith('2.'); g.reload(); g.wait_for_selector('#cc'); assert 'Toast Points' in g.inner_text('#ck'); g.click('#cc'); assert g.locator('.cb .off').count() == 2
+    g = page; api('save', {'title': 'Toast Points', 'ingredients': [{'amount': '2', 'unit': 'slice', 'item': 'bread'}], 'steps': ['Toast it.', 'Butter it.']}); home(g); g.evaluate('home()'); g.click('.r:has-text("Toast Points") >> text=More'); g.click('#menu >> text=Follow along'); assert g.inner_text('#cmd') == 'I made this' and g.locator('.st.now').inner_text().strip().startswith('Step 1')
+    g.click('[data-t=i0]'); g.click('[data-t=d0]'); assert g.locator('.st.now').inner_text().strip().startswith('Step 2'); g.reload(); g.wait_for_selector('#cc'); assert 'Toast Points' in g.inner_text('#ck'); g.click('#cc'); assert g.locator('.cb .off').count() == 2
     g.click('[data-t=d1]'); assert 'All done' in g.inner_text('#cf'); g.click('#cmd'); g.click('[data-s5="4"]'); g.click('#s5k'); g.wait_for_selector('.r:has-text("Toast Points") .st5'); assert 'Toast Points' not in g.inner_text('#ck')
 
 def test_a_book_for_a_printer(page):

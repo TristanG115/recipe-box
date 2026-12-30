@@ -1,5 +1,5 @@
 """Recipe Box: a small local app. Runs only on this computer (127.0.0.1)."""
-import os, sys, json, re, time, uuid, shutil, tempfile, threading, zipfile, subprocess, webbrowser, mimetypes, html, base64, io, hashlib
+import os, sys, json, re, time, uuid, shutil, tempfile, threading, zipfile, subprocess, webbrowser, mimetypes, html, base64, io, hashlib, platform
 import urllib.request, urllib.error
 from datetime import date
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -356,6 +356,24 @@ def peek(link):
     except OSError: return {'name': ''}
     return {'name': html.unescape(h[1])[:60] if h else ''}
 def today(): d = date.today(); return f'{d:%B} {d.day}, {d.year}'
+def my_id():
+    """The number of the person who uses this computer. A family's server may know them by another one already, and then that one counts."""
+    p = next((c['person'] for c in confs() if c.get('person')), '') or option().get('pid') or ''
+    return p if Y.ID.fullmatch(p) else option(pid=uuid.uuid4().hex[:16])['pid']
+def new_name(n):
+    """The same name everywhere. Each family has to be free of it, and nothing changes if one is not."""
+    n = re.sub(r'\s+', ' ', n or '').strip()[:60]
+    if not n: raise ValueError('Type your name first, so everyone can see who wrote what.')
+    done = []
+    for f in families:
+        c = conf(f.id)
+        if c.get('folder') or c.get('me') == n or not c.get('person'): continue
+        try: f.ask('/v2/people/me', {'name': n}); done.append((f, c.get('me')))
+        except ValueError:
+            for g, old in done: g.ask('/v2/people/me', {'name': old})
+            raise
+    for f, _ in done: change(f.id, me=n)
+    return n
 WHO = {}                                                       # the window that saved each recipe last
 def save(r, by_hand=False):
     """by_hand: a person changed it on screen, so note who and when."""
@@ -370,13 +388,14 @@ def save(r, by_hand=False):
             r['created'] = (old or {}).get('created') or (0 if r['families'] else int(time.time()))
             if not isinstance(r.get('to'), list): r['to'] = old['to'] if old and isinstance(old.get('to'), list) else list(r['families']) or default_to()
             r['to'] = [x for x in r['to'] if x in {f.id for f in families}]
-            was = old or online(r['id']); o = option()
+            was = old or online(r['id']); o = option(); me = (o.get('me') or '').strip()
+            if not was and me and not r.get('wrote'): r['wrote'], r['wid'] = me, my_id()                       # who wrote it down here. "author" is whose recipe it is
             if was and o.get('track', True) and (time.time() - r['created'] > 43200 or ((log(r['id']) or [{}])[0].get('by') or (o.get('me') or '').strip()) != (o.get('me') or '').strip()) and any(Y.shared(was)[k] != Y.shared(r)[k] for k in CORE):
                 r['updated'] = today(); noted = True; me = (o.get('me') or '').strip()
                 if me:
-                    E = [e for e in r.get('editors') or [] if isinstance(e, dict)]; hit = next((e for e in E if (e.get('name') or '').lower() == me.lower()), None)
-                    if hit: hit['date'] = today()
-                    else: E.append({'name': me, 'date': today()})
+                    E = [e for e in r.get('editors') or [] if isinstance(e, dict)]; hit = next((e for e in E if e.get('id') == my_id() or (e.get('name') or '').lower() == me.lower()), None)
+                    if hit: hit.update(name=me, date=today(), id=my_id())
+                    else: E.append({'name': me, 'date': today(), 'id': my_id()})
                     r['editors'] = E
         if by_hand: logged = note_change(old or online(r['id']), r, session, why, clash)
         if old:                                            # keep one earlier copy per day
@@ -415,7 +434,7 @@ def settle_choices():
             if not isinstance(r.get('to'), list) and confs(): save({**r, 'to': [] if r.get('private') else default_to()})
 def join(q):
     me, name = (q.get('me') or '').strip(), (q.get('name') or '').strip()
-    c = G.create(q['parent'], name, me) if q.get('parent') else G.join(q['folder'], me) if q.get('folder') else Y.accept(q.get('link'), me, name)
+    c = G.create(q['parent'], name, me) if q.get('parent') else G.join(q['folder'], me) if q.get('folder') else q['made'] if q.get('made') else Y.accept(q.get('link'), me, name, {c['host']: c['key'] for c in confs() if c.get('host') and not c.get('device')}, my_id())
     if any(x['id'] == c['id'] for x in confs()): raise ValueError('You are already in that family.')
     first = not confs()
     with lock:
@@ -442,7 +461,7 @@ def family_status():
             if i in got: got[i]['fams'].append(f.id)
             else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
     return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
-            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai')}, 'stale': stale(C1[f.id]), 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai', 'person', 'people', 'asks')}, 'stale': stale(C1[f.id]), 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
 def stale(c):
     """Whether the server of the person who runs it stopped getting new versions. It has three days for that."""
     n = U.news(); num = lambda v: [int(x) for x in re.findall(r'\d+', v or '0')]
@@ -454,6 +473,7 @@ def family_do(q):
     if do == 'people': return f.ask('/v2/people')
     if do in ('invite', 'start'): d = f.ask('/v2/invites', {'kind': 'start' if do == 'start' else 'join'}); return {'link': f"{host}/{'start' if do == 'start' else 'join'}/{d['code']}", 'until': d['until']}
     if do == 'mail': return f.ask('/v2/invites/mail', {'code': q['link'].rsplit('/', 1)[-1], 'email': q['email']})
+    if do == 'answer': return f.ask('/v2/asks/answer', {'id': q['id'], 'yes': q.get('yes') is True})
     if do in ('trash', 'restore'): d = f.ask(f"/v2/recipes/{rid(q['id'])}/{do}", {}); f.bin(); return d
     if do in ('close', 'keep'): d = f.ask('/v2/' + do, {'name': q.get('name', '')}); change(f.id, closing=d.get('until', '')); return d
     if do == 'admin': return admin(f, q)
@@ -472,8 +492,8 @@ def family_do(q):
 _admin = {}                                                # only ever in memory, and gone after 10 minutes
 def admin(f, q):
     if q['act'] == 'login': d = f.ask('/v2/admin/login', {'code': q.get('code', '')}); _admin[f.id] = d['session']; return {'until': d['until']}
-    body = None if q['act'] == 'families' else {'family': q['which'], **{k: q[k] for k in ('on', 'name') if k in q}}
-    if q['act'] not in ('families', 'people', 'pause', 'invite', 'keep', 'close'): raise KeyError(q['act'])
+    body = None if q['act'] in ('families', 'overview') else {'family': q.get('which', ''), **{k: q[k] for k in ('on', 'name', 'most') if k in q}}
+    if q['act'] not in ('families', 'overview', 'open', 'people', 'pause', 'invite', 'keep', 'close'): raise KeyError(q['act'])
     try: d = f.ask('/v2/admin/' + q['act'], body, more={'X-Admin-Session': _admin.get(f.id, '')})
     except Y.Login: return {'login': True}
     if 'code' in d: d = {'link': f"{conf(f.id)['host']}/join/{d['code']}", 'until': d['until']}
@@ -576,11 +596,12 @@ def api(path, q):
         f = rid(q['id']) + '.json'; os.replace(os.path.join(DEL, f), os.path.join(REC, f)); save(jload(os.path.join(REC, f))); return {}
     if path == 'settings':
         if 'backupTo' in q and q['backupTo'] and not os.path.isdir(q['backupTo']): raise ValueError('That folder was not found.')
-        for k in ('families', 'familyLink', 'rejoin', 'setup'): q.pop(k, None)
+        for k in ('families', 'familyLink', 'rejoin', 'setup', 'pid'): q.pop(k, None)
+        if 'me' in q: q['me'] = new_name(q['me'])
         st = dict(option(**q))
         if q.get('backupTo'): backup(); st = dict(option())
         st.pop('feedbackLink', None); st.pop('setup', None); st.pop('families', None); st['foodKey'] = bool(st.get('foodKey'))     # keys never go back to the page
-        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': bool(F._to[1] or by_family()), 'usual': usual()[1], 'store': bool(store.PACKAGE), 'joined': bool(families)}
+        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': bool(F._to[1] or by_family()), 'usual': usual()[1], 'store': bool(store.PACKAGE), 'joined': bool(families), 'pid': my_id()}
     if path == 'places': return backup_places()
     if path == 'family': return family_status()
     if path == 'family/sync': sync(q.get('open', '')); return {}
@@ -603,6 +624,20 @@ def api(path, q):
     if path == 'alarm/stop': return A.stop(q['id'])
     if path == 'themes': return all_themes()
     if path == 'theme': return theme(q)
+    if path == 'family/thatsme':                          # the name is taken, and it is this same person on another device
+        m = Y.LINK.search(q.get('link') or ''); key = q.get('key') or uuid.uuid4().hex + uuid.uuid4().hex
+        if not q.get('key'):
+            if not m: raise ValueError('That is not an invitation link.')
+            Y.call(m[1], '/v2/asks/new', {'code': m[3], 'me': q['me'], 'key': key, 'name': platform.node()[:40] or 'Computer', 'group': uuid.uuid4().hex[:16]}); return {'key': key, 'host': m[1]}
+        d = Y.call(m[1], '/v2/asks/state', {'key': key})
+        if d['state'] == 'yes': return {'state': 'yes', **join({**q, 'made': {**Y.settled(m[1], d), 'device': True}})}
+        return {'state': d['state']}
+    if path == 'family/open':                             # a family that just works, on the server of the person who makes the app, if there is room
+        host = F.maker()
+        if q.get('look'):
+            try: return {'open': bool(host and Y.call(host, '/version').get('open'))}
+            except ValueError: return {'open': False}
+        return join({**q, 'link': f'{host}/start/open-to-anyone'})
     if path == 'family/peek': return peek(q.get('link'))
     if path == 'calories': return calories(q)
     if path == 'history': return history(rid(q['id']))
@@ -715,7 +750,7 @@ class H(BaseHTTPRequestHandler):
             s.out(200, json.dumps(api(s.path[5:], q)).encode())
         except Exception as e:
             msg = str(e) if isinstance(e, ValueError) else f'The folder with your recipes cannot be reached: {DATA}. Is the drive plugged in?' if isinstance(e, OSError) and not lost and not os.path.isdir(REC) else f'Something went wrong ({type(e).__name__}: {e})'
-            s.out(400, json.dumps({'error': msg}).encode())
+            s.out(400, json.dumps({'error': msg, **({'same': True} if isinstance(e, Y.Same) else {})}).encode())
         finally: active -= 1
 
 def browser():

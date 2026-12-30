@@ -142,7 +142,7 @@ def asked_for(page, link, sites):
     c.route('**/api/web/page', answer); g.goto(URL); g.wait_for_selector('#add'); g.evaluate("keepOpt({toured:true,seen:set.version})"); g.reload(); g.wait_for_selector('#add'); g.evaluate('u=>{webView();webGet(u)}', link); g.wait_for_selector('#wl,#ings,.stage'); return c, g
 def test_a_link_is_kept_even_when_nothing_could_be_read(page):
     post = 'https://www.instagram.com/p/keepme/'; c, g = asked_for(page, post, {})
-    assert g.locator('#ww button').first.get_attribute('id') == 'wl'; g.click('#wl'); g.wait_for_selector('.title'); assert g.input_value('.title') == 'Recipe from Instagram' and g.get_attribute('.src a', 'href') == post and 'Instagram' in g.inner_text('.src')
+    assert g.locator('#ww button').first.get_attribute('id') == 'ws'; g.click('#wl'); g.wait_for_selector('.title'); assert g.input_value('.title') == 'Recipe from Instagram' and g.get_attribute('.src a', 'href') == post and 'Instagram' in g.inner_text('.src')
     g.click('#se'); g.click('.r:has-text("Recipe from Instagram") .n'); assert g.get_attribute('.src a', 'href') == post; g.click('#se'); assert 'Only the link' in g.inner_text('.r:has-text("Recipe from Instagram")')
     g.set_viewport_size({'width': 390, 'height': 800}); g.reload(); g.click('.r:has-text("Recipe from Instagram") .n'); g.wait_for_selector('.src a'); assert g.locator('.title').count() == 1          # there is nothing to follow along with yet
     g.evaluate("api('recipes').then(L=>api('delete',{id:L.find(r=>r.title==='Recipe from Instagram').id}))"); c.close()

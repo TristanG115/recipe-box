@@ -12,7 +12,7 @@ def ctx(tmp_path_factory):
     for _ in range(60):
         try: urllib.request.urlopen(URL + 'hello', timeout=1); break
         except OSError: time.sleep(.5)
-    api('settings', {'toured': True})
+    api('settings', {'toured': True, 'me': 'Ann'})
     with pw.sync_playwright() as w:
         b = w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); c = b.new_context(viewport={'width': 1366, 'height': 768}); c.set_default_timeout(10000)
         yield c

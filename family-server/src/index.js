@@ -38,6 +38,15 @@ const TABLES = [
   // cookbooks, styles and shopping lists. They belong to one person, and only follow them to their other devices, unless they share one
   `CREATE TABLE IF NOT EXISTS shelf (family TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, member TEXT NOT NULL, by TEXT NOT NULL, shared INTEGER NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (family, kind, id))`,
   `CREATE TABLE IF NOT EXISTS vault (id TEXT PRIMARY KEY, data TEXT NOT NULL)`,
+  // one number for each person, the same in every family on this server and on every phone or computer of theirs, so a name can change
+  `CREATE TABLE IF NOT EXISTS persons (member TEXT PRIMARY KEY, person TEXT NOT NULL)`,
+  // someone used a name that is taken, and says it is their own: they answer on a device that is already theirs
+  `CREATE TABLE IF NOT EXISTS asks (id TEXT PRIMARY KEY, family TEXT NOT NULL, member TEXT NOT NULL, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, grp TEXT NOT NULL, at TEXT NOT NULL, until TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '')`,
+  // families that were started by anyone, where the owner of the server allows that. They get less room.
+  `CREATE TABLE IF NOT EXISTS visitors (family TEXT PRIMARY KEY, at TEXT NOT NULL)`,
+  // the last day someone used it, and nothing about what they did
+  `CREATE TABLE IF NOT EXISTS lately (member TEXT PRIMARY KEY, day TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS persons_person ON persons (person)`,
   `CREATE INDEX IF NOT EXISTS shelf_family ON shelf (family, seq)`,
   `CREATE INDEX IF NOT EXISTS events_family ON events (family, seq)`,
   `CREATE INDEX IF NOT EXISTS members_family ON members (family)`,
@@ -80,7 +89,7 @@ async function emptyTrash(db, family) {
 async function finishClosing(db) {
   const t = now(), { results } = await db.prepare('SELECT family FROM closing WHERE until <= ?1 LIMIT 3').bind(t).all();
   for (const { family } of results) await db.batch([
-    ...['versions', 'cooks', 'pictures', 'shelf', 'devices', 'trash', 'gone', 'invites', 'events', 'creators', 'paused', 'members'].map(x => db.prepare(`DELETE FROM ${x} WHERE family = ?1 AND EXISTS (SELECT 1 FROM closing WHERE family = ?1 AND until <= ?2)`).bind(family, t)),
+    ...['versions', 'cooks', 'pictures', 'shelf', 'devices', 'trash', 'gone', 'invites', 'events', 'creators', 'paused', 'asks', 'visitors', 'members'].map(x => db.prepare(`DELETE FROM ${x} WHERE family = ?1 AND EXISTS (SELECT 1 FROM closing WHERE family = ?1 AND until <= ?2)`).bind(family, t)),
     db.prepare('DELETE FROM families WHERE id = ?1 AND EXISTS (SELECT 1 FROM closing WHERE family = ?1 AND until <= ?2)').bind(family, t),
     db.prepare('DELETE FROM closing WHERE family = ?1 AND until <= ?2').bind(family, t)]);
 }
@@ -95,20 +104,22 @@ async function phoneCode(secret32, step) {                  // the standard 6-di
 const adminReady = env => (env.ADMIN_TOTP || '').replace(/[^A-Za-z2-7]/g, '').length >= 32;
 async function admin(req, env, db, me, p, b) {
   const post = req.method === 'POST', t = now();
-  if (!me.admin) return fail(404, 'Not found');
+  // the owner of the server can look on a phone too, with the code, but changing a family needs their computer
+  if (!me.admin && !(me.boss && ['/v2/admin/login', '/v2/admin/families', '/v2/admin/overview', '/v2/admin/open'].includes(p))) return fail(me.boss ? 403 : 404, me.boss ? 'Do that on your computer.' : 'Not found');
   if (!adminReady(env)) return fail(409, 'The extra lock is not set up on this server yet.', { setup: true });
   if (post && p === '/v2/admin/login') {
-    await db.prepare("INSERT OR IGNORE INTO guard (id, n) VALUES ('tries', 0), ('step', 0)").run();
-    const g = await db.prepare("SELECT * FROM guard WHERE id = 'tries'").first();
+    const T = me.device ? 'tries-phone' : 'tries';                    // guessing on a lost phone does not lock the computer out
+    await db.prepare("INSERT OR IGNORE INTO guard (id, n) VALUES (?1, 0), ('step', 0)").bind(T).run();
+    const g = await db.prepare("SELECT * FROM guard WHERE id = ?1").bind(T).first();
     if (g.n >= 5 && g.until > t) return fail(429, 'Too many wrong codes. Wait 15 minutes.');
-    if (g.n >= 5) await db.prepare("UPDATE guard SET n = 0 WHERE id = 'tries' AND until <= ?1").bind(t).run();
+    if (g.n >= 5) await db.prepare("UPDATE guard SET n = 0 WHERE id = ?2 AND until <= ?1").bind(t, T).run();
     // counted before checking, so many guesses at once do not get around the limit
-    await db.prepare("UPDATE guard SET n = n + 1, until = ?1 WHERE id = 'tries'").bind(new Date(Date.now() + 9e5).toISOString()).run();
+    await db.prepare("UPDATE guard SET n = n + 1, until = ?1 WHERE id = ?2").bind(new Date(Date.now() + 9e5).toISOString(), T).run();
     const step = Math.floor(Date.now() / 3e4), given = await print(clean(b.code).replace(/\s/g, ''));
     for (const s of [step, step - 1, step + 1]) if (given === await print(await phoneCode(env.ADMIN_TOTP, s))) {
       if (!(await db.prepare("UPDATE guard SET n = ?1 WHERE id = 'step' AND n < ?1").bind(s).run()).meta.changes) break;      // each code works once
       const session = secret(32), until = new Date(Date.now() + 6e5).toISOString();
-      await db.batch([db.prepare("DELETE FROM guard WHERE id LIKE 's:%' AND until <= ?1").bind(t), db.prepare("UPDATE guard SET n = 0 WHERE id = 'tries'"),
+      await db.batch([db.prepare("DELETE FROM guard WHERE id LIKE 's:%' AND until <= ?1").bind(t), db.prepare("UPDATE guard SET n = 0 WHERE id = ?1").bind(T),
         db.prepare('INSERT INTO guard (id, n, who, until) VALUES (?1, 0, ?2, ?3)').bind('s:' + await print(session), me.id, until)]);
       return json({ session, until });
     }
@@ -122,9 +133,19 @@ async function admin(req, env, db, me, p, b) {
       (SELECT MAX(v.at) FROM versions v WHERE v.family = f.id) AS last, (SELECT until FROM closing c WHERE c.family = f.id) AS closing, EXISTS (SELECT 1 FROM paused x WHERE x.family = f.id) AS paused FROM families f ORDER BY f.at`).all();
     return json({ families: results });
   }
+  if (req.method === 'GET' && p === '/v2/admin/overview') {
+    const q = await db.prepare(`SELECT (SELECT COUNT(*) FROM families) AS families, (SELECT COUNT(DISTINCT COALESCE(p.person, m.id)) FROM members m LEFT JOIN persons p ON p.member = m.id WHERE m.gone IS NULL) AS people, (SELECT COUNT(DISTINCT grp) FROM devices) AS devices,
+      (SELECT COUNT(DISTINCT COALESCE(p.person, l.member)) FROM lately l LEFT JOIN persons p ON p.member = l.member WHERE l.day >= ?1) AS week, (SELECT COUNT(DISTINCT COALESCE(p.person, l.member)) FROM lately l LEFT JOIN persons p ON p.member = l.member WHERE l.day >= ?2) AS today,
+      (SELECT COUNT(DISTINCT family || id) FROM versions) AS recipes, (SELECT COUNT(*) FROM pictures) AS pictures, (SELECT COUNT(*) FROM visitors) AS visitors`).bind(inDays(-6).slice(0, 10), t.slice(0, 10)).all(), x = q.results[0];
+    const days = (await db.prepare("SELECT SUBSTR(id, 3) AS day, n FROM guard WHERE id LIKE 'q:%' ORDER BY id DESC LIMIT 14").all()).results;
+    return json({ ...x, bytes: q.meta?.size_after || 0, most: 5e8, requests: days.find(d => d.day === t.slice(0, 10))?.n || 0, limit: 1e5, days, open: await openTo(db, env), max: MAX_FAMILIES, version: VERSION });
+  }
+  if (post && p === '/v2/admin/open') {
+    const n = Math.max(0, Math.min(Math.floor(Number(b.most)) || 0, MAX_FAMILIES)); await db.prepare("INSERT INTO guard (id, n) VALUES ('open', ?1) ON CONFLICT (id) DO UPDATE SET n = ?1").bind(n).run(); return json({ open: n });
+  }
   const f = await db.prepare('SELECT id, name FROM families WHERE id = ?1').bind(clean(b.family)).first();
   if (!post || !f) return fail(404, 'No such family');
-  if (p === '/v2/admin/people') return json({ creator: await creatorOf(db, f.id), people: (await db.prepare('SELECT id, name, role, at FROM members WHERE family = ?1 AND gone IS NULL ORDER BY at').bind(f.id).all()).results });
+  if (p === '/v2/admin/people') return json({ creator: await creatorOf(db, f.id), people: (await db.prepare('SELECT m.id, m.name, m.role, m.at, COALESCE(p.person, m.id) AS person FROM members m LEFT JOIN persons p ON p.member = m.id WHERE m.family = ?1 AND m.gone IS NULL ORDER BY m.at').bind(f.id).all()).results });
   if (p === '/v2/admin/pause') { await (b.on ? db.prepare('INSERT OR IGNORE INTO paused (family, at) VALUES (?1, ?2)').bind(f.id, t) : db.prepare('DELETE FROM paused WHERE family = ?1').bind(f.id)).run(); await note(db, f.id, 'The server owner', b.on ? 'paused the family' : 'unpaused the family'); return json({}); }
   if (p === '/v2/admin/invite') { await note(db, f.id, 'The server owner', 'made a new owner invitation'); return json(await invite(db, { kind: 'join', family: f.id, role: 'creator', by: 'The server owner' })); }
   if (p === '/v2/admin/keep') { await db.prepare('DELETE FROM closing WHERE family = ?1').bind(f.id).run(); await note(db, f.id, 'The server owner', 'cancelled deleting the family'); return json({}); }
@@ -155,19 +176,36 @@ async function invite(db, { kind, family = null, role = 'member', by, note = '' 
   await db.prepare('INSERT INTO invites (code, kind, family, role, by, note, at, until) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(await print(code), kind, family, role, by, note, now(), until).run();
   return { code, until };
 }
-async function join(db, family, me, role, admin, creator) {
+// "Anna  Lee", "anna lee" and "Ánna Lee" are the same name to people
+const plainName = s => { const t = String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), l = t.replace(/[^\p{L}\p{N}]+/gu, ''); return l || t.trim(); };
+const personOf = async (db, member) => (await db.prepare('SELECT person FROM persons WHERE member = ?1').bind(member).first())?.person || member;
+// whoever is already on this server shows a key of theirs, and stays the same person. A number that is already someone's cannot be taken.
+async function whoIs(db, key, wish) {
+  if (key.length > 20) { const k = await print(key), m = await db.prepare('SELECT id FROM members WHERE key = ?1 AND gone IS NULL UNION SELECT member FROM devices WHERE key = ?1').bind(k).first(); if (m) return personOf(db, m.id); }
+  if (/^[0-9a-f]{16}$/.test(wish || '') && !await db.prepare('SELECT 1 FROM persons WHERE person = ?1 UNION SELECT 1 FROM members WHERE id = ?1').bind(wish).first()) return wish;
+  return newId();
+}
+async function join(db, family, me, role, admin, creator, person) {
   if (role === 'creator') { role = 'owner'; creator = true; await note(db, family.id, me, 'joined, and is now in charge of the family'); }      // a replacement for someone who lost their computer
   const key = secret(32), id = newId();
-  await db.prepare('INSERT INTO members (id, family, name, key, role, admin, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(id, family.id, me, await print(key), role, admin ? 1 : 0, now()).run();
+  await db.prepare('INSERT INTO members (id, family, name, key, role, admin, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(id, family.id, me, await print(key), role, admin ? 1 : 0, now()).run(); await db.prepare('INSERT OR IGNORE INTO persons (member, person) VALUES (?1, ?2)').bind(id, person || id).run();
   if (creator) await db.prepare('INSERT OR REPLACE INTO creators (family, member) VALUES (?1, ?2)').bind(family.id, id).run(); else await note(db, family.id, me, 'joined');
-  return json({ family, key, role, admin: !!admin, creator: !!creator, me });
+  return json({ family, key, role, admin: !!admin, creator: !!creator, me, person: person || id });
 }
-const out = r => ({ id: r.id, rev: r.rev, seq: r.seq, at: r.at, by: r.by, data: JSON.parse(r.data) });
+const out = r => ({ id: r.id, rev: r.rev, seq: r.seq, at: r.at, by: r.now || r.by, data: JSON.parse(r.data) });
 
 const noteProblem = b => !clean(b?.text, 4000) ? 'Type a few words first.' : b.image && !/^(\/9j\/|iVBOR)[A-Za-z0-9+/]+=*$/.test(String(b.image)) ? 'That picture could not be read.' : '';
 
+// off unless the owner of the server turns it on in the app, or sets OPEN_FAMILIES to a number: then that many families can be started by anyone, without an invitation
+// how many of them: what the owner chose in the app, or else what is set on the server
+const openTo = async (db, env) => { const g = await db.prepare("SELECT n FROM guard WHERE id = 'open'").first(); return Math.max(0, Math.min(g ? g.n : parseInt(env.OPEN_FAMILIES) || 0, MAX_FAMILIES)); };
+const room = async (db, env) => { const n = await openTo(db, env); return n > 0 && (await db.prepare('SELECT COUNT(*) AS n FROM visitors').first()).n < n; };
+const perDay = async (db, id, max) => { id += now().slice(0, 10); await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
+    // counting every request would cost as much as the requests, so one in 20 counts for 20
+    if (Math.random() < 1 / 20 || env.COUNT_ALL) ctx?.waitUntil(env.DB.prepare("INSERT INTO guard (id, n, until) VALUES (?1, ?2, ?3) ON CONFLICT (id) DO UPDATE SET n = n + ?2").bind('q:' + now().slice(0, 10), env.COUNT_ALL ? 1 : 20, inDays(40)).run().catch(() => {}));
     try { return await handle(req, env); } catch (e) { console.error(e); return fail(500, 'The family server had a problem. Try again in a while.'); }
   }
 };
@@ -175,7 +213,7 @@ async function handle(req, env) {
   const url = new URL(req.url), p = url.pathname, db = env.DB, get = req.method === 'GET', post = req.method === 'POST';
   if (!env.START_CODE || env.START_CODE.length < 16) return page('<h1>Almost ready</h1><p>Add a secret named START_CODE with at least 16 characters.</p>', 503);
   if (p === '/') return page('<h1>Family recipes</h1><p>This server is running. It is private: you need an invitation from the family to get in.</p><p><a href="/app/">Open your recipes</a></p>');
-  if (p === '/version' && get) { await prepare(db); const have = await has(db); return json({ version: VERSION, guarded: GUARDS.every(g => have.has(nameOf(g))) }); }
+  if (p === '/version' && get) { await prepare(db); const have = await has(db); return json({ version: VERSION, guarded: GUARDS.every(g => have.has(nameOf(g))), open: await room(db, env) }); }
   // opening the link only shows it; it is used up when the person joins inside the app, because chat apps open links to preview them
   const land = p.match(/^\/(join|start)\/([A-Za-z0-9_-]{12,200})\/?$/);
   if (land && get) {
@@ -184,6 +222,7 @@ async function handle(req, env) {
     if (!i && !start) return page('<h1>That link is not right</h1><p>Check that you copied all of it, or ask for a new one.</p>', 404);
     if (i && (i.used || i.until <= now())) return page('<h1>This invitation has been used or has run out</h1><p>Each one works once. Ask for a new one.</p>', 410);
     const go = `recipebox://${land[1]}/${url.host}/${land[2]}`, b1 = 'display:block;text-align:center;padding:18px;border-radius:10px;font-weight:bold;text-decoration:none;margin:14px 0;';
+    if (/iPhone|iPad|iPod|Android/i.test(req.headers.get('User-Agent') || '')) return new Response(null, { status: 302, headers: { Location: `/app/#invite=${url.origin}/${land[1]}/${land[2]}`, 'Cache-Control': 'no-store' } });      // straight to the question for their name. Opening it uses nothing up.
     const web = `/app/#invite=${html(url.origin)}/${land[1]}/${land[2]}`, handy = /iPhone|iPad|iPod|Android|Macintosh|CrOS/i.test(req.headers.get('User-Agent') || '');      // these cannot open the Windows app
     return page(`<h1>${start ? 'Start your own family' : `Join ${html(i.name)}`}</h1><p>${i ? html(i.by) + ' invited you to ' : 'You can '}${start ? 'start a private place for your family\u2019s recipes.' : 'share recipes in Recipe Box.'}</p>${handy ? `
       <a href="${web}" style="${b1}background:#3e5c22;color:#fff">${start ? 'Start the family' : 'Join the family'}</a><p>It opens right here. There is nothing to install.</p><p style="color:#55604f;font-size:16px">Do you also have a Windows computer? Join here first. Then ask for another invitation, and open it on the computer.</p>` : `
@@ -210,33 +249,61 @@ async function handle(req, env) {
   if (post && p === '/v2/timers/stop') { if (env.TIMERS && /^[A-Za-z0-9_-]{22,60}$/.test(b.id || '')) await env.TIMERS.get(env.TIMERS.idFromName(b.id)).fetch('https://timer/', { method: 'POST', body: '{"stop":true}' }); return json({}); }
   await prepare(db);
 
+  const from = async () => (await print('net' + (req.headers.get('CF-Connecting-IP') || ''))).slice(0, 32), bearer = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
+  // someone who uses the web version by themselves, without a family, may bring in recipes from websites as well. Only from this server's own page, and not many.
+  if (post && p === '/v2/open/page') {
+    if (req.headers.get('Origin') !== url.origin && !env.TEST_HOSTS) return fail(403, 'Not allowed');
+    if (!await perDay(db, 'page1:' + await from(), 30) || !await perDay(db, 'page1:all', 400)) return fail(429, 'That is a lot of websites for one day. Try again tomorrow.');
+    const r = await getPage(env, clean(b.url, 2000)); return r.res || fail(r.status, r.error, { blocked: r.blocked });
+  }
+  // what an invitation is for, without using it up
+  if (post && p === '/v2/look') {
+    const i = await db.prepare('SELECT i.by, i.kind, f.name FROM invites i LEFT JOIN families f ON f.id = i.family WHERE i.code = ?1 AND i.used IS NULL AND i.until > ?2').bind(await print(clean(b.code, 200)), now()).first();
+    return i ? json({ kind: i.kind, by: i.by, family: i.name || '' }) : fail(404, 'This invitation has been used or has run out. Each one works once. Ask for a new one.');
+  }
+  // "that is me, on another device". Whoever asks waits here, and gets in only after a yes on a device that is already theirs.
+  if (post && p === '/v2/asks/new') {
+    const key = clean(b.key, 100), i = await db.prepare("SELECT family FROM invites WHERE code = ?1 AND kind = 'join' AND used IS NULL AND until > ?2").bind(await print(clean(b.code, 200)), now()).first();
+    if (!i || key.length < 30) return fail(403, 'That invitation has been used, has run out, or is not right. Ask for a new one.');
+    const { results: M } = await db.prepare('SELECT id, name FROM members WHERE family = ?1 AND gone IS NULL').bind(i.family).all(), m = M.find(x => plainName(x.name) === plainName(clean(b.me)));
+    if (!m) return fail(404, 'Nobody in this family has that name.'); if (!await perDay(db, 'ask:' + m.id, 10)) return fail(429, 'That was tried too often today. Try again tomorrow.');
+    await db.prepare('INSERT INTO asks (id, family, member, key, name, grp, at, until) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind(newId(), i.family, m.id, await print(key), clean(b.name, 40) || 'Phone or browser', clean(b.group, 40) || newId(), now(), new Date(Date.now() + 9e5).toISOString()).run(); return json({});
+  }
+  if (post && p === '/v2/asks/state') {
+    const a = await db.prepare('SELECT a.*, f.name AS fname, m.name AS mname, m.role AS mrole FROM asks a JOIN families f ON f.id = a.family JOIN members m ON m.id = a.member AND m.gone IS NULL WHERE a.key = ?1').bind(await print(clean(b.key, 100))).first();
+    if (!a || a.answer === 'no' || !a.answer && a.until <= now()) return json({ state: 'no' }); if (!a.answer) return json({ state: 'wait' });
+    return json({ state: 'yes', family: { id: a.family, name: a.fname }, key: clean(b.key, 100), role: a.mrole, admin: false, creator: await creatorOf(db, a.family) === a.member, me: a.mname, person: await personOf(db, a.member) });
+  }
+
   if (post && (p === '/v2/start' || p === '/v2/join')) {
     const me = clean(b.me), kind = p.slice(4), code = clean(b.code, 200), fp = await print(code), t = now();
     if (!me) return fail(400, 'Type your name first.');
-    const isStarter = kind === 'start' && fp === await print(env.START_CODE), name = clean(b.name);
+    const isStarter = kind === 'start' && fp === await print(env.START_CODE), name = clean(b.name), anyone = kind === 'start' && code === 'open-to-anyone';
     if (kind === 'start') {
       if (!name) return fail(400, 'Give the family a name.');
       if ((await db.prepare('SELECT COUNT(*) AS n FROM families').first()).n >= MAX_FAMILIES) return fail(403, 'This server is full.');
     }
-    const inv = isStarter ? null : await db.prepare('SELECT * FROM invites WHERE code = ?1 AND kind = ?2 AND used IS NULL AND until > ?3').bind(fp, kind, t).first();
-    if (!isStarter && !inv) return fail(403, 'That invitation has been used, has run out, or is not right. Ask for a new one.');
+    if (anyone && (!await room(db, env) || !await perDay(db, 'open:' + await from(), 3))) return fail(403, 'This server is not taking new families right now.');
+    const inv = isStarter || anyone ? null : await db.prepare('SELECT * FROM invites WHERE code = ?1 AND kind = ?2 AND used IS NULL AND until > ?3').bind(fp, kind, t).first();
+    if (!isStarter && !anyone && !inv) return fail(403, 'That invitation has been used, has run out, or is not right. Ask for a new one.');
     if (kind === 'join') {
       const { results: M } = await db.prepare('SELECT name FROM members WHERE family = ?1 AND gone IS NULL').bind(inv.family).all();
       if (M.length >= MAX_PEOPLE) return fail(403, 'This family is full.');
-      if (M.some(m => m.name.toLowerCase() === me.toLowerCase())) return fail(409, `Someone in this family is already called ${me}. Add a last initial, or a word such as "laptop" if this is your second computer.`);
+      if (M.some(m => plainName(m.name) === plainName(me))) return fail(409, `Someone in this family is already called ${me}. Add a last name or an initial.`, { same: true });
     }
     // one use only, even if two people try at the same moment
     if (inv && !(await db.prepare('UPDATE invites SET used = ?2 WHERE code = ?1 AND used IS NULL').bind(fp, t).run()).meta.changes) return fail(403, 'That invitation has already been used.');
-    if (kind === 'join') return join(db, await db.prepare('SELECT id, name FROM families WHERE id = ?1').bind(inv.family).first(), me, inv.role, false);
+    if (kind === 'join') return join(db, await db.prepare('SELECT id, name FROM families WHERE id = ?1').bind(inv.family).first(), me, inv.role, false, false, await whoIs(db, bearer, b.pid));
     const f = { id: newId(), name }; await db.prepare('INSERT INTO families (id, name, at) VALUES (?1, ?2, ?3)').bind(f.id, name, t).run();
-    await note(db, f.id, me, 'started the family'); return join(db, f, me, 'owner', isStarter, true);
+    if (anyone) await db.prepare('INSERT INTO visitors (family, at) VALUES (?1, ?2)').bind(f.id, t).run();
+    await note(db, f.id, me, 'started the family'); return join(db, f, me, 'owner', isStarter, true, await whoIs(db, bearer, b.pid));
   }
   // a phone or browser that belongs to someone already in the family: its own key, which can be taken away by itself
   if (post && p === '/v2/link') {
     const fp = await print(clean(b.code, 200)), t = now(), i = await db.prepare("SELECT i.*, f.name AS fname, m.name AS mname, m.role AS mrole FROM invites i JOIN families f ON f.id = i.family JOIN members m ON m.id = i.note AND m.gone IS NULL WHERE i.code = ?1 AND i.kind = 'device' AND i.used IS NULL AND i.until > ?2").bind(fp, t).first();
     if (!i || !(await db.prepare('UPDATE invites SET used = ?2 WHERE code = ?1 AND used IS NULL').bind(fp, t).run()).meta.changes) return fail(403, 'That link has been used or has run out. Make a new one on your computer.');
     const key = secret(32); await db.prepare('INSERT INTO devices (id, family, member, key, name, at, grp) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(newId(), i.family, i.note, await print(key), clean(b.name, 40) || 'Phone or browser', t, clean(b.group, 40)).run();
-    return json({ family: { id: i.family, name: i.fname }, key, role: i.mrole, admin: false, creator: await creatorOf(db, i.family) === i.note, me: i.mname });
+    return json({ family: { id: i.family, name: i.fname }, key, role: i.mrole, admin: false, creator: await creatorOf(db, i.family) === i.note, me: i.mname, person: await personOf(db, i.note) });
   }
   // for the person who runs the server, if a family loses its only owner
   if (post && p === '/v2/recover') {
@@ -250,13 +317,13 @@ async function handle(req, env) {
   let me = key.length > 20 && await db.prepare(who0 + 'm.key = ?1').bind(kf).first();
   if (!me && key.length > 20) {                            // a phone acts for its person, but never as the server owner
     const d = await db.prepare('SELECT id, member FROM devices WHERE key = ?1').bind(kf).first();
-    me = d && await db.prepare(who0 + 'm.id = ?1').bind(d.member).first(); if (me) { me.admin = 0; me.device = d.id; }
+    me = d && await db.prepare(who0 + 'm.id = ?1').bind(d.member).first(); if (me) { me.boss = me.admin; me.admin = 0; me.device = d.id; }
   }
   if (!me) return fail(401, 'You are not in this family any more. Ask an owner for a new invitation.', { gone: true });
-  const F = me.family, owner = me.role === 'owner', people = async () => (await db.prepare('SELECT id, name, role, at FROM members WHERE family = ?1 AND gone IS NULL ORDER BY at').bind(F).all()).results;
+  const F = me.family, owner = me.role === 'owner', people = async () => (await db.prepare('SELECT m.id, m.name, m.role, m.at, COALESCE(p.person, m.id) AS person FROM members m LEFT JOIN persons p ON p.member = m.id WHERE m.family = ?1 AND m.gone IS NULL ORDER BY m.at').bind(F).all()).results;
 
-  // phones and browsers. A lost phone cannot add others, hand the family over or delete it.
-  if (me.device && post && ['/v2/devices', '/v2/devices/remove', '/v2/people/creator', '/v2/close'].includes(p)) return fail(403, 'Do that on your computer.');
+  // phones and browsers. A lost phone cannot lock out the others, hand the family over or delete it.
+  if (me.device && post && ['/v2/devices/remove', '/v2/people/creator', '/v2/close'].includes(p)) return fail(403, 'Do that on your computer.');
   if (me.device && post && p === '/v2/leave') { await db.prepare('DELETE FROM devices WHERE id = ?1').bind(me.device).run(); return json({}); }
   if (get && p === '/v2/devices') return json({ devices: (await db.prepare('SELECT name, at, grp FROM devices WHERE member = ?1 ORDER BY at').bind(me.id).all()).results });
   if (post && p === '/v2/devices') {
@@ -267,9 +334,23 @@ async function handle(req, env) {
   if (post && p === '/v2/devices/remove') { await db.prepare('DELETE FROM devices WHERE member = ?1 AND grp = ?2').bind(me.id, clean(b.group, 40)).run(); return json({}); }
   if (p.startsWith('/v2/admin/')) return admin(req, env, db, me, p, b);
   const top = await creatorOf(db, F), creator = top === me.id, paused = !!await db.prepare('SELECT 1 FROM paused WHERE family = ?1').bind(F).first();
+  if (post && p === '/v2/asks/answer') {
+    const a = await db.prepare("SELECT * FROM asks WHERE id = ?1 AND member = ?2 AND answer = '' AND until > ?3").bind(clean(b.id, 40), me.id, now()).first(); if (!a) return fail(404, 'That question is too old. Try again on the other device.');
+    if (!(await db.prepare("UPDATE asks SET answer = ?2 WHERE id = ?1 AND answer = ''").bind(a.id, b.yes === true ? 'yes' : 'no').run()).meta.changes) return json({});
+    if (b.yes === true) await db.prepare('INSERT INTO devices (id, family, member, key, name, at, grp) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(newId(), F, me.id, a.key, a.name, now(), a.grp).run(); return json({});
+  }
+  // a new name. What this person wrote before follows, because it is kept by number.
+  if (post && p === '/v2/people/me') {
+    const n = clean(b.name); if (!n) return fail(400, 'Type your name first.'); if (n === me.name) return json({ name: n });
+    if ((await people()).some(m => m.id !== me.id && plainName(m.name) === plainName(n))) return fail(409, `Someone in ${me.family_name} is already called ${n}. Add a last name or an initial.`);
+    await db.prepare('UPDATE members SET name = ?3 WHERE family = ?1 AND id = ?2').bind(F, me.id, n).run(); await note(db, F, me.name, 'is now called ' + n); return json({ name: n });
+  }
   if (get && p === '/v2/me') {
+    await db.prepare('INSERT INTO lately (member, day) VALUES (?1, ?2) ON CONFLICT (member) DO UPDATE SET day = ?2 WHERE day <> ?2').bind(me.id, now().slice(0, 10)).run();
     await finishClosing(db); const c = await db.prepare('SELECT until FROM closing WHERE family = ?1').bind(F).first();
-    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, version: VERSION, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) || await makerAt(env) ? 2 : 0, ai: canAI(env) });
+    const all = (await db.prepare('SELECT COALESCE(p.person, m.id) AS id, m.name FROM members m LEFT JOIN persons p ON p.member = m.id WHERE m.family = ?1 ORDER BY m.gone IS NULL, m.at').bind(F).all()).results;
+    const asks = (await db.prepare("SELECT id, name, at FROM asks WHERE member = ?1 AND answer = '' AND until > ?2").bind(me.id, now()).all()).results;
+    return json({ person: await personOf(db, me.id), people: Object.fromEntries(all.map(x => [x.id, x.name])), asks, family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, boss: !!(me.admin || me.boss), creator, server: SERVER, version: VERSION, mail: canMail(env), lock: !!(me.admin || me.boss) && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) || await makerAt(env) ? 2 : 0, ai: canAI(env) });
   }
   // a few things are limited to so many a day for each person, so a stolen key could not be used to bother anyone else
   const spare = async (what, max) => { const id = `${what}:${me.id}${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
@@ -341,7 +422,7 @@ async function handle(req, env) {
   };
   const after = Math.max(0, parseInt(url.searchParams.get('after')) || 0);
   if (get && p === '/v2/recipes') {
-    const { results } = await db.prepare(`SELECT * FROM versions r WHERE family = ?1 AND seq > ?2
+    const { results } = await db.prepare(`SELECT r.*, (SELECT name FROM members WHERE id = r.member) AS now FROM versions r WHERE family = ?1 AND seq > ?2
       AND NOT EXISTS (SELECT 1 FROM versions n WHERE n.family = r.family AND n.id = r.id AND n.rev > r.rev) ORDER BY seq LIMIT 50`).bind(F, after).all();
     return json({ recipes: results.map(out), more: results.length === 50 });
   }
@@ -360,7 +441,8 @@ async function handle(req, env) {
     if (await db.prepare('SELECT 1 FROM trash WHERE family = ?1 AND id = ?2 UNION SELECT 1 FROM gone WHERE family = ?1 AND id = ?2').bind(F, pic[1]).first()) return fail(410, 'That recipe was deleted from this family.');
     if (await db.prepare('SELECT 1 FROM pictures WHERE family = ?1 AND recipe = ?2 AND id = ?3').bind(F, pic[1], pic[2]).first()) return json({});
     const n = await db.prepare('SELECT COUNT(*) AS f, COALESCE(SUM(recipe = ?2), 0) AS r FROM pictures WHERE family = ?1').bind(F, pic[1]).first();
-    if (n.f >= PICS_PER_FAMILY || n.r >= PICS_PER_RECIPE) return fail(403, 'This family has no room for more pictures.');
+    const few = await db.prepare('SELECT 1 FROM visitors WHERE family = ?1').bind(F).first();
+    if (n.f >= (few ? 120 : PICS_PER_FAMILY) || n.r >= PICS_PER_RECIPE) return fail(403, 'This family has no room for more pictures.');
     await db.prepare('INSERT OR IGNORE INTO pictures (family, recipe, id, member, at, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(F, pic[1], pic[2], me.id, now(), text).run(); return json({});
   }
   const x = p.match(/^\/v2\/recipes\/([a-z0-9]{6,40})\/(trash|restore)$/);
@@ -389,7 +471,7 @@ async function handle(req, env) {
     return json({ seq: r?.seq || 0 });
   }
   const m = p.match(/^\/v2\/recipes\/([a-z0-9]{6,40})(\/versions)?$/);
-  if (m && m[2] && get) return json({ versions: (await db.prepare('SELECT * FROM versions WHERE family = ?1 AND id = ?2 ORDER BY rev DESC LIMIT 200').bind(F, m[1]).all()).results.map(out) });
+  if (m && m[2] && get) return json({ versions: (await db.prepare('SELECT v.*, (SELECT name FROM members WHERE id = v.member) AS now FROM versions v WHERE family = ?1 AND id = ?2 ORDER BY rev DESC LIMIT 200').bind(F, m[1]).all()).results.map(out) });
   if (m && !m[2] && req.method === 'PUT') {
     const d = b.data, base = b.base;
     if (!d || typeof d !== 'object' || Array.isArray(d) || typeof d.title !== 'string' || !d.title.trim() || !Number.isInteger(base) || base < 0) return fail(400, 'Not a recipe');
@@ -407,9 +489,9 @@ async function handle(req, env) {
 
   // the log of times a recipe was made
   if (get && p === '/v2/cooks') {
-    const { results } = await db.prepare(`SELECT * FROM cooks c WHERE family = ?1 AND seq > ?2
+    const { results } = await db.prepare(`SELECT c.*, (SELECT name FROM members WHERE id = c.member) AS now FROM cooks c WHERE family = ?1 AND seq > ?2
       AND NOT EXISTS (SELECT 1 FROM cooks n WHERE n.family = c.family AND n.cook = c.cook AND n.seq > c.seq) ORDER BY seq LIMIT 100`).bind(F, after).all();
-    return json({ cooks: results.map(c => ({ id: c.cook, recipe: c.recipe, seq: c.seq, by: c.by, you: c.member === me.id, data: JSON.parse(c.data) })), more: results.length === 100 });
+    return json({ cooks: results.map(c => ({ id: c.cook, recipe: c.recipe, seq: c.seq, by: c.now || c.by, you: c.member === me.id, data: JSON.parse(c.data) })), more: results.length === 100 });
   }
   const k = p.match(/^\/v2\/cooks\/([a-z0-9]{6,40})$/);
   if (k && req.method === 'PUT') {

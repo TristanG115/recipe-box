@@ -10,7 +10,7 @@ def test_it_is_up_to_date():
     d = os.path.join(ROOT, 'family-server', 'public')
     for k, v in web.build().items():
         with open(os.path.join(d, k), 'rb') as f: g = f.read()
-        assert (g if k.endswith(('.png', '.woff2')) else g.replace(b'\r\n', b'\n')) == v, f'{k} is old. Run python tools/web.py'
+        assert (g if k.endswith(('.png', '.woff2', '.gz')) else g.replace(b'\r\n', b'\n')) == v, f'{k} is old. Run python tools/web.py'
 
 @pytest.fixture(scope='module')
 def browser():
@@ -48,12 +48,12 @@ def test_a_phone(browser, two, host):
     g.goto(link); g.click('#i1'); g.wait_for_selector('.r:has-text("Pie")'); assert '#' not in g.url and 'Add to Home Screen' in g.inner_text('#up'); wide = lambda: g.evaluate('document.documentElement.scrollWidth') <= 391; assert wide()
     # the version number that ties a score to a recipe has to be the same on both
     assert g.evaluate("webApi('family').then(f=>webApi.ver(f.recipes[0]))") == Y.body_mark(a.r['pie0001'])
-    g.click('.r .n'); g.click('#ce'); g.wait_for_selector('#ings'); assert wide(); g.fill('#steps textarea', 'Bake the flour for an hour.'); g.click('#se'); g.wait_for_selector('.r')
+    g.click('.r .n'); g.click('#re'); g.wait_for_selector('#ings'); assert wide(); g.fill('#steps textarea', 'Bake the flour for an hour.'); g.click('#se'); g.wait_for_selector('.r')
     until(g, "webApi('family').then(f=>!f.busy&&!f.waiting&&f.recipes[0].steps[0].includes('hour'))"); a.sync(); assert a.r['pie0001']['steps'] == ['Bake the flour for an hour.']
     # feedback, with what went wrong and a picture
     from test_family import heard
-    g.evaluate("trouble('Could not open https://a.example/x?secret=1')"); g.click('[data-go=help]'); g.click('.fbk.here'); g.fill('#ft2', 'The words are small'); g.set_input_files('#fp3', files=[{'name': 'a.png', 'mimeType': 'image/png', 'buffer': g.screenshot()}]); g.wait_for_selector('text=Added'); assert 'iPhone' in g.locator('#dlg pre').text_content() and wide(); g.click('#fg'); g.wait_for_selector('#toast:has-text("Sent")')
-    m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert 'The words are small' in m['text'] and 'Device: iPhone' in m['text'] and 'https://a.example/x' in m['text'] and 'secret' not in m['text'] and m['attachments']; g.click('[data-go=home]'); g.wait_for_selector('.r')
+    g.evaluate("trouble('Could not open https://a.example/x?secret=1')"); g.click('#tabs >> text=More'); g.click('.fbk >> visible=true'); g.fill('#ft2', 'The words are small'); g.set_input_files('#fp3', files=[{'name': 'a.png', 'mimeType': 'image/png', 'buffer': g.screenshot()}]); g.wait_for_selector('text=Added'); assert 'iPhone' in g.locator('#dlg pre').text_content() and wide(); g.click('#fg'); g.wait_for_selector('#toast:has-text("Sent")')
+    m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert 'The words are small' in m['text'] and 'Device: iPhone' in m['text'] and 'https://a.example/x' in m['text'] and 'secret' not in m['text'] and m['attachments']; g.click('#tabs >> text=Recipes'); g.wait_for_selector('.r')
     # a second reading by the server, which makes up an ingredient, and then what is said in the video
     g.goto(H + '/app/?link=https%3A%2F%2Fwww.instagram.com%2Fp%2Fxyz789%2F') if 'H' in dir() else g.evaluate("webView('https://www.instagram.com/p/xyz789/')"); g.wait_for_selector('#wu')
     if not g.locator('#wt').count(): g.click('#wg')
@@ -61,16 +61,15 @@ def test_a_phone(browser, two, host):
     g.click('#vid'); assert wide(); g.fill('#vt', 'okay so first we boil eight ounces of pasta and then add three cloves of garlic and two tablespoons of butter and we toss it all together and serve it'); g.click('#vg'); g.wait_for_selector('text=the video says 3 clove'); assert g.locator('text=2 tablespoons butter').count() >= 1 and not g.locator('#vid').count() and wide()
     g.fill('.title', 'Zesty Pasta'); g.click('#se'); g.wait_for_selector('.r:has-text("Zesty Pasta")'); g.evaluate("webApi('recipes').then(L=>webApi('delete',{id:L.find(r=>r.title==='Zesty Pasta').id})).then(home)"); g.wait_for_selector('.r:has-text("Zesty Pasta")', state='detached')
     # follow along
-    g.click('.r >> text=More'); g.evaluate('homeQuiet().then(freshList)'); assert g.locator('#menu').count() == 1          # a redraw waits for an open menu
-    g.click('#menu >> text=Follow along'); g.click('.ctabs >> text=Directions'); g.click('.st'); assert g.locator('.st.off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
-    g.click('.r >> text=More'); g.click('#menu >> text=I made this'); g.click('[data-s5="5"]'); g.click('#s5k'); g.wait_for_selector('.r .st5'); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy)"); a.sync(); assert a.k[0]['stars'] == 5 and a.k[0]['mine'] and a.k[0]['ver'] == Y.body_mark(a.r['pie0001'])
+    g.click('.r .n'); g.click('#rf'); g.click('.ctabs >> text=Directions'); g.click('.st .ck'); assert g.locator('.st.off').count() == 1; g.click('#cx'); g.wait_for_selector('#rf >> text=Keep cooking')
+    g.click('#rm'); g.evaluate('homeQuiet().then(freshList)'); assert g.locator('#menu').count() == 1; g.keyboard.press('Escape'); g.click('#ri'); g.click('[data-s5="5"]'); g.click('#s5k'); until(g, "document.querySelector('.fx')?.innerText.includes('★ 5')"); g.click('#rb'); g.wait_for_selector('.r .st5'); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy)"); a.sync(); assert a.k[0]['stars'] == 5 and a.k[0]['mine'] and a.k[0]['ver'] == Y.body_mark(a.r['pie0001'])
     # paste a new one with no signal, open the app again, and send it later
     until(g, "navigator.serviceWorker.controller!==null"); ctx.set_offline(True); g.click('#add'); g.click('[data-way=new]'); g.click('#paste'); g.fill('#tx', TEXTS[0]); g.click('#ok'); until(g, "document.querySelector('.title')?.value==='Beef Stew'"); g.wait_for_timeout(800); g.reload(); g.wait_for_selector('.r:has-text("Beef Stew")'); assert g.locator('.r').count() == 2
     ctx.set_offline(False); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting&&f.recipes.length===2)"); b.sync(); assert {r['data']['title'] for r in fb.box['recipes'].values()} == {'Pie “à la mode”', 'Beef Stew'}
     # a recipe from a website, the shopping list, and a timer
     g.click('#add'); g.click('[data-way=web]'); g.fill('#wu', f"Look at this! http://{FILES['outside']}/recipe"); g.click('#wg'); until(g, "document.querySelector('.title')?.value==='Apfelkuchen'"); assert g.input_value('.ing [data-c=item]') == 'Mehl' and wide(); g.click('#se'); g.wait_for_selector('.r:has-text("Apfelkuchen")')
-    g.click('.r:has-text("Apfelkuchen") >> text=More'); g.click('#menu >> text=shopping'); g.click('#kd1'); g.wait_for_selector('#shb:has-text("(3)")'); g.click('#shb'); g.fill('#kn1', '1 l Milch'); g.click('#ka1'); until(g, "document.querySelectorAll('.buyl .check').length===4"); assert wide() and g.evaluate('shopText()').split('\n')[0] == 'Mehl (200 g)'
-    assert g.locator('#kr1').count() == 1; g.click('#kc1'); g.click('[data-go=home]'); g.click('.r:has-text("Apfelkuchen") .n'); g.click('#cg'); g.click('.tb'); g.wait_for_selector('.cb + .tmz .tm:has-text("44:5")'); assert wide(); g.evaluate('timers[0].end=Date.now()+200'); g.wait_for_selector('#ring >> text=Apfelkuchen, step 2'); g.click('#rs1'); until(g, "!document.querySelector('#ring')&&!timers.length"); g.click('#cx')
+    g.click('.r:has-text("Apfelkuchen") .n'); g.click('#rs'); g.evaluate('window.went=[];toApp=u=>went.push(u);set.reminders=true'); g.click('#kd2'); assert g.evaluate('decodeURIComponent(went[0])').startswith('shortcuts://run-shortcut?name=Recipe Box Groceries') and 'Mehl (200 g)' in g.evaluate('decodeURIComponent(went[0])') and not g.locator('#tabs i').count(); g.click('#rs'); g.click('#kd1'); g.click('#rb'); g.wait_for_selector('#tabs i:has-text("3")'); g.click('#tabs >> text=Shopping'); g.fill('#kn1', '1 l Milch'); g.click('#ka1'); until(g, "document.querySelectorAll('.buyl .check').length===4"); assert wide() and g.evaluate('shopText()').split('\n')[0] == 'Mehl (200 g)'
+    assert g.locator('#kr1').count() == 1; g.click('#kc1'); g.click('#tabs >> text=Recipes'); g.click('.r:has-text("Apfelkuchen") .n'); g.click('#rf'); g.click('#cg'); g.click('.tb'); g.wait_for_selector('.cb + .tmz .tm:has-text("44:5")'); assert wide(); g.evaluate('timers[0].end=Date.now()+200'); g.wait_for_selector('#ring >> text=Apfelkuchen, step 2'); g.click('#rs1'); until(g, "!document.querySelector('#ring')&&!timers.length"); g.click('#cx')
     # something sent with the Share button, and a post whose words have to be pasted
     from urllib.parse import quote; g.goto(f"{host}/app/?link={quote('http://' + FILES['outside'] + '/recipe')}"); until(g, "document.querySelector('.title')?.value==='Apfelkuchen'"); assert '?' not in g.url; g.click('#se'); g.wait_for_selector('#add')
     g.click('#add'); g.click('[data-way=web]'); g.fill('#wu', f"http://{FILES['outside']}/blocked"); g.click('#wg'); g.wait_for_selector('#wt'); g.fill('#wt', 'So good! Ingredients: 2 cups oats 1/2 cup honey 1 tsp salt Instructions: 1. Mix it all. 2. Bake 20 minutes. #yum'); g.click('#wp'); g.wait_for_selector('#ings'); assert g.locator('.ing').count() == 3 and g.locator('.step').count() == 2 and 'blocked' in g.evaluate('cur.web'); g.fill('.title', 'Oat bars'); g.click('#se'); g.wait_for_selector('.r:has-text("Oat bars")'); assert wide()
@@ -78,7 +77,7 @@ def test_a_phone(browser, two, host):
     n = g.evaluate("webApi('export').then(async x=>{const b=await asB64(x.blob);window.saved=b;return(await webApi('import',{data:b})).added})"); assert n == 0; import base64, app; app.start(); got = app.bring_in(base64.b64decode(g.evaluate('saved')), 'x.zip'); assert got['added'] >= 3
     # an installed iPhone app starts with nothing but the cookie
     g.evaluate("new Promise(ok=>{const q=indexedDB.open('recipe-box');q.onsuccess=()=>{const t=q.result.transaction('kv','readwrite');t.objectStore('kv').clear();t.oncomplete=ok}})"); g.goto(host + '/app/'); g.wait_for_selector('.r:has-text("Pie")')
-    g.click('[data-go=help]'); g.wait_for_selector('.famc'); assert wide() and not g.locator('#mv1').is_visible() and not g.locator('[data-do=phone]').count()
+    g.click('#tabs >> text=More'); g.wait_for_selector('.quick'); assert wide() and not g.locator('#mv1').is_visible(); g.click('#tabs >> text=Family'); g.wait_for_selector('.fams'); assert wide()
     fa.ask('/v2/devices/remove', {'group': g.evaluate("1") and fa.ask('/v2/devices')['devices'][0]['grp']}); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&f.families[0].error.includes('not in this family'))")
     ctx.close(); assert not [e for e in errors if 'offline' not in e.lower() and 'ERR_INTERNET' not in e], errors
 
@@ -91,17 +90,17 @@ def test_join_from_a_browser(browser, two, host):
 @pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 def test_slow_connection(browser, host):
     """The last script arrives long after the first answer. The page still has to start."""
-    ctx = browser.new_context(service_workers='block'); g = ctx.new_page(); g.route('**/more.js', lambda r: (time.sleep(1.5), r.continue_())); g.goto(host + '/app/'); g.wait_for_selector('#i3', timeout=8000); ctx.close()
+    ctx = browser.new_context(service_workers='block'); g = ctx.new_page(); g.route('**/more.js', lambda r: (time.sleep(1.5), r.continue_())); g.goto(host + '/app/'); g.wait_for_selector('#i4', timeout=8000); ctx.close()
 
 @pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 def test_new_versions_arrive_by_themselves(browser, two, host):
     a, b, fa, fb = two; a.write('pie0001', 'Pie', 'Bake it.'); a.sync(); ctx = browser.new_context(viewport={'width': 390, 'height': 844}); g = ctx.new_page(); g.goto(f"{host}/app/#device={fa.ask('/v2/devices', {})['code']}"); g.click('#i1'); g.wait_for_selector('.r'); until(g, 'navigator.serviceWorker.controller!==null'); g.reload(); g.wait_for_selector('.r')
     d = FILES[host] / 'public' / 'app'; js, sw = (d / 'art.js').read_text(encoding='utf-8'), (d / 'sw.js').read_text(encoding='utf-8')
     try:
-        g.click('.r .n'); g.click('.ctabs >> text=Directions'); g.click('[data-t=d0]'); assert 'All done' in g.inner_text('#cf')
+        g.click('.r .n'); g.click('#rf'); g.click('#cg'); g.click('[data-t=d0]'); assert 'All done' in g.inner_text('#cf')
         (d / 'art.js').write_text(js + '\nwindow.NEWER=1;\n', encoding='utf-8'); (d / 'sw.js').write_text(sw.replace("NAME='recipe-box-", "NAME='recipe-box-next-"), encoding='utf-8'); g.wait_for_timeout(1500)
         g.evaluate('lookForNew()'); until(g, 'newer'); g.wait_for_timeout(500); assert g.locator('.cb .off').count() == 1 and not g.evaluate('window.NEWER')      # not in the middle of a recipe
-        g.click('#cx'); until(g, 'window.NEWER===1'); g.wait_for_selector('#cc'); g.click('#cc'); assert g.locator('.cb .off').count() == 1                   # and it still knows the place
+        g.click('#cx'); g.click('#rb'); until(g, 'window.NEWER===1'); g.wait_for_selector('#cc'); g.click('#cc'); assert g.locator('.cb .off').count() == 1                   # and it still knows the place
         assert g.locator('.tag.fam').first.inner_text() == 'Bakers'
     finally: (d / 'art.js').write_text(js, encoding='utf-8'); (d / 'sw.js').write_text(sw, encoding='utf-8'); ctx.close()
 
@@ -109,7 +108,7 @@ def test_new_versions_arrive_by_themselves(browser, two, host):
 def test_cookbooks_styles_and_timers_travel(browser, two, host):
     a, b, fa, fb = two; a.write('pie0001', 'Pie', 'Bake 45 minutes.'); a.t = {'book/book0001': {'id': 'book0001', 'title': 'From the computer', 'style': 'scrap', 'parts': {}, 'fams': [fa.id], 'local': True, 'mode': 'all', 'ids': [], 'sent': {}, 'next': 1}}; b.t = {'theme/mytheme01': {'id': 'mytheme01', 'name': 'Bobs', 'base': 'garden', 'items': [], 'c': {}, 'f': {}}}; a.sync(); b.sync(); b.st['items']['theme/mytheme01']['share'] = [fb.id]; b.sync()
     ctx = browser.new_context(viewport={'width': 390, 'height': 844}); ctx.grant_permissions(['notifications'], origin=host); g = ctx.new_page(); g.goto(f"{host}/app/#device={fa.ask('/v2/devices', {})['code']}"); g.click('#i1'); g.wait_for_selector('.r'); until(g, "webApi('books').then(b=>b.length===1&&b[0].title==='From the computer')")
-    g.click('[data-go=book]'); g.wait_for_selector('.r:has-text("From the computer")'); g.click('[data-go=home]'); until(g, "themes.some(t=>t.name==='Bobs'&&t.from==='Bakers')"); assert 'Bobs, from Bob' in g.evaluate("STYLES.mytheme01.name")
+    g.click('#tabs >> text=More'); g.click('.quick [data-go=book]'); g.wait_for_selector('.r:has-text("From the computer")'); g.click('#tabs >> text=Recipes'); until(g, "themes.some(t=>t.name==='Bobs'&&t.from==='Bakers')"); assert 'Bobs, from Bob' in g.evaluate("STYLES.mytheme01.name")
     g.evaluate("webApi('book',{book:{...({id:'book0001',title:'Changed on the phone'})}}).then(()=>webApi('family/sync'))"); until(g, "webApi('family').then(f=>!f.busy)"); g.wait_for_timeout(300); a.sync(); assert a.t['book/book0001']['title'] == 'Changed on the phone'
     # the phone's own service is not reachable from a test, so the subscription is a stand-in; the rest is real
     sub = {'endpoint': f"http://{FILES['outside']}/push/three", 'keys': {'p256dh': 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'auth': 'BTBZMqHH6r4Tts7J_aSIgg'}}
@@ -121,14 +120,14 @@ IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605
 def test_family_on_a_phone(browser, two, host):
     a, b, fa, fb = two; a.write('pie0001', 'Pie', 'Bake it.'); a.sync(); new = lambda: browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, user_agent=IPHONE)
     def on(f): c = new(); g = c.new_page(); g.set_default_timeout(10000); g.goto(f"{host}/app/#device={f.ask('/v2/devices', {})['code']}"); g.click('#i1'); g.wait_for_selector('.r'); return c, g
-    c, g = on(fa); wide = lambda g: g.evaluate('document.documentElement.scrollWidth') <= 391; assert 'Bakers' in g.inner_text('#fl') and wide(g); g.click('#fl button'); g.wait_for_selector('.where:has-text("Ann")'); assert g.locator('.where:has-text("Bob")').count() == 1 and wide(g)
-    g.click('#pv'); g.wait_for_selector('.qr svg'); link = __import__('re').search(r'https?://\S+/join/\S+', g.input_value('#il'))[0]; assert g.evaluate('l=>qrPath(l).d', link) == g.get_attribute('.qr path', 'd') and wide(g)
+    c, g = on(fa); wide = lambda g: g.evaluate('document.documentElement.scrollWidth') <= 391; g.click('#tabs >> text=Family'); g.wait_for_selector('.pp:has-text("Ann")'); assert 'Bakers' in g.inner_text('.fams') and g.locator('.pp:has-text("Bob")').count() == 1 and wide(g)
+    g.click('[data-do=share]'); g.click('[data-k=you]'); g.wait_for_selector('.qr svg'); link = __import__('re').search(r'https?://\S+/join/\S+', g.input_value('#il'))[0]; assert g.evaluate('l=>qrPath(l).d', link) == g.get_attribute('.qr path', 'd') and wide(g)
     # someone scans it with a phone: the first button is the one that works there
-    k = new(); n = k.new_page(); n.set_default_timeout(10000); n.goto(link); assert n.locator('a').first.get_attribute('href').startswith('/app/#invite='); n.locator('a').first.click(); n.fill('#mn', 'Cat'); n.click('#i2'); n.wait_for_selector('#fl:has-text("Bakers")'); k.close(); assert 'Cat' in {p['name'] for p in fa.ask('/v2/people')['people']}
+    k = new(); n = k.new_page(); n.set_default_timeout(10000); n.goto(link); assert '/app/#invite=' in n.url; n.wait_for_selector('#ih:has-text("Join Bakers")'); n.fill('#mn', 'Cat'); n.click('#i2'); n.wait_for_selector('.r .tag.fam:has-text("Bakers")'); k.close(); assert 'Cat' in {p['name'] for p in fa.ask('/v2/people')['people']}
     w = browser.new_page(); w.goto(invite(fa)); assert w.locator('a').first.get_attribute('href').startswith('recipebox://'); w.close()
     # only the link of a post, kept on the phone, reaches the computer
     g.click('#ix'); g.evaluate("webView('https://www.instagram.com/p/onlylink/')"); g.click('#wg'); g.click('#wl', timeout=30000); g.click('#se'); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting&&f.recipes.length===2)"); a.sync(); assert 'https://www.instagram.com/p/onlylink/' in {r['data']['web'] for r in fa.box['recipes'].values()}; c.close()
-    c, g = on(fb); g.click('#fl button'); g.wait_for_selector('.where:has-text("Ann")'); assert not g.locator('#pv').count() and 'Ann can invite' in g.inner_text('#dlg'); c.close()
+    c, g = on(fb); g.click('#tabs >> text=Family'); g.wait_for_selector('.pp:has-text("Ann")'); assert not g.locator('[data-do=share]').count() and 'In charge' in g.inner_text('.pp:has-text("Ann")'); c.close()
 
 @pytest.fixture
 def iphone(browser, two, host):
@@ -168,3 +167,43 @@ def test_the_picture_for_the_home_screen(host, two):
     for p in ('/app/icon-180.png', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png'):
         with u.urlopen(host + p) as r: assert r.headers['Content-Type'] == 'image/png' and len(r.read()) > 1000
     with u.urlopen(invite(two[2])) as r: assert 'rel="apple-touch-icon" href="/app/icon-180.png"' in r.read().decode()
+
+SHOT = """<body style="margin:0;width:390px;height:844px;font:15px/1.35 -apple-system,Arial;background:%s;color:%s"><div style="padding:14px 24px;font-weight:700">12:05</div><div style="padding:6px 14px;font-weight:700;text-align:center">Comments</div><div style="padding:10px 14px"><b>cozykitchen</b> 3w<br>%s</div><div style="padding:10px 14px">Reply<br>View all 212 comments</div></body>"""
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+@pytest.mark.parametrize('dark', [False, True])
+def test_a_recipe_from_screenshots(iphone, browser, dark):
+    """Instagram does not show its posts to a server. The words in two screenshots are read on the phone, and nothing is sent."""
+    g = iphone; p = browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=3).new_page(); shots = []
+    for n, t in enumerate(('Crispy Garlic Chicken<br><br>Ingredients:<br>2 lbs chicken thighs<br>1/2 cup soy sauce<br>3 tbsp honey<br>1 tsp salt<br>4 cloves garlic, minced', '4 cloves garlic, minced<br><br>Directions:<br>1. Mix the soy sauce, honey and garlic in a large bowl until it is smooth.<br>2. Bake the chicken at 400 degrees for 35 minutes.')):
+        p.set_content(SHOT % ((('#000', '#fff') if dark else ('#fff', '#000')) + (t,))); shots.append({'name': f'{n}.png', 'mimeType': 'image/png', 'buffer': p.screenshot()})
+    p.context.close(); sent = []; g.on('request', lambda q: sent.append(q) if q.method == 'POST' else None)
+    g.evaluate("webView('https://www.instagram.com/reel/none123/')"); g.click('#wg') if not g.locator('#ws').count() else None; g.wait_for_selector('#ws', timeout=30000); sent.clear()
+    with g.expect_file_chooser() as c: g.click('#ws')
+    c.value.set_files(shots); g.wait_for_selector('.title', timeout=90000); r = g.evaluate('cur'); print(json.dumps(r, ensure_ascii=False)[:1500])
+    assert r['title'] == 'Crispy Garlic Chicken' and [i['item'] for i in r['ingredients'] if i['amount']] == ['chicken thighs', 'soy sauce', 'honey', 'salt', 'garlic, minced'] and len(r['steps']) == 2 and 'until it is smooth' in r['steps'][0]
+    assert r['web'].startswith('https://www.instagram.com/reel/none123') and not [q.url for q in sent if len(q.post_data or '') > 3000]
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_someone_new_on_a_phone(iphone, browser, two, host):
+    """Alone at first, then into a family by scanning, and the same person again on a second phone."""
+    a, b, fa, fb = two; new = lambda: browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, user_agent=IPHONE)
+    c = new(); g = c.new_page(); g.set_default_timeout(15000); bad = []; g.on('pageerror', lambda e: bad.append(str(e))); fits = lambda: g.evaluate('document.documentElement.scrollWidth') <= 391
+    g.goto(host + '/app/'); g.click('#i4'); assert 'name' in g.inner_text('#ie1'); g.fill('#mn', 'Bo'); assert fits(); g.click('#i4'); g.wait_for_selector('#tabs'); mine = g.evaluate('set.pid')
+    g.click('[data-way=new]'); g.fill('.title', 'My Own Soup'); g.fill('#steps textarea', 'Boil it.'); g.click('#se'); g.wait_for_selector('.r:has-text("My Own Soup")'); g.reload(); g.wait_for_selector('.r:has-text("My Own Soup")')
+    r = g.evaluate("webApi('recipes')")[0]; assert (r['wrote'], r['wid']) == ('Bo', mine) and not g.locator('.tag.fam').count()
+    g.click('#tabs >> text=Family'); assert 'kept on this iPhone' in g.inner_text('main') and fits()
+    # the invitation, with a name that is taken
+    link = invite(fa); g.goto('about:blank'); g.goto(link); g.wait_for_selector('#fl1, #ih'); assert '/app/' in g.url and Y.call(host, '/v2/look', {'code': link.rsplit('/', 1)[1]})['family'] == 'Bakers'       # looking uses nothing up
+    g.click('#jg') if g.locator('#jg').count() else None; g.fill('#mn', 'ANN'); g.locator('#i2, #fg1, #dlg .go').first.click(); g.wait_for_selector('#sn2'); assert 'already in this family' in g.inner_text('body'); g.click('#sn2'); g.fill('#mn', 'Bo'); g.locator('#i2, #dlg .go').first.click()
+    until(g, "webApi('family').then(f=>f.on&&!f.busy&&!f.waiting)"); a.sync(); got = {x['data']['title']: x['data'] for x in fa.box['recipes'].values()}; assert got['My Own Soup']['wid'] == mine and got['My Own Soup']['wrote'] == 'Bo'      # what was written before came along
+    assert {p['name']: p['person'] for p in fa.ask('/v2/people')['people']}['Bo'] == mine
+    # a new name reaches everyone, and the number stays
+    g.evaluate("webApi('settings',{me:'Bob'}).then(()=>0,e=>window.no=e.message)"); assert 'already called' in g.evaluate('window.no')
+    g.evaluate("webApi('settings',{me:'Bonnie'})"); people = {p['name']: p['person'] for p in fa.ask('/v2/people')['people']}; assert people['Bonnie'] == mine and 'Bo' not in people
+    # a second phone of the same person. The first one has to say yes.
+    c2 = new(); n = c2.new_page(); n.set_default_timeout(15000); n.goto(invite(fa)); n.wait_for_selector('#ih:has-text("Join Bakers")'); n.fill('#mn', 'bonnie'); n.click('#i2'); n.click('#sn1'); n.wait_for_selector('progress'); assert not n.locator('.r').count()
+    g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>f.families[0].asks.length===1)"); g.evaluate('syncNow().then(()=>home())'); g.click('[data-y="1"]'); n.wait_for_selector('.r:has-text("My Own Soup")', timeout=20000); assert n.evaluate('set.pid') == mine and len(fa.ask('/v2/people')['people']) == 3
+    # a no keeps the next one out
+    c3 = new(); n = c3.new_page(); n.set_default_timeout(15000); n.goto(invite(fa)); n.fill('#mn', 'Bonnie'); n.click('#i2'); n.click('#sn1'); n.wait_for_selector('progress'); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>f.families[0].asks.length===1)"); g.evaluate('syncNow().then(()=>home())'); g.click('[data-y="0"]'); n.wait_for_selector('text=The answer was no', timeout=20000); assert not n.locator('.r').count()
+    for x in (c, c2, c3): x.close()
+    assert not bad, bad

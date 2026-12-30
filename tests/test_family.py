@@ -26,7 +26,7 @@ FILES = {}                                                 # where each test ser
 def host(tmp_path_factory):
     d = tmp_path_factory.mktemp('server'); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copytree(os.path.join(HERE, 'public'), d / 'public'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
     web = HTTPServer(('127.0.0.1', 0), Outside); threading.Thread(target=web.serve_forever, daemon=True).start(); OUT = f'127.0.0.1:{web.server_port}'
-    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nFEEDBACK_WEBHOOK="http://{OUT}/hook"\nRESEND_KEY="k"\nFEEDBACK_EMAIL="owner@example.com"\nTEST_MAIL="http://{OUT}/mail"\nTEST_AI="http://{OUT}/ai"\n')
+    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nFEEDBACK_WEBHOOK="http://{OUT}/hook"\nRESEND_KEY="k"\nCOUNT_ALL="1"\nFEEDBACK_EMAIL="owner@example.com"\nTEST_MAIL="http://{OUT}/mail"\nTEST_AI="http://{OUT}/ai"\n')
     s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
     p = subprocess.Popen([os.path.abspath(WR), 'dev', '--port', str(port), '--ip', '127.0.0.1', '--local'], cwd=d, stdout=open(d / 'log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false'}, start_new_session=True)
     for _ in range(60):
@@ -221,9 +221,23 @@ def test_phones(two, host, tmp_path):
     assert me['me'] == 'Ann' and me['creator'] and not me['admin'] and me['server'] == 6 and me['timers'] and me['feedback']                       # acts as the person, but never as the server owner
     with pytest.raises(ValueError, match='has been used'): Y.call(host, '/v2/link', {'code': code, 'name': 'x', 'group': 'g2'})
     with pytest.raises(ValueError, match='not right'): Y.accept(f'{host}/join/{fa.ask("/v2/devices", {})["code"]}', 'Eve')          # a phone link is not an invitation
-    for p, d in (('/v2/devices', {}), ('/v2/people/creator', {'id': 'x'}), ('/v2/close', {'name': 'Bakers'}), ('/v2/devices/remove', {'group': 'g1'})):
+    for p, d in (('/v2/people/creator', {'id': 'x'}), ('/v2/close', {'name': 'Bakers'}), ('/v2/devices/remove', {'group': 'g1'})):
         with pytest.raises(ValueError, match='on your computer'): Y.call(host, p, d, got['key'])
-    with pytest.raises(ValueError, match='Not found'): Y.call(host, '/v2/admin/login', {'code': '1'}, got['key'])
+    # the owner of the server can see how it is doing on a phone, with the code. Changing anything about a family stays on the computer.
+    assert me['boss'] and me['lock']; adm = lambda p, b=None, s='': Y.call(host, '/v2/admin/' + p, b, got['key'], more={'X-Admin-Session': s})
+    with pytest.raises(ValueError, match='code from your phone'): adm('overview')
+    s = adm('login', {'code': phone(int(time.time() // 30) + 1)})['session']; o = adm('overview', s=s)
+    assert o['families'] >= 1 and o['people'] >= 2 and o['devices'] == 1 and o['bytes'] > 0 and o['requests'] > 5 and o['today'] >= 1 and o['open'] == 0 and 'recipes' in o and adm('families', s=s)['families']
+    for p in ('people', 'pause', 'invite', 'close', 'keep'):
+        with pytest.raises(ValueError, match='on your computer'): adm(p, {'family': fa.id, 'name': 'Bakers', 'on': True}, s)
+    # letting anyone start a family, up to a number
+    with pytest.raises(ValueError): Y.accept(f'{host}/start/open-to-anyone', 'Zed', 'Strangers')
+    assert adm('open', {'most': 1}, s) == {'open': 1} and json.load(urllib.request.urlopen(host + '/version'))['open']
+    c = Y.accept(f'{host}/start/open-to-anyone', 'Zed', 'Strangers'); z = Y.call(host, '/v2/me', key=c['key']); assert z['creator'] and not z['admin'] and not z['boss']
+    with pytest.raises(ValueError, match='Not found'): Y.call(host, '/v2/admin/login', {'code': '1'}, c['key'])
+    assert not json.load(urllib.request.urlopen(host + '/version'))['open']
+    with pytest.raises(ValueError): Y.accept(f'{host}/start/open-to-anyone', 'Zoe', 'More strangers')
+    assert adm('open', {'most': 0}, s) == {'open': 0} and Y.call(host, '/v2/me', key=c['key'])['creator']        # who is in stays in
     assert [d['name'] for d in fa.ask('/v2/devices')['devices']] == ['iPhone'] and fb.ask('/v2/devices')['devices'] == []
     fa.ask('/v2/devices/remove', {'group': 'g1'})
     with pytest.raises(Y.Gone): Y.call(host, '/v2/me', key=got['key'])

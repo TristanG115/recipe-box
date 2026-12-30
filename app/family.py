@@ -4,8 +4,9 @@ the other version is kept here as a separate recipe."""
 import os, re, json, hashlib, threading, time, urllib.request, urllib.error
 from version import VERSION
 from folderhost import Folder
-TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web', 'seen')      # seen is the post that led to the page in web
-LATER = ('intro', 'sub', 'calories', 'cal', 'pics', 'seen')               # fields added over time; empty ones do not count as a change
+TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web', 'seen', 'wrote', 'wid')      # wrote and wid are the person who wrote it down, by name and by number; seen is the post that led to the page in web
+LATER = ('intro', 'sub', 'calories', 'cal', 'pics', 'seen', 'wrote', 'wid')               # fields added over time; empty ones do not count as a change
+ID = re.compile(r'[0-9a-f]{16}')                           # the number of a person
 LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{12,200})/?', re.I)
 SERVER = 6                                                 # the newest server this app knows; older ones still work
 state = {'busy': False, 'again': False, 'last': 0}
@@ -20,7 +21,8 @@ def tidy(r):
         if not re.match(r'https?://', o[k]): o[k] = ''
     o['ingredients'] = [{k: _s(i.get(k), 500) for k in ('amount', 'unit', 'item')} for i in d(r.get('ingredients'))[:300]]
     o['steps'] = [_s(x) for x in r.get('steps')[:300]] if isinstance(r.get('steps'), list) else []
-    o['editors'] = [{k: _s(e.get(k), 80) for k in ('name', 'date')} | ({'note': _s(e.get('note'), 500)} if e.get('note') else {}) for e in d(r.get('editors'))[:60]]
+    o['wrote'] = o['wrote'][:60]; o['wid'] = o['wid'] if ID.fullmatch(o['wid']) else ''
+    o['editors'] = [{k: _s(e.get(k), 80) for k in ('name', 'date')} | ({'id': e['id']} if ID.fullmatch(str(e.get('id') or '')) else {}) | ({'note': _s(e.get('note'), 500)} if e.get('note') else {}) for e in d(r.get('editors'))[:60]]
     o['pics'] = [{'id': p['id'], 'print': p.get('print') is not False} for p in d(r.get('pics'))[:12] if re.fullmatch(r'[0-9a-f]{32}', str(p.get('id')))]
     c = r.get('cal'); o['cal'] = {_s(k, 600): v for k, v in list(c.items())[:300] if isinstance(v, (int, float)) and 0 <= v < 1e6} if isinstance(c, dict) else {}
     return o
@@ -44,6 +46,7 @@ def tidy_cook(c):
 BIN = threading.Lock()
 class Gone(ValueError): pass
 class Login(ValueError): pass
+class Same(ValueError): """Someone in the family already has that name. It may be this person, on another device."""
 def call(host, path, body=None, key='', method=None, more=None):
     pic = '/pictures/' in path                             # plain text both ways
     q = urllib.request.Request(host + path, (body if pic else json.dumps(body)).encode() if body is not None else None, method=method or ('POST' if body is not None else 'GET'),
@@ -55,16 +58,19 @@ def call(host, path, body=None, key='', method=None, more=None):
         except ValueError: d = {}
         if e.code == 409 and 'current' in d: return d
         if d.get('login'): raise Login(d['error'])
+        if d.get('same'): raise Same(d['error'])
         raise (Gone if d.get('gone') else ValueError)(d.get('error') or 'The family server had a problem. It will try again later.')
     except (OSError, ValueError): raise ValueError('The family recipes could not be reached. It will try again later.')
 
-def accept(link, me, name=''):
+def accept(link, me, name='', keys=None, pid=''):
     """Turns an invitation into this person's own key."""
     m = LINK.search((link or '').strip())                  # a whole pasted message is fine, as long as the link is in it
     if not m: raise ValueError('That is not an invitation link. It should have /join/ or /start/ in it.')
     if not (me or '').strip(): raise ValueError('Type your name first, so the family knows who you are.')
-    d = call(m[1], '/v2/' + m[2].lower(), {'code': m[3], 'me': me.strip(), 'name': name})
-    return {'id': d['family']['id'], 'name': d['family']['name'], 'host': m[1], 'key': d['key'], 'role': d['role'], 'admin': d['admin'], 'creator': bool(d.get('creator')), 'me': d['me'], 'auto': True}
+    d = call(m[1], '/v2/' + m[2].lower(), {'code': m[3], 'me': me.strip(), 'name': name, 'pid': pid}, (keys or {}).get(m[1], ''))       # a key this computer already has there shows that it is the same person
+    return settled(m[1], d)
+def settled(host, d):
+    return {'id': d['family']['id'], 'name': d['family']['name'], 'host': host, 'key': d['key'], 'role': d['role'], 'admin': d['admin'], 'creator': bool(d.get('creator')), 'me': d['me'], 'person': str(d.get('person') or '')[:16], 'auto': True}
 
 class Family:
     """One family. env offers: load, save, new_id, conf(id), change(id, **), reasons, sent, cooks, save_cooks."""
@@ -209,7 +215,7 @@ class Family:
         s.env.save_shelf(st); s.keep()
     def sync(s, skip=''):
         try:
-            d = s.ask('/v2/me'); s.env.change(s.id, name=str(d['family']['name'])[:60], role=d['role'], admin=d['admin'], me=str(d['me'])[:60], creator=bool(d.get('creator')), server=int(d.get('server') or 2), mail=bool(d.get('mail')), lock=bool(d.get('lock')), closing=str(d.get('closing') or '')[:40], paused=bool(d.get('paused')), timers=bool(d.get('timers')), feedback=d.get('feedback') == 2, ai=d.get('ai') is True, ver=str(d.get('version') or '')[:20])
+            d = s.ask('/v2/me'); s.env.change(s.id, name=str(d['family']['name'])[:60], role=d['role'], admin=d['admin'], me=str(d['me'])[:60], creator=bool(d.get('creator')), server=int(d.get('server') or 2), mail=bool(d.get('mail')), lock=bool(d.get('lock')), closing=str(d.get('closing') or '')[:40], paused=bool(d.get('paused')), timers=bool(d.get('timers')), feedback=d.get('feedback') == 2, ai=d.get('ai') is True, ver=str(d.get('version') or '')[:20], person=str(d.get('person') or '')[:16], people={str(k)[:16]: _s(v, 60) for k, v in list((d.get('people') or {}).items())[:400]}, asks=[{'id': _s(a.get('id'), 40), 'name': _s(a.get('name'), 40), 'at': _s(a.get('at'), 40)} for a in (d.get('asks') or [])[:5]])
             s.pull()
             if (d.get('server') or 2) >= 3: s.bin()
             s.settle(skip); pics = (d.get('server') or 2) >= 4; no = s.pictures(True) if pics else ''

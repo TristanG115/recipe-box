@@ -78,9 +78,10 @@ SOUP = lambda **k: {'title': 'Bean Soup', 'ingredients': [{'amount': '2', 'unit'
 def test_changes_are_noted(tmp_path):
     app.api('settings', {'me': 'Ann'})
     r = app.api('save', SOUP(author='Rose', made='1962')); assert not r['noted'] and not r.get('updated')      # still being written
+    n = app.my_id()
     p = os.path.join(app.REC, r['id'] + '.json'); d = json.load(open(p)); d['created'] = 1; json.dump(d, open(p, 'w'))
     r = app.api('save', {**r, 'author': 'Rose M.'}); assert not r['noted']                                     # filling in history is not a change
-    r = app.api('save', {**r, 'steps': ['Simmer 2 hours.']}); assert r['noted'] and r['updated'] == app.today() and r['editors'] == [{'name': 'Ann', 'date': app.today()}]
+    r = app.api('save', {**r, 'steps': ['Simmer 2 hours.']}); assert r['noted'] and r['updated'] == app.today() and r['editors'] == [{'name': 'Ann', 'date': app.today(), 'id': n}]
     app.api('settings', {'track': False}); r = app.api('save', {**r, 'steps': ['Simmer.']}); assert not r['noted']; app.api('settings', {'track': True})
 def test_backup_and_import(tmp_path):
     import base64

@@ -92,7 +92,7 @@ VER = lambda s: json.load(urllib.request.urlopen(s.url + '/version', timeout=20)
 def test_a_server_of_every_release(server, tag):
     s = server; s.use(tag).start(); c, R = fill(s, tag); s.stop(); before = s.rows(); assert len(before['versions']) == 7
     r = s.update(); assert not r.returncode, r.stderr
-    s.start(); assert VER(s) == {'version': VERSION, 'guarded': True}; reads(s, c, R)
+    s.start(); assert VER(s) == {'version': VERSION, 'guarded': True, 'open': False}; reads(s, c, R)
     me = Y.call(s.url, '/v2/me', None, c['key']); assert me['creator'] and me['family']['name'] == 'The Zoë’s & Co'
     if before.get('pictures'): assert Y.call(s.url, f'/v2/recipes/dish0002/pictures/{JID}', None, c['key']) == JPG
     if before.get('trash'): Y.call(s.url, '/v2/recipes/dish0005/restore', {}, c['key'])
