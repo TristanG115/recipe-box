@@ -14,6 +14,7 @@ def up(n=90):
     for _ in range(n):
         try: return urllib.request.urlopen('http://127.0.0.1:8737/hello', timeout=2).read()
         except OSError: time.sleep(1)
+    for x in pids(): print(subprocess.run(['py-spy', 'dump', '--pid', x, '--locals'], capture_output=True, text=True)); print(subprocess.run(['powershell', '-c', f'Get-Process -Id {x} | Format-List *; Get-CimInstance Win32_Process | Select ProcessId,ParentProcessId,CommandLine | Format-Table -Wrap; Get-NetTCPConnection -LocalPort 8737 -ErrorAction SilentlyContinue | Format-Table; netstat -ano | findstr 8737'], capture_output=True, text=True).stdout)
     f = os.path.expanduser(r'~\Documents\Recipe Box\App data\problem.txt')
     sys.exit(f'Recipe Box is not running. Programs: {pids()}. Asked for: {hits}. {open(f).read()[-3000:] if os.path.exists(f) else "No problem was written down."}')
 subprocess.Popen([exe], env={**os.environ, 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_UPDATE_API': f'http://127.0.0.1:{h.server_port}/latest'}); up(); before = pids()
@@ -36,4 +37,7 @@ assert first == last or Z, 'no copy was made before the update'
 assert '/setup.exe' in hits and any(x['id'] == r['id'] for x in api('recipes')); assert api('update', {'force': True})['auto'] is False
 # going back runs the older installer, and then it stays there
 assert [x['version'] for x in api('update/older')] == ['1.5.0']; swap(back='1.5.0'); assert api('settings')['updates'] == 'stay' and not api('update', {'force': True})['ask'] and any(x['id'] == r['id'] for x in api('recipes'))
-whole(); print('UPDATE WORKED', first, last, before, '->', pids())
+whole(); 
+for n in range(25):
+    t = time.time(); swap(back='1.5.0'); whole(); print('again', n, round(time.time() - t), flush=True)
+print('UPDATE WORKED', first, last, before, '->', pids())
