@@ -3,7 +3,7 @@ import hashlib, json, os, re, shutil, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); WEB = os.path.join(ROOT, 'app', 'web'); sys.path.insert(0, os.path.join(ROOT, 'app'))
 from version import VERSION
 import updater
-SCRIPTS = ['text.js', 'reader.js', 'post.js', 'online.js', 'art.js', 'page.js', 'app.js', 'kitchen.js', 'family.js', 'more.js', 'sizes.js', 'follow.js', 'people.js', 'book.js', 'theme.js', 'kit.js', 'links.js', 'save.js']
+SCRIPTS = ['text.js', 'reader.js', 'post.js', 'online.js', 'art.js', 'page.js', 'app.js', 'kitchen.js', 'family.js', 'more.js', 'sizes.js', 'follow.js', 'people.js', 'book.js', 'theme.js', 'kit.js', 'home.js', 'links.js', 'save.js']
 READER = ('tesseract.min.js', 'worker.min.js', 'tesseract-core-simd-lstm.wasm.js', 'eng.traineddata.gz')      # reads the words in a screenshot, on the phone itself. Only fetched when someone uses it.
 SERVER_VERSION = f"// Written by tools/web.py. The updater and the app compare it.\nexport const VERSION = '{VERSION}';\n"
 def build():
@@ -12,7 +12,7 @@ def build():
         with open(p, 'rb') as f: out[name] = f.read().replace(b'\r\n', b'\n') if not p.endswith(('.woff2', '.png', '.gz')) else f.read()
     for f in SCRIPTS + ['app.css', 'types.json']: add(f, os.path.join(WEB, f))
     for f in ('qrcode.js',) + READER: add('vendor/' + f, os.path.join(WEB, 'vendor', f))
-    add('server-update.txt', os.path.join(WEB, 'server-update.txt')); add('foods.txt', os.path.join(ROOT, 'app', 'foods.txt'))
+    add('recipebox-helper.py', os.path.join(ROOT, 'family-server', 'home', 'recipebox-helper.py')); add('server-update.txt', os.path.join(WEB, 'server-update.txt')); add('foods.txt', os.path.join(ROOT, 'app', 'foods.txt'))
     out['news.json'] = json.dumps(updater.news()[:12], ensure_ascii=False).encode()
     for f in sorted(os.listdir(os.path.join(WEB, 'fonts'))): add('fonts/' + f, os.path.join(WEB, 'fonts', f))
     for n in ('180', '512'): add(f'icon-{n}.png', os.path.join(WEB, f'icon-{n}.png'))
@@ -20,7 +20,7 @@ def build():
         '<meta name="apple-mobile-web-app-title" content="Recipe Box"><link rel="apple-touch-icon" sizes="180x180" href="/app/icon-180.png"><link rel="icon" href="icon-180.png"><link rel="manifest" href="app.webmanifest"><link rel="stylesheet" href="app.css"><style id="pagerule"></style></head><body>'
         '<div id="app"></div><div id="toast" role="status" aria-live="polite"></div><div id="cook" hidden></div><div id="tour" hidden></div><dialog id="dlg"></dialog><div id="print"></div>\n' + ''.join(f'<script src="{s}"></script>' for s in SCRIPTS) + '</body></html>\n').encode()
     out['app.webmanifest'] = json.dumps({'name': 'Recipe Box', 'short_name': 'Recipe Box', 'id': '/app/', 'start_url': '/app/', 'scope': '/app/', 'display': 'standalone', 'share_target': {'action': '/app/', 'method': 'GET', 'params': {'title': 'title', 'text': 'text', 'url': 'link'}}, 'background_color': '#dde5da', 'theme_color': '#3e5c22', 'icons': [{'src': 'icon-180.png', 'sizes': '180x180', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any'}]}, indent=1).encode()
-    files = sorted(f for f in out if f != 'index.html' and f.rsplit('/', 1)[-1] not in READER); sig = hashlib.sha256(b''.join(out[f] for f in sorted(out))).hexdigest()[:12]
+    files = sorted(f for f in out if f != 'index.html' and f.rsplit('/', 1)[-1] not in READER and not f.endswith('.py')); sig = hashlib.sha256(b''.join(out[f] for f in sorted(out))).hexdigest()[:12]
     out['sw.js'] = ('// Keeps the app itself in the browser, so it opens without a signal. Recipes are kept by online.js, never here.\n'
         f"const NAME='recipe-box-{VERSION}-{sig}',FILES={json.dumps(['./'] + files)};\n"
         "addEventListener('install',e=>e.waitUntil(caches.open(NAME).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>skipWaiting())));\n"

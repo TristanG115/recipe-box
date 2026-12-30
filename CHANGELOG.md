@@ -2,6 +2,12 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.21.0 - 2026-12-30
+- Share a link to an Instagram post, and the recipe fills itself in. A Linux computer at home that is always on opens the post for your family. See Read posts at home, under More on your family.
+- The link is saved right away, so you can always open the post.
+- On an iPhone, the Share button of any app can save a link without opening Recipe Box.
+- A recipe on a phone shows what to check when it came from a post.
+
 ## 1.20.0 - 2026-12-30
 - Connect a computer with a code. Press Show a code on one device, and type it under Join a family on the other.
 - That works for someone new in your family, and for your own second computer or phone, where you stay the same person.

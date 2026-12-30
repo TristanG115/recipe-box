@@ -63,6 +63,17 @@ If you are in a family on a server, the server reads each post a second time wit
 
 On Android, install the phone version and it appears in the Share list. On an iPhone, a Shortcut does the same. The steps are in **Settings and help**.
 
+### Read posts at home
+
+Instagram, and sometimes other apps, do not show their posts to a server on the internet, so a phone cannot read them through your family server. They do show them to a home. If you have a Linux computer that is always on, it can open them for your family:
+
+1. In Recipe Box, open your family, then **More**, then **Read posts at home**, then **Show me how**.
+2. Paste the line it shows into a terminal on that computer.
+
+From then on, a link you save is kept right away, and the recipe fills itself in a few seconds later. On an iPhone you can also add **Save to Recipe Box** to the Share button, under **More**, so you do not even open the app.
+
+The [helper](family-server/home/recipebox-helper.py) is one small file. It asks your family server for links and opens nothing else: only posts on the apps in its list, never anything on your own network. It does not sign in anywhere and opens no ports. It reads one post at a time, and stops for half an hour if an app says no. It is meant for a family's own few links a day. The apps have their own rules about reading posts this way, so whether to use it is up to you.
+
 ## Timers
 
 While you follow along, press the time in a step, such as **Start 10 minutes**. On a Windows computer, the timer is handed to Windows, so it rings even after Recipe Box is closed. The computer has to be on and awake.
@@ -288,6 +299,7 @@ Press **Send feedback** on any screen. It goes to the person who makes this app.
 | `app/calories.py`, `app/foods.txt` | Estimates calories |
 | `app/updater.py`, `app/feedback.py` | Updates and feedback |
 | `app/web/page.js` | Print styles, sizes, fitting, numbers, half and double |
+| `app/web/home.js`, `family-server/home` | Posts that a computer at home reads |
 | `app/web/sizes.js` | Any other size, or as much as there is of one thing |
 | `app/web/app.js`, `more.js`, `family.js`, `book.js` | The screens |
 

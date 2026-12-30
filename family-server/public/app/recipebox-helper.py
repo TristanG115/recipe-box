@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Recipe Box home helper. Runs on a computer at home and opens the posts that your family saves links to.
+
+Some apps, such as Instagram, do not show their posts to a server on the internet, but they do show them to a home.
+This asks your family server "is there a link for me?", opens it the way a browser would, and sends the page back.
+
+  python3 recipebox-helper.py install https://your-server CODE     set it up, once (Linux with systemd; it asks for sudo)
+  python3 recipebox-helper.py run https://your-server CODE               or just run it in this window
+  python3 recipebox-helper.py remove                                take it off again
+
+It only opens links to the apps listed below, never anything on your own network. It does not sign in anywhere, it is slow on
+purpose, and if an app says no, it stops asking for a while. It opens no ports. It needs Python 3.8 and nothing else.
+"""
+import base64, gzip, json, os, platform, re, ssl, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+VERSION = '1'
+APPS = ('instagram.com', 'threads.net', 'threads.com', 'facebook.com', 'fb.watch', 'tiktok.com', 'pinterest.com', 'pin.it', 'youtube.com', 'youtu.be', 'lemon8-app.com')
+UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Safari/537.36'
+PLACE = os.environ.get('STATE_DIRECTORY') or os.path.expanduser('~/.recipebox-helper'); UNIT = '/etc/systemd/system/recipebox-helper.service'; PROGRAM = '/opt/recipebox-helper/recipebox-helper.py'
+TEST = os.environ.get('RECIPEBOX_TEST_APP', '')                # a stand-in for the apps, only used by the tests
+
+def allowed(url):
+    u = urllib.parse.urlsplit(url)
+    if TEST and u.netloc == TEST: return True
+    h = (u.hostname or '').lower(); return u.scheme == 'https' and u.port in (None, 443) and not u.username and any(h == a or h.endswith('.' + a) for a in APPS)
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(s, q, f, code, msg, h, new):
+        if not allowed(new): raise urllib.error.URLError('sent somewhere else')
+        return super().redirect_request(q, f, code, msg, h, new)
+def slim(url, t):
+    """Only what holds the words of the post."""
+    if not re.search(r'(^|\.)(instagram|threads)\.', urllib.parse.urlsplit(url).hostname or '') and not TEST: return t[:3_000_000]
+    return '<html><head>' + ''.join(re.findall(r'(?is)<title.*?</title>|<meta\b[^>]*>|<script[^>]*ld\+json[^>]*>.*?</script>', t))[:600_000] + '</head></html>'
+def fetch(url):
+    if not allowed(url): return {'why': 'That is not a link this helper opens.'}
+    go = re.sub(r'^https://www\.instagram\.com', 'http://' + TEST, url) if TEST else url
+    q = urllib.request.Request(go, headers={'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9', 'Accept-Encoding': 'gzip'})
+    try:
+        with urllib.request.build_opener(Stay).open(q, timeout=25) as f: b = f.read(8_000_000); end = f.geturl(); b = gzip.decompress(b) if f.headers.get('Content-Encoding') == 'gzip' else b
+    except urllib.error.HTTPError as e: return {'why': 'That post was not found. It may be private or deleted.' if e.code in (404, 410) else 'It did not show the post to your home computer either.', 'no': e.code not in (404, 410)}
+    except (OSError, EOFError): return {'why': 'The page could not be opened from your home computer.'}
+    t = b.decode('utf-8', 'replace'); end = url if TEST and '/login' not in end else end
+    if re.search(r'/(?:accounts/)?login|/checkpoint', end) or (re.search(r'instagram|threads', end) or TEST) and not re.search(r'(?i)<meta[^>]+og:(?:description|title)', t): return {'why': 'It asked your home computer to sign in, so the post could not be read.', 'no': True}
+    p = base64.b64encode(gzip.compress(slim(end, t).encode())).decode(); return {'url': end, 'page': p} if len(p) < 1_400_000 else {'why': 'That page is too big.'}
+
+def call(host, path, body=None, key='', wait=60):
+    q = urllib.request.Request(host + path, json.dumps(body).encode() if body is not None else None, {'Content-Type': 'application/json', 'User-Agent': 'RecipeBoxHelper/' + VERSION, **({'Authorization': 'Bearer ' + key} if key else {})})
+    with urllib.request.urlopen(q, timeout=wait) as f: return json.load(f)
+def said(e):
+    try: return json.load(e).get('error') or str(e)
+    except ValueError: return str(e)
+def join(host, code):
+    host = host.strip().rstrip('/'); m = re.match(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)', host, re.I)
+    if not m: sys.exit('The address of your family server should start with https://')
+    try: d = call(m[1], '/v2/helper/join', {'code': code, 'name': platform.node()[:40] or 'Home computer'})
+    except urllib.error.HTTPError as e: sys.exit(said(e))
+    except OSError as e: sys.exit(f'The family server could not be reached: {e}')
+    return {'host': m[1], 'key': d['key'], 'family': d['family']}
+def keep(c, place):
+    os.makedirs(place, mode=0o700, exist_ok=True); p = os.path.join(place, 'settings.json')
+    with os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f: json.dump(c, f)
+def work(c):
+    print(f"Helping {c['family']}. Waiting for links.", flush=True); last, noes, rest = 0, 0, 0
+    while True:
+        try: job = call(c['host'], '/v2/helper/next', {'resting': time.time() < rest}, c['key'])
+        except urllib.error.HTTPError as e:
+            if e.code == 401: sys.exit('This helper was removed from the family. Run "remove", or set it up again with a new code.')
+            print('The server said:', said(e), flush=True); time.sleep(60); continue
+        except (OSError, ValueError): time.sleep(20); continue
+        if not job.get('id'):
+            time.sleep(1); continue
+        time.sleep(max(0, 0 if TEST else last + 6 - time.time())); last = time.time(); r = fetch(str(job.get('url') or '')); noes = noes + 1 if r.pop('no', False) else 0 if 'page' in r else noes
+        if noes >= 3: rest = time.time() + 1800; noes = 0; print('It said no three times, so this waits for half an hour.', flush=True)
+        print('Read a post.' if 'page' in r else 'Could not read a post: ' + r['why'], flush=True)
+        for _ in range(3):
+            try: call(c['host'], '/v2/helper/done', {'id': job['id'], **r}, c['key']); break
+            except (OSError, ValueError): time.sleep(5)
+
+def as_root():
+    if not hasattr(os, 'geteuid'): sys.exit('That is for Linux. Here, use "run" instead of "install".')
+    if os.geteuid():
+        try: os.execvp('sudo', ['sudo', sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
+        except OSError: sys.exit('Run this as an administrator (root).')
+
+SERVICE = f"""[Unit]
+Description=Recipe Box home helper: opens the posts your family saves links to
+After=network-online.target
+Wants=network-online.target
+[Service]
+ExecStart=/usr/bin/env python3 {PROGRAM} run
+DynamicUser=yes
+StateDirectory=recipebox-helper
+Restart=on-failure
+RestartSec=60
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=300M
+[Install]
+WantedBy=multi-user.target
+"""
+def install(host, code):
+    as_root()
+    if not os.path.isdir('/run/systemd/system'): sys.exit('This computer does not use systemd. Use "run" instead of "install", and start it the way you start other programs here.')
+    c = join(host, code); os.makedirs(os.path.dirname(PROGRAM), exist_ok=True)
+    with open(os.path.abspath(__file__), encoding='utf-8') as f: me = f.read()
+    with open(PROGRAM, 'w', encoding='utf-8') as f: f.write(me)
+    os.chmod(PROGRAM, 0o755); keep(c, '/var/lib/private/recipebox-helper' if os.path.isdir('/var/lib/private/recipebox-helper') else '/var/lib/recipebox-helper')
+    with open(UNIT, 'w') as f: f.write(SERVICE)
+    for a in (['daemon-reload'], ['enable', 'recipebox-helper'], ['restart', 'recipebox-helper']): subprocess.run(['systemctl', *a], check=True)
+    time.sleep(3); ok = subprocess.run(['systemctl', 'is-active', '--quiet', 'recipebox-helper']).returncode == 0
+    print(f"Done. It is running, and starts by itself with this computer. It helps {c['family']}." if ok else 'It was set up, but it is not running. See why with: journalctl -u recipebox-helper -n 30')
+def remove():
+    as_root()
+    subprocess.run(['systemctl', 'disable', '--now', 'recipebox-helper'])
+    for p in (UNIT, PROGRAM, '/var/lib/private/recipebox-helper/settings.json', '/var/lib/recipebox-helper/settings.json'):
+        try: os.remove(p)
+        except OSError: pass
+    subprocess.run(['systemctl', 'daemon-reload']); print('It is gone.')
+def main(a):
+    if a[:1] == ['install'] and len(a) == 3: return install(a[1], a[2])
+    if a == ['remove']: return remove()
+    if a[:1] == ['run'] and len(a) in (1, 3):
+        if len(a) == 3: keep(join(a[1], a[2]), PLACE)
+        try:
+            with open(os.path.join(PLACE, 'settings.json')) as f: c = json.load(f)
+        except OSError: sys.exit('It is not set up yet. In Recipe Box, open your family, then More, then Read posts at home.')
+        return work(c)
+    print(__doc__)
+if __name__ == '__main__':
+    try: main(sys.argv[1:])
+    except KeyboardInterrupt: pass

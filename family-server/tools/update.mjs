@@ -25,7 +25,7 @@ const read = f => readFileSync(f, 'utf8'), pick = (s, k) => s.match(new RegExp(`
 const list = s => JSON.parse((s.match(/"migrations"\s*:\s*(\[[\s\S]*?\}\s*\])/) || [, '[]'])[1]);
 export function check(mine, fresh) {
   const a = version(mine), b = version(fresh); if (b === '0') throw Error('The new version has no number.');
-  if (a === b) return { same: true, a, b }; if (newer(a, b)) throw Error(`This server has ${a}, which is newer than ${b}. It never goes back by itself.`);
+  if (a === b) return { same: true, a, b }; if (newer(a, b)) throw Object.assign(Error(`This server has ${a}, which is newer than ${b}. It never goes back by itself.`), { ahead: true });
   for (const f of ['src/index.js', 'src/extras.js', 'public/app/index.html', 'public/app/sw.js', 'wrangler.jsonc']) if (!existsSync(join(fresh, f))) throw Error(`The new version is not complete. ${f} is missing.`);
   const D = readdirSync(join(fresh, 'src')).filter(f => f.endsWith('.js')).flatMap(f => dangers(read(join(fresh, 'src', f))).map(x => `${f} ${x}`)); if (D.length) throw Error('The new version could lose recipes, so it was refused.\n' + D.join('\n'));
   // the settings, with this server's own name and database
@@ -43,7 +43,7 @@ export function put(mine, fresh, settings) {
 function main() {
   const [mine, release] = process.argv.slice(2), fresh = join(release, 'family-server'), E = process.env, git = (...a) => execFileSync('git', a, { cwd: mine, encoding: 'utf8' }).trim();
   git('config', 'user.name', 'github-actions[bot]'); git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com');
-  const r = check(mine, fresh);
+  let r; try { r = check(mine, fresh); } catch (e) { if (e.ahead) return console.log(`Nothing to do. ${e.message}`); throw e; }
   if (r.same) {
     // GitHub stops a timer in a public project where nothing has happened for 60 days
     if (Date.now() / 1000 - Number(git('log', '-1', '--format=%ct')) > 40 * 86400) { writeFileSync(join(mine, 'last-check.txt'), `${new Date().toISOString().slice(0, 10)}: version ${r.a} is still the newest.\n`); git('add', 'last-check.txt'); git('commit', '-qm', `Still up to date, ${r.a}`); git('push', '-q'); }
