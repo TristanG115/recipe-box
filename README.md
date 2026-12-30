@@ -253,6 +253,7 @@ Press **Send feedback** on any screen. It goes to the person who makes this app.
 | `app/web/links.js` | The screens for that, and hearing a saved video |
 | `app/alarm.py` | Hands timers to Windows |
 | `app/scan.py` | Searches drives, read-only |
+| `app/oldprogram.py` | Reads the cookbooks of The Recipe Processor |
 | `app/webimport.py` | Fetches a web page |
 | `app/calories.py`, `app/foods.txt` | Estimates calories |
 | `app/updater.py`, `app/feedback.py` | Updates and feedback |

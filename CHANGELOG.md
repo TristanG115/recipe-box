@@ -2,6 +2,17 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.15.0 - 2026-12-30
+- "Find old recipes" now reads cookbooks made with The Recipe Processor, an old program for DOS and Windows.
+- It searches every drive much faster and looks in the likeliest places first. A bar shows how many files are left and about how long it will take.
+- If Windows keeps a folder on an old drive closed, Recipe Box names the folder and tells you what to do.
+- Recipes from posts and videos are read better, and other people's comments are left out. If a post only links to a recipe, Recipe Box reads the recipe there.
+- Recipe Box warns you when a post was cut short, or when an amount looks wrong, such as "14 cup".
+- You can bring back a deleted recipe in Settings and help.
+- Fixed: the Picnic style printed blank sheets between pages.
+- Fixed: the Back button closed Recipe Box instead of going back to your recipes.
+- Fixed: a change could be lost when the same recipe was open in two windows.
+
 ## 1.14.0 - 2026-12-29
 - When you create a family on your own server, you can save the start code to a file. Recipe Box also remembers it until the family is made, so closing the window no longer loses it.
 - If you lost your start code, the same screen shows how to set a new one without starting over.
