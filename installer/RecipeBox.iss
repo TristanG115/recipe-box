@@ -56,7 +56,7 @@ Root: HKCU; Subkey: "Software\Classes\recipebox\shell\open\command"; ValueType: 
 
 [Run]
 Filename: "{app}\Recipe Box.exe"; Description: "Open Recipe Box now"; Flags: postinstall nowait skipifsilent
-Filename: "{app}\Recipe Box.exe"; Parameters: "--updated"; Flags: nowait; Check: ReadyAgain
+; after an update the program starts itself: see StartAgain below
 
 [Code]
 // A virus scanner reads new files as soon as they are written. A program that starts at that moment cannot load them and shows an error.
@@ -80,11 +80,9 @@ begin
       until not Result or not FindNext(R);
     finally FindClose(R); end;
 end;
-function ReadyAgain(): Boolean;
+procedure WaitUntilFree();
 var N, Good: Integer;
 begin
-  Result := WizardSilent;
-  if not Result then exit;
   Good := 0;
   for N := 1 to 240 do begin
     if AllFree() then Good := Good + 1 else Good := 0;
@@ -92,6 +90,59 @@ begin
     Sleep(250);
   end;
   Log('Waited for other programs: ' + IntToStr(N) + ' quarter seconds');
+end;
+
+// Starting the program makes the scanner look once more, so it can still fail. So this asks the program whether it is there,
+// and if it shows the error about a file in use, closes that and starts it again.
+function FindWindowEx(Parent, After: HWND; ClassName, Title: String): HWND; external 'FindWindowExW@user32.dll stdcall';
+function WindowProcess(H: HWND; var Id: DWORD): DWORD; external 'GetWindowThreadProcessId@user32.dll stdcall';
+function Answers(): Boolean;
+var H: Variant; T: String;
+begin
+  Result := False;
+  try
+    H := CreateOleObject('WinHttp.WinHttpRequest.5.1'); H.SetTimeouts(1000, 1000, 1000, 1000);
+    H.Open('GET', 'http://127.0.0.1:8737/hello', False); H.Send('');
+    T := H.ResponseText; Result := Pos('recipe-box', T) = 1;
+  except end;
+end;
+function IsOurs(Id: DWORD): Boolean;
+var W, S, O: Variant; T: String;
+begin
+  Result := False;
+  try
+    W := CreateOleObject('WbemScripting.SWbemLocator'); S := W.ConnectServer('', 'root\CIMV2', '', '');
+    O := S.Get('Win32_Process.Handle="' + IntToStr(Id) + '"'); T := O.ExecutablePath;
+    Result := CompareText(T, ExpandConstant('{app}\Recipe Box.exe')) = 0;
+  except end;
+end;
+function ClosedAnError(): Boolean;
+var H: HWND; Id: DWORD;
+begin
+  Result := False; H := 0;
+  repeat
+    H := FindWindowEx(0, H, '#32770', 'Error');
+    if H <> 0 then begin WindowProcess(H, Id); if IsOurs(Id) then begin PostMessage(H, 16, 0, 0); Result := True; exit; end; end;
+  until H = 0;
+end;
+procedure StartAgain();
+var Try1, N, Code: Integer;
+begin
+  WaitUntilFree();
+  for Try1 := 1 to 10 do begin
+    Exec(ExpandConstant('{app}\Recipe Box.exe'), '--updated', '', SW_SHOWNORMAL, ewNoWait, Code);
+    for N := 1 to 80 do begin
+      Sleep(250);
+      if Answers() then begin Log('It started, at try ' + IntToStr(Try1)); exit; end;
+      if ClosedAnError() then begin Log('A file was still in use, at try ' + IntToStr(Try1)); break; end;
+    end;
+    if N > 80 then exit;                                   // it runs, but is slow: leave it alone
+    Sleep(1500); WaitUntilFree();
+  end;
+end;
+procedure CurStepChanged(S: TSetupStep);
+begin
+  if (S = ssPostInstall) and WizardSilent then StartAgain();
 end;
 
 // the app keeps a note of the folder if someone has moved their recipes
