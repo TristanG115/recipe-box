@@ -39,6 +39,7 @@ const saveCopy=async()=>{const x=await api('export');await giveFile(x.name,x.blo
 /* ---- the bar along the bottom of a phone ---- */
 const TABS=[['home','Recipes','book'],['shop','Shopping','cart'],['','Add','plus'],['fam','Family','two'],['help','More','more']];
 function setTabs(){let N=$('#tabs');const on=isPhone()&&['home','shop','fam','help','book'].includes(view)&&$('header.bar',app);document.documentElement.classList.toggle('tabbed',!!on);if(!on){N?.remove();return}
+  if(view!=='book'&&!$('header.bar .cof',app))$('header.bar',app).insertAdjacentHTML('beforeend',coffeeBtn());
   if(!N){N=document.createElement('nav');N.id='tabs';N.setAttribute('aria-label','Main');document.body.append(N);N.onclick=guard(e=>{const b=e.target.closest('button');if(b?.id==='add')addDialog()})}
   const at=view==='book'?'help':view;if(N.dataset.at===at)return;N.dataset.at=at;N.innerHTML=TABS.map(([k,t,i])=>k?`<button data-go="${k}" ${k==='shop'?'id="shb"':''} ${k===at?'aria-current="page"':''}>${ICON[i]}<span>${t}</span></button>`:`<button id="add">${ICON[i]}<span>${t}</span></button>`).join('');shopCount();if(fam.families.some(f=>f.asks?.length))$('[data-go=fam]',N).classList.add('dot')}
 new MutationObserver(setTabs).observe(app,{childList:true});addEventListener('resize',()=>setTimeout(setTabs,60));
@@ -46,8 +47,7 @@ new MutationObserver(setTabs).observe(app,{childList:true});addEventListener('re
 /* ---- a coffee ---- */
 /* the page where people can leave a tip. Nothing is shown while this is empty. */
 const COFFEE='https://ko-fi.com/tristang115';
-// on the first screen only, so it is never in the way of writing or cooking
-const CUP='<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 7h14v8a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z" fill="#fff"/><path d="M17 9h1.5a3 3 0 0 1 0 6H17" fill="none" stroke="#fff" stroke-width="2"/><path d="M10 16.6 6.9 13.5a1.9 1.9 0 0 1 2.7-2.7l.4.4.4-.4a1.9 1.9 0 0 1 2.7 2.7z" fill="#d8432f"/></svg>';
+// only on the first screen of a computer and the four main pages of a phone, so it is never in the way of writing or cooking
+const CUP='<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 7h14v8a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5z" fill="currentColor"/><path d="M17 9h1.5a3 3 0 0 1 0 6H17" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 16.6 6.9 13.5a1.9 1.9 0 0 1 2.7-2.7l.4.4.4-.4a1.9 1.9 0 0 1 2.7 2.7z" fill="#d8432f"/></svg>';
 const coffeeBtn=()=>COFFEE?out(COFFEE,CUP+'<span>Buy me a coffee</span>').replace('<a ','<a class="cof" '):'';
-const coffee=()=>COFFEE?`<p>Recipe Box is free, and everything in it stays free. If it helps you, you can say thanks.</p><p>${out(COFFEE,'Buy me a coffee on Ko-fi')}</p>`:'';
-const about=()=>`<section class="set"><h2>About Recipe Box</h2>${coffee()}<p>Made by TristanG115. The code is open: you may use, change and share it, as long as you say clearly that it comes from Recipe Box, and share your changes the same way. ${out('https://github.com/TristanG115/recipe-box','See the code and the license')}</p></section>`;
+const about=()=>`<section class="set"><h2>About Recipe Box</h2><p>Recipe Box is free, and everything in it stays free.</p><p>Made by TristanG115. The code is open: you may use, change and share it, as long as you say clearly that it comes from Recipe Box, and share your changes the same way. ${out('https://github.com/TristanG115/recipe-box','See the code and the license')}</p></section>`;

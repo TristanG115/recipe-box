@@ -56,6 +56,7 @@ def number(s):
     m = _NUMBER.match(s)
     if not m: return s
     rest = re.sub(r'(?i)^of\s+', '', s[m.end():])
+    if re.match(r'(?i)(?:hours?|minutes?|seconds?|days?|weeks?|months?|years?|nights?|inch(?:es)?|at a time|more|side|by one|layers?|times?|degrees)\b', rest) or re.search(r'[.!?]\s', rest) and not re.search(r'(?i)\b[a-z]{1,4}\.\s', rest): return s      # directions that go on in this line
     if m['d']: n = '6' if m['d'].lower().startswith('half') else '12'
     elif m['f']: f = m['f'].lower().replace('-', ' '); n = '3/4' if 'three' in f else '2/3' if 'two' in f else '1/3' if 'third' in f else '1/4' if 'quarter' in f else '1/2'
     else: n = _W[m['n'].lower()] + (' ' + _W[m['h'].lower()] if m['h'] else '')
@@ -133,7 +134,7 @@ def even(lines):
     if len(strip) > 1:
         for k, m in strip: L[k] = m[2]
     # numbers as words
-    word = [(k, number(l.strip())) for k, l in enumerate(L) if _NUMBER.match(l.strip()) and len(l) < 110]; word = [(k, s) for k, s in word if s != L[k].strip()]
+    end = next((k for k, l in enumerate(L) if P.HEAD_DIR.match(l)), len(L)); word = [(k, number(l.strip())) for k, l in enumerate(L) if not (k > end and k not in inside) and _NUMBER.match(l.strip()) and len(l) < 110]; word = [(k, s) for k, s in word if s != L[k].strip()]
     if len(word) + sum(P.is_ingredient(l.strip()) for l in L) > 2:
         for k, s in word: L[k] = s
     if sum(P.is_ingredient(re.sub(r'^\s*[-–•*]\s*', '', l)) for l in L) < 2 and not any(P.HEAD_ING.match(l) for l in L): L = told(L)
@@ -184,7 +185,7 @@ def told(L):
             s, I = hit; found = True; head = p[0] if len(p) > 1 and len(p[0]) < 50 and not p[0].endswith('.') and not _MEASURE.search(p[0]) else ''; t = t[len(head):].strip() if head else t; s = s[len(head):].strip() if head and s.startswith(head) else s
             m = re.match(r'^(?:(?i:(?:how )?to make|for)\s+)?([^\W\d][^.!?\d:]{2,40})[.:]\s+(?=[A-Z]|take |use |mix )', t) if not head and not any(x.strip() for x in out) else None
             if m and len(m[1].split()) < 7 and not VERBS.match(m[1]): head = m[1][:1].upper() + m[1][1:]; t = t[m.end():]
-            tail = t.replace(s, '', 1).strip() if re.match(r'(?i)^\W*(?:take|use|you need|get|have ready)\b', s) or not VERBS.search(s) else t
+            tail = t.replace(s, '', 1).strip() if re.match(r'(?i)^\W*(?:take|use|you need|get|have ready)\b', s) or not VERBS.search(re.split(r'\d', s)[0]) else t
             out += ([head, ''] if head else []) + ['Ingredients', *I, '', 'Directions', *(y for x in re.split(r'(?<=[a-z\d)][.!])\s+(?=[A-Z])', tail) for y in (x, '')), '']
         else: out += p + ['']
     return out if found else L

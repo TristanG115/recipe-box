@@ -68,3 +68,5 @@ def test_broken_and_nasty_files_do_no_harm(tmp_path):
     j = look(tmp_path); assert 'Good Cake' in [f['title'] for f in j.found] and 'Far Down' not in [f['title'] for f in j.found]
 def test_usual_layouts_are_not_touched():
     t = 'Lamb Stew\n\nIngredients\n2 lbs lamb\n1 cup peas, fresh\n3 cups stock\nsalt\n\nDirections\nBrown the lamb. Add the stock, 2 cups first and 1 cup later, and simmer.\nStir in the peas and serve.'.split('\n'); assert Y.even(t) == t
+def test_numbers_in_the_directions_stay_as_they_were_written():
+    t = 'Orange Greens\n\n1 cup orange juice\n2 tbsp oil\n6 cups greens\nShake the juice and the oil in a jar. Cover it and chill for\none hour. Just before serving,\ncombine it all. Turn it\ntwo times.'; r, = P.parse_any(t); assert 'chill for one hour.' in ' '.join(r['steps']) and 'two times' in ' '.join(r['steps']) and len(r['ingredients']) == 3
