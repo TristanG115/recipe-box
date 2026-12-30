@@ -21,7 +21,8 @@ async function homework(){if(homeBusy||!homeFam()||!navigator.onLine)return 0;ho
         if(got.post){got.original=got.post;delete got.post}Txt.sortType(got,TYPES);const{by,at,rev,fams,online,lastBy,families,...keep}=r,named1=r.title!==linkRecipe(e.id,e.url).title;if((await api('home/clear',{id:e.id})).cleared===0)continue;await api('save',Post.plain({...keep,...got,id:e.id,title:named1?r.title:got.title,web:got.web||r.web,wrote:r.wrote,wid:r.wid}));setHomed(e.id,2);news++;toast(`${named1?r.title:got.title} is ready.`,'Open it',()=>{Promise.all([api('recipes'),api('family')]).then(([L,q])=>{const x=[...L,...q.recipes].find(y=>y.id===e.id);if(x){const{by,at,rev,fams,online,lastBy,...y}=x;use(y);isPhone()?readView():write()}})})}
       catch(x){if(/offline/i.test(x.message))throw x;setHomed(e.id,x.message);news++}
       await api('home/clear',{id:e.id})}}catch{}finally{homeBusy=false}
-  if(news){if(view==='home'&&!$('#dlg').open&&!$('#menu'))await homeQuiet();if(fam.on)syncSoon(true)}      // after the list, which puts off the next lookreturn HOMEWAIT.size}
+  if(news){if(view==='home'&&!$('#dlg').open&&!$('#menu'))await homeQuiet();if(fam.on)syncSoon(true)}      // after the list, which puts off the next look
+  return HOMEWAIT.size}
 /* while someone is looking, for two minutes */
 async function watchHome(){const me=++watching;for(let n=0;n<50&&me===watching;n++){await new Promise(k=>setTimeout(k,n<10?1500:3000));if(document.hidden)continue;if(!await homework()&&n>1)return}}
 const homeSaid=id=>{const h=homed()[id];return HOMEWAIT.has(id)?'<span class="tag">Getting the recipe…</span>':typeof h==='string'?`<span class="tag">Only the link so far</span><small>${esc(h)}</small>`:'<span class="tag">Only the link so far</span>'};
