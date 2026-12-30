@@ -15,6 +15,7 @@ jobs:
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install -r requirements.txt pytest playwright py-spy pyinstaller==6.16.0   # uses the Edge that Windows already has
@@ -22,6 +23,9 @@ jobs:
         run: |
           python installer/exe_details.py
           pyinstaller --noconfirm --windowed --version-file details.txt --name "Recipe Box" --icon installer/icon.ico --paths app --add-data "app/web;web" --add-data "app/licenses;licenses" --add-data "app/foods.txt;." --add-data "CHANGELOG.md;." app/app.py
+      - name: Without the fix, on two machines
+        if: matrix.n > 10
+        run: git show HEAD~1:installer/RecipeBox.iss | Set-Content installer/RecipeBox.iss
       - name: Build the installer
         run: |
           $v = python -c "import sys; sys.path.insert(0, 'app'); from version import VERSION; print(VERSION)"
@@ -51,4 +55,5 @@ jobs:
           if ($opens -ne "`"$exe`" `"%1`"") { throw "Invitation links open the wrong thing: $opens" }
           Get-Process 'Recipe Box' | Stop-Process -Force
       - name: Make sure it can update itself
+        env: { N: '${{ matrix.n }}' }
         run: python tests/windows_update.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" dist\RecipeBoxSetup.exe

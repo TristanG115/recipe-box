@@ -1,6 +1,6 @@
 """Run after installing on Windows: does the installed app really replace and restart itself?"""
 import hashlib, http.server, json, os, subprocess, sys, threading, time, urllib.request
-exe, setup = sys.argv[1:3]; NEW = (sys.argv[3:] or ['99.0.0'])[0]; data = open(setup, 'rb').read(); hits = []
+exe, setup = sys.argv[1:3]; NEW = (sys.argv[3:] or ['99.0.0'])[0]; data = open(setup, 'rb').read(); hits = []; SCAN = int(os.environ.get('N', '1')) % 2
 class S(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
     def do_GET(s):
@@ -35,8 +35,18 @@ def whole():
 r = api('save', {'title': 'Keep me', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'rice'}], 'steps': ['Boil.']})
 api('settings', {'updates': 'ask'}); u = api('update', {'force': True}); assert u['newer'] == NEW and u['ask'] and not u['auto'], u        # asks, unless told otherwise
 api('settings', {'updates': 'auto'}); assert api('update')['auto']
+held = []
+def scanner():
+    """What a virus scanner does: it opens a file the moment it is new. The program must not be started before it is done."""
+    p = os.path.join(os.path.dirname(exe), '_internal', 'python312.dll'); end = time.time() + 60
+    while os.path.exists(p) and time.time() < end: time.sleep(.005)
+    while time.time() < end:
+        try:
+            with open(p, 'r+b'): held.append(1); time.sleep(4)
+            return
+        except OSError: time.sleep(.005)
 def swap(**q):
-    before = pids(); api('update/install', q)
+    before = pids(); SCAN and threading.Thread(target=scanner, daemon=True).start(); api('update/install', q)
     for _ in range(90):
         time.sleep(1)
         if pids() and not pids() & before: return up()
