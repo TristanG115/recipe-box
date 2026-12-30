@@ -20,9 +20,10 @@ HEAD_ING = re.compile(r'^\W*ingredients?\W*$', re.I)
 HEAD_DIR = re.compile(r'^\W*(directions?|instructions?|method|preparation|steps?|procedure)\W*$', re.I)
 HEAD_NOTE = re.compile(r'^\W*notes?\b\W*(.*)$', re.I)
 
+_FR = re.compile('[' + ''.join(FR) + ']')
 def fracs(s):
-    for k, v in FR.items():
-        s = re.sub(rf'(\d)\s*{k}', rf'\1 {v}', s).replace(k, v)
+    if _FR.search(s):
+        for k, v in FR.items(): s = re.sub(rf'(\d)\s*{k}', rf'\1 {v}', s).replace(k, v)
     return s.replace('⁄', '/')
 
 def unit_of(w):
@@ -68,7 +69,9 @@ def parse_line(line):
     return {'amount': re.sub(r'\s*(–|-|to)\s*', '-', amt) if re.search(r'\d\s*(–|-|to)\s*\d', amt) else amt,
             'unit': unit, 'item': rest.strip()}
 
+_START = re.compile(r'(?i)[\W_]*(?:\d|an? |[' + ''.join(FR) + '])')      # every ingredient with an amount starts like this, and most lines of a long text do not
 def is_ingredient(line):
+    if not _START.match(line): return False
     p = parse_line(line)
     if not p['amount'] or not p['item']: return False
     if re.match(r'^\s*\d+[.)]\s', line): return False
@@ -98,7 +101,7 @@ def blank(title='Untitled recipe'):
 
 def nice(t):
     t = re.sub(r'\s+', ' ', t).strip(' *-_=#:\t')
-    return t.title() if len(t) > 3 and t.isupper() else t
+    return re.sub(r"[^\W\d_]+(?:['’][^\W\d_]+)?", lambda m: m[0].capitalize(), t) if len(t) > 3 and t.isupper() else t
 
 def split_steps(lines):
     steps, cur = [], []
@@ -225,9 +228,11 @@ def parse_mx2(text):
         out.append(r)
     return out
 
+# Meal-Master's way of writing recipes became the common one, and every program put its own name in the first line
+MMF = re.compile(r'(?im)^(?:M{5}|-{5})(?:.*Meal-?Master.*$|.*\w.*$(?=\s+Title\s*:))')
 def parse_mmf(text):
     out = []
-    for b in re.split(r'(?im)^(?:M{5}|-{5}).*Meal-?Master.*$', text)[1:]:
+    for b in re.split(MMF, text)[1:]:
         r = blank(); lines = b.replace('\r', '').split('\n'); steps = []; left = []; right = []; started = False
         for l in lines:
             if re.match(r'^(M{5}|-{5})\s*$', l): break
@@ -242,10 +247,10 @@ def parse_mmf(text):
             got = False
             for seg, col in ((l[:41], left), (l[41:], right)):
                 m = re.match(r'^([ \d./-]{7}) ([A-Za-z ]{2}) (.+)$', seg)
-                if m and not steps and (m[1].strip() or m[3].startswith('-')):
+                if m and not steps and (m[1].strip() or m[3].startswith('-') or LOOK.get(m[2].strip())):
                     got = True; it = m[3].strip()
                     if not m[1].strip() and it.startswith('-') and col: col[-1]['item'] += ' ' + it.lstrip('- ')
-                    else: col.append({'amount': m[1].strip(), 'unit': LOOK.get(m[2].strip(), ''), 'item': it.replace(';', ',')})
+                    else: col.append({'amount': m[1].strip(), 'unit': LOOK.get(m[2].strip(), '') if m[1].strip() or m[2] != 'ea' else '', 'item': it.replace(';', ',')})
             if got: started = True
             elif l.strip() or steps: steps.append(l)
         r['ingredients'] = left + right; r['steps'] = split_steps(steps); out.append(r)
@@ -282,7 +287,10 @@ def parse_any(text, name='', clue=False):
     """All recipes found in one file's text."""
     if re.search(r'(?i)Exported from\s+MasterCook', text): got = parse_mxp(text)
     elif '<RcpE' in text: got = parse_mx2(text)
-    elif re.search(r'(?im)^(?:M{5}|-{5}).*Meal-?Master', text): got = parse_mmf(text)
+    elif 'Created by The Recipe Processor' in text and re.search('(?i)<td', text):
+        import oldprogram
+        got = oldprogram.page(text)
+    elif MMF.search(text): got = parse_mmf(text)
     else:
         got = []; parts = split_recipes(text)
         for t in parts:

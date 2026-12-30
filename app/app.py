@@ -615,16 +615,13 @@ def api(path, q):
         if what == 'recipe':
             f = os.path.join(MINE, os.path.basename((jload(os.path.join(REC, rid(q['id']) + '.json'), {}) or {}).get('file') or '?')); pick = f if os.path.isfile(f) else None
         elif 'id' in q: pick = job.found[int(q['id'])]['path']
+        elif what == 'closed': pick = job.closed[int(q['n'])]
         t = pick or {'printed': os.path.join(os.path.dirname(MINE), 'Books to print'), 'program': PROGRAM, 'feedback': NOTES, 'family': conf(q.get('family', '')).get('folder') or MINE}.get(what, MINE)
         if sys.platform == 'win32': subprocess.Popen(f'explorer /select,"{t}"' if pick else f'explorer "{t}"')
         else: subprocess.Popen(['xdg-open', os.path.dirname(t) if pick else t])
         return {}
     if path == 'keep':                                     # copy an old file or folder somewhere safe
-        f = job.found[int(q['id'])]; src = f['path']; dst = os.path.join(SAVED, os.path.basename(src))
-        n = 2
-        while os.path.exists(dst): dst = os.path.join(SAVED, f'{n} {os.path.basename(src)}'); n += 1
-        shutil.copytree(src, dst) if os.path.isdir(src) else shutil.copy2(src, dst)
-        return {'to': dst}
+        return {'to': S.copy(job.found[int(q['id'])]['path'], SAVED)}
     raise KeyError(path)
 
 class H(BaseHTTPRequestHandler):

@@ -77,6 +77,18 @@ def test_find_old_recipes(page):
     g = page; g.click('#add'); g.click('[data-way=find]'); g.click('#st'); g.wait_for_selector('.fr:has-text("Beef Stew")'); g.click('.fr [data-a=preview]'); assert 'Beef Stew' in g.inner_text('.ppage'); g.click('#pa'); g.wait_for_function("document.querySelector('#tb').innerText.includes('Accepted (1)')")
     g.keyboard.press('Escape'); home(g); g.wait_for_selector('.r:has-text("Beef Stew")')
 
+def test_it_shows_how_much_is_left_to_look_at(page):
+    g = page; base = {'running': True, 'step': 'list', 'seen': 412345, 'files': 0, 'left': 0, 'secs': 0, 'part': .07, 'closed': [], 'unreadable': 0, 'already': 0, 'where': 'C:\\Old', 'total': 0, 'found': []}; now = [base]
+    g.route('**/api/scan', lambda r: r.fulfill(json=now[0])); g.evaluate('results()'); g.wait_for_selector('#ps >> text=412,345 so far'); bar = lambda: g.evaluate("document.querySelector('#ps progress').value"); assert bar() == .07 and 'Step 1 of 2' in g.inner_text('#ps')
+    now[0] = {**base, 'step': 'read', 'files': 9000, 'left': 88529, 'secs': 149, 'part': .45}; g.wait_for_selector('#ps >> text=88,529 files left'); t = g.inner_text('#ps'); assert 'Step 2 of 2' in t and 'about 2 minutes' in t and bar() == .45
+    now[0] = {**base, 'step': 'read', 'files': 9000, 'left': 20, 'secs': 9, 'part': .99}; g.wait_for_selector('#ps >> text=less than a minute')
+    now[0] = {**base, 'running': False, 'step': 'read', 'part': 1, 'closed': ['D:\\Users\\Joe']}; g.wait_for_selector('#ps >> text=D:\\Users\\Joe'); t = g.inner_text('#ps'); assert 'double-click' in t and 'Continue' in t and g.locator('#ps progress').count() == 0
+    asked = []; g.route('**/api/show', lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={}))); g.click('#ps [data-closed]'); g.wait_for_timeout(200); assert asked == [{'what': 'closed', 'n': 0}]
+    g.unroute('**/api/scan'); g.unroute('**/api/show'); home(g)
+def test_an_old_cookbook_is_named_in_plain_words(page):
+    g = page; f = {'id': 0, 'type': 'recipe', 'title': 'Barley Soup', 'path': 'D:\\RP\\INGRED.RP', 'file': 'INGRED.RP', 'folder': 'D:\\RP', 'status': 'new', 'sure': True, 'recipe': None}
+    g.route('**/api/scan', lambda r: r.fulfill(json={'running': False, 'step': 'read', 'seen': 6, 'files': 0, 'left': 0, 'secs': 0, 'part': 1, 'closed': [], 'unreadable': 0, 'already': 0, 'where': '', 'total': 1, 'found': [f]})); g.evaluate('results()'); g.wait_for_selector('#rc >> text=Barley Soup'); t = g.inner_text('#rc')
+    assert 'From The Recipe Processor' in t and 'INGRED' not in t, t; g.unroute('**/api/scan'); home(g)
 def test_switches_beside_a_recipe_have_room(page):
     g = page; g.click('.r [data-o] >> nth=0'); g.wait_for_selector('#xp .sw'); assert g.evaluate("[...document.querySelectorAll('#xp .sw')].every((e,i,a)=>e.offsetWidth>200&&e.scrollHeight<=e.offsetHeight+1&&(!i||e.getBoundingClientRect().top>=a[i-1].getBoundingClientRect().bottom-1))"); home(g)
 def test_filter_by_where_it_came_from(page):

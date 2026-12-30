@@ -1,7 +1,6 @@
 """Pulls plain text out of old and new document files. Read-only."""
-import re, zipfile, html, os
+import re, zipfile, html, os, io
 import xml.etree.ElementTree as ET
-from html.parser import HTMLParser
 
 def decode(b):
     if b[:2] in (b'\xff\xfe', b'\xfe\xff'): return b.decode('utf-16', 'replace')
@@ -63,18 +62,11 @@ def rtf(b):
         elif t: out.append(t)
     return ''.join(out)
 
-class _H(HTMLParser):
-    def __init__(s): super().__init__(); s.o = []; s.k = 0
-    def handle_starttag(s, t, a):
-        if t in ('script', 'style'): s.k += 1
-        if t in ('br', 'p', 'div', 'li', 'tr', 'h1', 'h2', 'h3', 'ul', 'ol'): s.o.append('\n')
-    def handle_endtag(s, t):
-        if t in ('script', 'style'): s.k = max(0, s.k - 1)
-        if t in ('p', 'h1', 'h2', 'h3', 'ul', 'ol'): s.o.append('\n')
-    def handle_data(s, d):
-        if not s.k: s.o.append(re.sub(r'\s+', ' ', d))
-
-def htm(b): h = _H(); h.feed(decode(b)); return ''.join(h.o)
+_LINE = re.compile(r'(?i)<(?:(?:br|p|div|li|tr|h1|h2|h3|ul|ol)\b|/(?:p|h1|h2|h3|ul|ol)\b)[^>]*>')
+def htm(b):
+    t = re.sub(r'(?is)<(script|style)\b.*?(?:</\1\s*>|\Z)|<!--.*?(?:-->|\Z)', '', decode(b))
+    t = re.sub(r'(?i)<t[dh]\b[^>]*>', ' ', _LINE.sub('\n', re.sub(r'\s+', ' ', t)))
+    return re.sub(r'[^\S\n]+', ' ', html.unescape(re.sub(r'<[a-zA-Z/!?][^>]*>', '', t)))
 
 def binary(b):
     """Old Word, Works and WordPerfect: keep the readable runs."""
@@ -95,23 +87,45 @@ def pdf(p):
     r = PdfReader(p)
     return '\n\n'.join((pg.extract_text() or '') for pg in r.pages[:40])
 
-def read(p):
+def read(p, b=None):
+    """The words in a file. b: what is in it, when it was read already or comes out of a zip file."""
     ext = os.path.splitext(p)[1].lower()
-    if ext in ('.docx', '.docm'): return docx(p)
-    if ext == '.odt': return odt(p)
-    if ext == '.xlsx': return xlsx(p)
+    if b is None:
+        with open(p, 'rb') as f: b = f.read(60_000_000)
+    src = io.BytesIO(b)
+    if ext in ('.docx', '.docm'): return docx(src)
+    if ext == '.odt': return odt(src)
+    if ext == '.xlsx': return xlsx(src)
     if ext == '.eml':
         import email, email.policy
-        with open(p, 'rb') as f: m = email.message_from_binary_file(f, policy=email.policy.default)
+        m = email.message_from_bytes(b, policy=email.policy.default)
         b = m.get_body(('plain', 'html')); t = b.get_content() if b else ''
         return (m['subject'] or '') + '\n\n' + (htm(t.encode()) if b and b.get_content_subtype() == 'html' else t)
-    if ext == '.pdf': return pdf(p)
-    with open(p, 'rb') as f: b = f.read(12_000_000)
+    if ext == '.pdf': return pdf(src)
     if b[:5] == b'{\\rtf': return rtf(b)
-    if ext in ('.htm', '.html', '.mht'): return htm(b)
+    if ext in ('.htm', '.html', '.mht'): return decode(b) if b'Created by The Recipe Processor' in b[:2000] else htm(b)
     if ext == '.mz2' or (ext in ('.mx2',) and b[:2] == b'PK'):
-        with zipfile.ZipFile(p) as z:
+        with zipfile.ZipFile(src) as z:
             return '\n'.join(decode(z.read(n)) for n in z.namelist() if n.lower().endswith(('.mx2', '.xml')))
     if ext in ('.doc', '.dot', '.wps', '.wri'): return binary(b)
     if ext in ('.wpd', '.wp', '.wp5'): return wpd(b)
     return decode(b)
+
+# Most files on a computer have nothing to do with food. Taking a web page apart takes 30 times as long as this look at the bytes.
+# It only says no when rparser would find nothing either: that needs two cooking words, and two amounts with a measure.
+_COOK = [w.encode() for w in 'preheat bake mix stir combine add pour simmer boil whisk chop fold blend cook refrigerate sprinkle beat knead drain saut grease serve roll spread melt cool chill heat place remove cover cut'.split()]
+_SURE = (b'recipe', b'mmmmm', b'mastercook', b'meal-master', b'mealmaster', b'<rcpe')
+_UNIT = re.compile(rb'(?m)^[^a-z0-9&\n]*(?:an? (?:pinch|dash|handful)\b|(?:(?:[0-9]|&#?[a-z0-9]+;|to\b)[^a-z0-9&\n]*)*(?:fl\.? ?|fluid )?(?:' + b'|'.join(sorted({a.lower().encode() for a in __import__('rparser').LOOK} | {b'dl', b'cl', b'oz'}, key=len, reverse=True)) + rb')\b)')      # an amount and a measure, where a line begins
+_BLOCK = re.compile(rb'<(?:(?:br|p|div|li|tr|h1|h2|h3|ul|ol)\b|/(?:p|h1|h2|h3|ul|ol)\b)[^>]*>')
+def may_be(b, ext, clue=False):
+    if ext not in ('.txt', '.md', '.csv', '.htm', '.html', '.mht') or b[:2] in (b'\xff\xfe', b'\xfe\xff', b'PK') or b[:5] == b'{\\rtf': return True
+    b = b.lower(); n = 0
+    if any(w in b for w in _SURE): return True
+    for w in _COOK:
+        n += w in b
+        if n > 1: break
+    else: return False
+    if clue: return True
+    if ext[1] in 'hm' and ext != '.md': b = re.sub(rb'<[^>]*>', b' ', _BLOCK.sub(b'\n', re.sub(rb'\s+', b' ', b)))
+    else: b = b.replace(b'\r', b'\n')
+    m = _UNIT.search(b); return bool(m and _UNIT.search(b, m.end()))
