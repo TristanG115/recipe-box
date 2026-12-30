@@ -25,7 +25,7 @@ def until(g, js):
         except pw.Error as e:                              # the page is just being opened again
             if 'context was destroyed' not in str(e) and 'navigation' not in str(e): raise
         g.wait_for_timeout(200)
-    raise AssertionError(js)
+    raise AssertionError(js + ' | ' + g.evaluate("JSON.stringify({view,set,dlg:document.querySelector('#dlg').open,toast:document.querySelector('#toast').innerText})"))
 LINES = ['1 1/2 cups brown sugar, packed', '½ tsp. salt', '2 large eggs', '1 (15 oz) can tomatoes', '3 L tablespoons butter', '2-3 cloves garlic', '1½ c flour', 'a pinch of nutmeg', '9.5 in glass pan', 'Salt to taste', '2 lbs beef, cubed', '1 fl oz vanilla', '4 T oil', '4 t yeast', '1/2 cup water/rum', '3 stalks celery', '1 stick butter', '8 oz cream cheese', '1 package yeast', '2 to 3 cups milk', '• 1 cup oats', '- 2 bananas', '1.5 kg potatoes', '1 bunch parsley', '6 small apples', '1 cup zorkfruit', '10 slices bread', '415F oven', '1 cup of sugar', '⅔ cup honey', '1 head lettuce', '2 cups all-purpose flour, sifted', '12 oz. pasta', '1/3 c. oil', '2 C sugar', '350 F oven', '3 dl cream', '5 cl rum', 'Frosting:']
 TEXTS = ['Beef Stew\n\nServes 6\n\n2 lbs beef, cubed\n1/2 cup flour\n1 tsp salt\n4 cups broth\n\nCoat the beef in flour and brown it.\n\nAdd broth and simmer 2 hours.\n', 'APPLE PIE\nCategory: Pies\nIngredients:\n6 cups apples (peeled and\nsliced)\n3/4 cup sugar\nbutter\nDirections:\n1. Mix apples and sugar.\n2. Bake at 350F\nfor 50 minutes.\nNotes: Good cold.\nVery good.\n', 'My grandmother always made this for the holidays.\nFudge\n2 cups sugar\n1 cup milk\n\nBoil sugar and milk.\n\nPer serving: 120 Calories\n5 g fat\n', '1 cup rice\nBoil the rice.', 'Yield: 24 cookies\n\nJust words here that go on for a while and end.\n']
 def test_same_answers_as_windows(browser):
@@ -146,10 +146,12 @@ def test_nothing_is_cut_off_on_a_phone(iphone):
 
 @pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 def test_a_timer_needs_no_setup_on_an_iphone(iphone):
-    g = iphone; g.evaluate("startTimer(300,'Loaf, step 1')"); g.wait_for_selector('.tm:has-text("Loaf, step 1")'); assert not g.locator('#dlg[open]').count(); g.click('[data-tx]')
+    # the address is only written down. On Linux, Chrome would really open it, with a question of its own on top of the page.
+    g = iphone; g.evaluate("window.went=[];toApp=u=>went.push(u);0"); g.evaluate("startTimer(300,'Loaf, step 1')"); g.wait_for_selector('.tm:has-text("Loaf, step 1")'); assert not g.locator('#dlg[open]').count(); g.click('[data-tx]')
     # someone who chose the iPhone's own timer, but whose Shortcut is not there
     g.evaluate("keepOpt({ring:'clock',clockReady:true}).then(()=>startTimer(300,'Loaf, step 2'))"); g.wait_for_selector('.tm:has-text("Loaf, step 2")'); g.evaluate("document.dispatchEvent(new Event('visibilitychange',{bubbles:true}))")
     g.wait_for_selector('#dlg >> text=Did the iPhone’s timer start?'); g.click('#dlg >> text=No, ring here'); until(g, "timers[0].way!=='clock'&&set.ring!=='clock'"); assert g.locator('.tm').count() == 1; g.click('[data-tx]')
+    assert g.evaluate('went') == ['shortcuts://run-shortcut?name=Recipe%20Box%20Timer&input=text&text=300']
     # and when it did start, it does not ask again
     g.evaluate("keepOpt({ring:'clock',clockReady:true}).then(()=>startTimer(300,'Loaf, step 3'))"); g.wait_for_selector('.tm:has-text("Loaf, step 3")'); back = "document.dispatchEvent(new Event('visibilitychange',{bubbles:true}))"; g.evaluate(back); g.click('#dlg >> text=Yes, it started')
     until(g, 'set.clockSure'); g.click('[data-tx]'); g.evaluate("startTimer(300,'Loaf, step 4')"); g.wait_for_selector('.tm:has-text("Loaf, step 4")'); g.evaluate(back); g.wait_for_timeout(300); assert not g.locator('#dlg[open]').count()

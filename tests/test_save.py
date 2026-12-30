@@ -130,7 +130,8 @@ def test_the_button_hands_the_recipe_to_the_window(page):
     from urllib.parse import quote
     o = {'web': 'https://postly.example/@anna/9', 'title': 'Pasta', 'text': CAP.replace('<br>', chr(10)), 'links': []}; c = page.context.browser.new_context(); kept = []
     c.route('**/api/hand', lambda r: (kept.append(json.loads(r.request.post_data)['o']), r.fulfill(json={'here': False}))); c.route('**/api/handed', lambda r: r.fulfill(json={'o': kept.pop() if kept else None}))
-    g = c.new_page(); g.goto(URL + '#take=' + quote(json.dumps(o))); g.wait_for_selector('text=It is open in Recipe Box'); assert '#' not in g.url and not g.locator('#ings').count()
+    c.add_init_script('window.close=()=>{window.shut=1}')          # it closes itself when the browser allows that, as Firefox does
+    g = c.new_page(); g.goto(URL + '#take=' + quote(json.dumps(o))); g.wait_for_selector('text=It is open in Recipe Box'); assert g.evaluate('window.shut') == 1 and '#' not in g.url and not g.locator('#ings').count()
     n = c.new_page(); n.goto(URL + '#taken'); n.wait_for_selector('#ings'); assert n.evaluate('cur.web') == o['web'] and '#' not in n.url
     n.goto('about:blank'); n.goto(URL + '#taken'); n.wait_for_selector('#add'); c.close()
 
