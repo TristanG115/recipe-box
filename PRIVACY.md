@@ -8,9 +8,10 @@ It connects to the internet only for these things:
 |---|---|---|---|
 | Recipe Box opens, or you check for a newer version | GitHub | A request for the newest version. GitHub sees your internet address, as any website does. | Work offline. Choosing "Stay on this version" stops asking, not looking. |
 | A recipe has a food the app does not know | The United States food database (FoodData Central) | The name of the food | Settings and help, Calories |
-| You get a recipe from a link | That website or app, and for a pin, the page it leads to | An ordinary request for the page. On a phone, your family's server asks for the page and passes it to you without keeping it. | Do not use it |
+| You get a recipe from a link | That website or app, and for a pin, the page it leads to | An ordinary request for the page. On a phone, your family's server, or without a family the server the web version came from, asks for the page and passes it to you without keeping it. | Do not use it |
 | You get a recipe from a post or video, and are in a family on a server | That server, and an AI model that Cloudflare runs for it | The words of that post, or the sound of a video you choose. It is used to read the recipe and is not kept by the server. Your other recipes are not sent. | Leave the family, or type the recipe yourself |
-| You join or create a family | The server or shared folder that family uses | Your name in the family, and the recipes, pictures, scores and notes you share | Do not join, or uncheck a recipe |
+| You choose screenshots of a post | Nowhere | Your own device reads the words in them. The pictures are not sent or kept. | Do not use it |
+| You join or create a family | The server or shared folder that family uses | Your name in the family, a number that stands for you on all your devices, and the recipes, pictures, scores and notes you share | Do not join, or uncheck a recipe |
 | You have cookbooks, styles or a shopping list, and are in a family on a server | That family's server | Those things, so they are also on your phone. Nobody else in the family can see them, except a style you share. | Use a shared folder instead of a server |
 | You choose notifications for timers on a phone | The family's server, and the company behind your browser (Apple, Google or Mozilla) | When the timer ends and its name. The name is locked so that company cannot read it. The server forgets it afterward. | Choose another way for timers to ring |
 | You press Send in Send feedback | The person who makes this app, through that person's server and an email service (Resend). If you are in a family, your family's server passes it on. The app first looks in this project on GitHub for where to send it. If it cannot be sent, it waits on your computer. | What you typed, a picture if you leave that checked or add one, and your name and family, if you have filled those in. Also what helps to fix a problem: which screen and recipe were open, the version, the kind of device, the window size, how many recipes there are, and the last few errors, which can include a link you tried. The window shows it before you send. Never what is in your other recipes. | Do not press Send |
@@ -18,6 +19,8 @@ It connects to the internet only for these things:
 | You choose Write it in Gmail | Google | The invitation you are sending | Copy the invitation instead |
 
 **Families.** Each family lives on a server or in a folder that belongs to someone you know, not to this project. Whoever runs a server can read what is on it. See the README for how that works.
+
+**What the person who runs a server sees.** The names of the families and the people in them, how many recipes each has, the last day each person used it, and roughly how many requests there are. They are shown these numbers in the app, and not the recipes, but whoever runs a server can read its database.
 
 **On a phone.** The web version comes from your family's own server and talks only to it. It also keeps your timers. It keeps your recipes in that browser, along with one cookie that holds your sign-in. Signing out removes them.
 

@@ -104,15 +104,22 @@ On a computer, Recipe Box opens in a window of its own. The Save button works in
 
 ![On a phone](docs/phone.png)
 
-The family server also runs a web version, for phones, tablets, Macs and anything else with a browser. It is free, and there is no app store.
+There is a web version for phones, tablets, Macs and anything else with a browser. It is free, and there is no app store. Any family server runs one, at `https://your-server/app/`.
 
-1. On your computer, open **Settings and help**, find your family, and choose **Use on a phone**.
-2. Point the phone's camera at the square and open the link.
-3. Add it to the home screen. On an iPhone: **Share**, then **Add to Home Screen**. On Android: the browser's menu, then **Install app**.
+**Someone new**
 
-Press a recipe to follow along: check off the ingredients, then the directions, then give it a score. You can write, change and print recipes there too. It keeps a copy of everything on the phone, so it opens without a signal and sends your changes later. New versions arrive by themselves. It shows recipes shared with a family on a server, so anything kept only on your computer, or in a shared folder, is not there.
+1. In your own Recipe Box, open **Family**, then **Add a person or a phone**, then **Someone else**.
+2. They point their phone's camera at the square, open the link, and type their name. They are in, with everything the family shares.
 
-Each phone gets a key of its own. If one is lost, choose **Use on a phone** again and remove it from the list. A phone can never manage other families on the server, or delete a whole family.
+**Another phone or computer of your own:** choose **Me, on another phone or computer** instead. You stay one person.
+
+**Without a family:** open the web version, type your name and press **Start**. The recipes are kept on that phone only, so save a copy now and then. On an iPhone, add it to the Home Screen first and start from the new icon, because Safari and the icon keep their things apart. You can join a family later, and choose whether your recipes come along.
+
+**Add it to the home screen.** On an iPhone: **Share**, then **Add to Home Screen**. On Android: the browser's menu, then **Install app**.
+
+Press a recipe to read it, then **Follow along**. First it lists everything to get out. Then it goes through the directions. Press a step when it is done, or an underlined word to see how much of it you need. It keeps a copy of everything on the phone, so it opens without a signal and sends your changes later. New versions arrive by themselves.
+
+Each phone gets a key of its own. If one is lost, open the family on your computer, choose **Use on a phone**, and remove it from the list. A phone can invite people, but cannot delete a family or hand it over.
 
 ## Share recipes with family
 
@@ -134,6 +141,8 @@ You can be in several families and choose which ones each recipe goes to.
 - A deleted recipe or family waits 30 days first, and can be brought back until then.
 
 In a shared folder the app follows these rules, but the drive itself does not enforce them. Use a server if that matters.
+
+**Names and numbers.** Everyone types a name, and two people in a family cannot use the same one. Each person also has a number that never changes, so a new name shows up everywhere, on everything they wrote before. If someone joins with a name that is taken, Recipe Box asks if it is the same person on a new device. Then they have to say yes on a device that is already in.
 
 **How a server keeps people out**
 
@@ -162,6 +171,12 @@ npx wrangler login
 npx wrangler deploy
 npx wrangler secret put START_CODE
 ```
+
+**See how it is doing**
+
+Open your family, then **More**, then **My server**. It shows how much of the free plan is used, all families, and how many people use them. It needs the 6-digit code from your authenticator app. You can look on your phone too, but pausing or deleting a family only works on your computer.
+
+There you can also **let anyone start a family** on your server, up to a number you choose. It is off until you turn it on. Whoever starts one can invite others, never sees other families, and can keep up to 120 pictures. You can turn it off again at any time, and the families that exist stay.
 
 **Updates**
 
@@ -293,4 +308,11 @@ Only GitHub Actions builds the releases, from the code in this repository. Priva
 
 ## License
 
-[MIT](LICENSE). Bundled parts keep their own licenses, in `app/licenses`.
+From version 1.18, Recipe Box is under the [GNU Affero General Public License, version 3](LICENSE), with the extra terms in [NOTICE](NOTICE). In plain words:
+
+- You may use it, look inside, change it and share it, for free.
+- If you share your version, or run it for other people as a website, you have to share its code under the same license.
+- You have to show, where people can see it, that it is **based on Recipe Box by TristanG115**, with a link to this page.
+- You may not call it Recipe Box or use its icon as your own.
+
+Versions up to 1.17 were under the MIT License, and stay that way. Bundled parts keep their own licenses, in `app/licenses`. This is a summary, and the files are what counts.

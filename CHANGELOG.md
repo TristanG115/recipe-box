@@ -2,6 +2,18 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.18.0 - 2026-12-30
+- Phones have a new look: more room, and buttons along the bottom for Recipes, Shopping, Add, Family and More.
+- Follow along now starts with everything to get out, then goes through the directions. Press an underlined word to see how much of it you need.
+- Add someone to your family from your phone. They scan a square, type their name, and are in.
+- You can use Recipe Box on a phone by itself, without a family or a computer.
+- Everyone has a name, and no two people in a family can have the same one. You stay the same person on all your devices, even with a new name.
+- Recipes show who wrote them down.
+- If Instagram or another app will not show its post, choose screenshots of it. Recipe Box reads the words on your own device.
+- On an iPhone, ingredients can go straight to Reminders. The steps to set that up, and the timer, now match what you see.
+- If you run a server, My server shows how full it is and how many people use it, on your phone too.
+- Recipe Box has a new license. It is still free and open, and copies of it have to say where they come from.
+
 ## 1.17.0 - 2026-12-30
 - A family server can now keep itself up to date. If you run one, Settings and help shows how to turn that on, once.
 - The server's database now refuses to change or delete a saved recipe, unless it was 30 days in the trash.

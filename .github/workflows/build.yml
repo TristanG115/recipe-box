@@ -49,7 +49,7 @@ jobs:
       - name: Build the program
         run: |
           python installer/exe_details.py
-          pyinstaller --noconfirm --windowed --version-file details.txt --name "Recipe Box" --icon installer/icon.ico --paths app --add-data "app/web;web" --add-data "app/licenses;licenses" --add-data "app/foods.txt;." --add-data "CHANGELOG.md;." app/app.py
+          pyinstaller --noconfirm --windowed --version-file details.txt --name "Recipe Box" --icon installer/icon.ico --paths app --add-data "app/web;web" --add-data "app/licenses;licenses" --add-data "LICENSE;licenses" --add-data "NOTICE;licenses" --add-data "app/foods.txt;." --add-data "CHANGELOG.md;." app/app.py
       - name: Build the installer
         run: |
           $v = python -c "import sys; sys.path.insert(0, 'app'); from version import VERSION; print(VERSION)"
