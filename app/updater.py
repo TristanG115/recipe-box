@@ -1,6 +1,7 @@
 """Checks GitHub for a newer version and runs its installer. Recipes are stored elsewhere and are not touched."""
 import os, sys, re, json, hashlib, subprocess, tempfile, threading, time, urllib.request
 from version import VERSION
+from store import PACKAGE
 REPO = 'TristanG115/recipe-box'
 API = os.environ.get('RECIPEBOX_UPDATE_API', f'https://api.github.com/repos/{REPO}/releases/latest')
 ASSET = 'RecipeBoxSetup.exe'
@@ -9,6 +10,7 @@ OLDEST = (1, 5, 0)                                        # older ones do not kn
 num = lambda v: tuple(int(x) for x in re.findall(r'\d+', v)[:3])
 
 def check(force=False):
+    if PACKAGE: return {'current': VERSION, 'newer': '', 'notes': '', 'error': ''}      # the Microsoft Store does this
     if force or time.time() - state['checked'] > 6 * 3600:
         state.update(checked=time.time(), version='', error='')
         try:
@@ -50,6 +52,7 @@ def older():
 
 def install(back=''):
     """The newest version, or an earlier one if someone asked to go back."""
+    if PACKAGE: raise ValueError('The Microsoft Store keeps this copy up to date.')
     w = next((x for x in older() if x['version'] == back), None) if back else state if state['version'] else None
     if not w: raise ValueError('That version is not available.' if back else 'There is no newer version.')
     if not (w['url'].startswith(f'https://github.com/{REPO}/') or 'RECIPEBOX_UPDATE_API' in os.environ): raise ValueError('The update came from an unexpected place, so it was not installed.')

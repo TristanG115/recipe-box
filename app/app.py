@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, 'lib')]
 import rparser as P, scan as S
 
-import webimport as W, updater as U, feedback as F, family as Y, calories as C, folderhost as G, alarm as A
+import webimport as W, updater as U, feedback as F, family as Y, calories as C, folderhost as G, alarm as A, store
 from version import VERSION
 
 PORT = int(os.environ.get('RECIPEBOX_PORT', 8737))
@@ -524,15 +524,18 @@ def api(path, q):
         f = rid(q['id']) + '.json'; os.replace(os.path.join(DEL, f), os.path.join(REC, f)); save(jload(os.path.join(REC, f))); return {}
     if path == 'settings':
         if 'backupTo' in q and q['backupTo'] and not os.path.isdir(q['backupTo']): raise ValueError('That folder was not found.')
-        for k in ('families', 'familyLink', 'rejoin'): q.pop(k, None)
+        for k in ('families', 'familyLink', 'rejoin', 'setup'): q.pop(k, None)
         st = dict(option(**q))
         if q.get('backupTo'): backup(); st = dict(option())
-        st.pop('feedbackLink', None); st.pop('families', None); st['foodKey'] = bool(st.get('foodKey'))     # keys never go back to the page
-        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': bool(F._to[1] or by_family()), 'usual': usual()[1], 'joined': bool(families)}
+        st.pop('feedbackLink', None); st.pop('setup', None); st.pop('families', None); st['foodKey'] = bool(st.get('foodKey'))     # keys never go back to the page
+        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': bool(F._to[1] or by_family()), 'usual': usual()[1], 'store': bool(store.PACKAGE), 'joined': bool(families)}
     if path == 'places': return backup_places()
     if path == 'family': return family_status()
     if path == 'family/sync': sync(q.get('open', '')); return {}
     if path == 'family/join': return join(q)
+    if path == 'family/code':                             # a server that is not finished yet: closing the window must not lose its start code. Forgotten once the family is made.
+        if 'code' in q: option(setup={'code': str(q['code'])[:200], 'host': str(q.get('host') or '')[:200]} if q['code'] else {})
+        return option().get('setup') or {}
     if path == 'family/check': return check_server(q.get('url'))
     if path == 'family/clouds': return {'places': G.places(), 'found': [x for x in G.find() if x['id'] not in {c['id'] for c in confs()}]}
     if path == 'family/do': return family_do(q)
@@ -675,7 +678,7 @@ def make_pdf(q):
     if not b: raise ValueError('Microsoft Edge or Google Chrome is needed to make the file.')
     if not (2 <= w <= 40 and 2 <= h <= 40): raise ValueError('That page size cannot be used.')
     d = os.path.join(os.path.dirname(MINE), 'Books to print'); os.makedirs(d, exist_ok=True); name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', ' ', str(q.get('name') or 'Cookbook'))[:100].strip(' .') or 'Cookbook'
-    to = os.path.join(d, name + '.pdf'); key = uuid.uuid4().hex; tmp = tempfile.mkdtemp(); part = os.path.join(tmp, 'book.pdf')
+    to = os.path.join(d, name + '.pdf'); key = uuid.uuid4().hex; tmp = tempfile.mkdtemp(dir=APP if store.PACKAGE else None); part = os.path.join(tmp, 'book.pdf')
     pages[key] = f'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><style>@page{{size:{w}in {h}in;margin:0}}html,body{{background:#fff}}#print{{display:block!important}}</style><body class="export"><div id="print">{q["html"]}</div>'.encode()
     try:
         subprocess.run([b, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', *(['--no-sandbox'] if sys.platform != 'win32' else []), '--user-data-dir=' + os.path.join(tmp, 'p'), '--no-pdf-header-footer', '--virtual-time-budget=20000', '--print-to-pdf=' + part, f'http://127.0.0.1:{PORT}/pages/{key}'], timeout=180, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))

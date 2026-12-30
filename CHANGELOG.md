@@ -2,6 +2,10 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.14.0 - 2026-12-29
+- When you create a family on your own server, you can save the start code to a file. Recipe Box also remembers it until the family is made, so closing the window no longer loses it.
+- If you lost your start code, the same screen shows how to set a new one without starting over.
+
 ## 1.13.0 - 2026-12-29
 - Recipe Box opens in the browser you normally use, where you are already signed in to websites. You can choose a plain window without tabs instead in Settings and help.
 - A Save button for your browser. Press it on a post, a video or nearly any website, and the recipe opens in Recipe Box. It works where you are signed in, such as Instagram and Facebook.

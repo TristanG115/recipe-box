@@ -92,6 +92,12 @@ def test_feedback_shows_what_is_sent(page):
     note = g.evaluate("api('feedback',{text:'x',info:'I',image:''}).then(r=>r.folder)"); d = os.path.dirname(note); n = sorted(os.listdir(d))[0]
     with open(os.path.join(d, n, 'note.txt'), encoding='utf-8') as f: assert 'Window:' in f.read()
     with open(os.path.join(d, n, 'picture.png'), 'rb') as f: assert f.read(2) == b'\xff\xd8'
+def test_the_start_code_is_not_lost(page):
+    g = page; g.evaluate("createServer(()=>{})"); g.wait_for_selector('#sc1'); code = g.input_value('#sc1'); assert len(code) == 28
+    with g.expect_download() as d: g.click('#scs')
+    with open(d.value.path(), encoding='utf-8') as f: assert code in f.read()
+    g.fill('#su', 'https://a.example.dev'); g.click('#dlg h2'); g.click('#cb'); g.click('#cx'); g.evaluate("createServer(()=>{})"); g.wait_for_selector('text=same code as last time'); assert g.input_value('#sc1') == code and g.input_value('#su') == 'https://a.example.dev'
+    g.evaluate("api('family/code',{code:''})"); g.evaluate("codeDialog('abc','https://a.example.dev')"); assert g.input_value('#sc1') == 'abc'; g.click('#cx')
 def test_cooking_view_and_larger_words(page):
     g = page; g.click('.r:has-text("Sugar") >> text=More'); g.click('#menu >> text=Follow along'); g.click('[data-t=i0]'); assert g.locator('.cb .off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
     g.click('[data-go=help]'); g.click('[data-v="1.5"]'); home(g); assert g.evaluate('document.documentElement.scrollWidth<=innerWidth+1'); g.click('.r [data-o] >> nth=0'); g.wait_for_selector('#ings'); assert g.evaluate("document.querySelector('.ing [data-c=item]').offsetWidth>120")

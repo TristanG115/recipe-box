@@ -2,7 +2,8 @@
 It uses the same scheduled alarms that Windows' own Clock app uses."""
 import base64, json, os, re, subprocess, sys
 from xml.sax.saxutils import escape
-ID = 'TristanG115.RecipeBox'
+from store import ALARMS
+ID = ALARMS or 'TristanG115.RecipeBox'
 SETUP = r"""$ErrorActionPreference='Stop'
 [void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
 [void][Windows.UI.Notifications.ScheduledToastNotification,Windows.UI.Notifications,ContentType=WindowsRuntime]
@@ -20,7 +21,8 @@ $t=New-Object Windows.UI.Notifications.ScheduledToastNotification($x,[DateTimeOf
 COUNT = r"""[Console]::Out.Write((ConvertTo-Json -Compress @{waiting=@($n.GetScheduledToastNotifications()|%{$_.Id})}))"""
 
 def register(icon=''):
-    """Gives the alarm its name and picture. Only for the person who is signed in."""
+    """Gives the alarm its name and picture. Only for the person who is signed in. A copy from the Store already has both."""
+    if ALARMS: return
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Classes\AppUserModelId' + '\\' + ID) as k:
         winreg.SetValueEx(k, 'DisplayName', 0, winreg.REG_SZ, 'Recipe Box')

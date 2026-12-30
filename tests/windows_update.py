@@ -14,7 +14,8 @@ def up(n=90):
     for _ in range(n):
         try: return urllib.request.urlopen('http://127.0.0.1:8737/hello', timeout=2).read()
         except OSError: time.sleep(1)
-    sys.exit('Recipe Box is not running')
+    f = os.path.expanduser(r'~\Documents\Recipe Box\App data\problem.txt')
+    sys.exit(f'Recipe Box is not running. Programs: {pids()}. Asked for: {hits}. {open(f).read()[-3000:] if os.path.exists(f) else "No problem was written down."}')
 subprocess.Popen([exe], env={**os.environ, 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_UPDATE_API': f'http://127.0.0.1:{h.server_port}/latest'}); up(); before = pids()
 r = api('save', {'title': 'Keep me', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'rice'}], 'steps': ['Boil.']})
 u = api('update', {'force': True}); assert u['newer'] == '99.0.0' and u['ask'] and not u['auto'], u        # asks, unless told otherwise

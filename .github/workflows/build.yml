@@ -81,6 +81,15 @@ jobs:
         run: python tests/windows_update.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" dist\RecipeBoxSetup.exe
       - uses: actions/upload-artifact@v4
         with: { name: RecipeBoxSetup, path: dist/RecipeBoxSetup.exe }
+      - name: Build the package for the Microsoft Store, and try it
+        run: |
+          pip install pillow
+          python installer/store.py
+          if ($LASTEXITCODE) { exit 1 }
+          Remove-Item 'HKCU:\Software\Classes\recipebox' -Recurse -ErrorAction SilentlyContinue
+          python tests/windows_store.py
+      - uses: actions/upload-artifact@v4
+        with: { name: RecipeBoxStore, path: dist/RecipeBoxStore.msix }
       # signed proof that this file was built from this code; GitHub offers it for public repositories
       - uses: actions/attest-build-provenance@v2
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private

@@ -147,7 +147,7 @@ In a shared folder the app follows these rules, but the drive itself does not en
 The app shows these steps too.
 
 1. Make a free account at [cloudflare.com](https://dash.cloudflare.com/sign-up) and at [github.com](https://github.com/signup).
-2. Make up a **start code**: at least 20 random letters and numbers. Keep it to yourself.
+2. Save the **start code** the app shows you, or make one up: at least 20 random letters and numbers. Keep it to yourself. If you lose it, you do not have to start over: in Cloudflare, open your Worker, then **Settings**, **Variables and Secrets**, change `START_CODE`, and choose **Deploy**.
 3. Choose this button and sign in. When it asks for `START_CODE`, paste your code. Leave everything else as it is and deploy.
 
    [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TristanG115/recipe-box/tree/main/family-server)
@@ -272,6 +272,8 @@ No accounts, ads or tracking. [PRIVACY.md](PRIVACY.md) lists everything the app 
 Releases are not signed yet, so Windows may warn that the publisher is unknown. Choose **More info**, then **Run anyway**. Every release lists its SHA-256, and GitHub keeps signed proof that the file was built from this code:
 
     gh attestation verify RecipeBoxSetup.exe --repo TristanG115/recipe-box
+
+The same build makes `RecipeBoxStore.msix`, the package for the Microsoft Store, with `installer/store.py`. The Store signs it. Its name and publisher are in `installer/store.json`.
 
 Only GitHub Actions builds the releases, from the code in this repository. Privacy: [PRIVACY.md](PRIVACY.md).
 

@@ -122,10 +122,14 @@ def test_calories(monkeypatch, tmp_path):
     monkeypatch.setattr(C.urllib.request, 'urlopen', fake); p = str(tmp_path / 'f.json')
     for _ in range(2): e = C.estimate(R('', '1 cup zorkfruit'), C.Finder(p)); assert e['total'] == 120 and e['rows'][0]['by'] == 'USDA'
     assert len(calls) == 1 and C.estimate(R('', '1 cup blorp'), C.Finder(p, allowed=False))['missing'] == 1 and len(calls) == 1
+def test_a_copy_from_the_store(monkeypatch):
+    monkeypatch.setattr(U, 'PACKAGE', 'x'); monkeypatch.setitem(U.state, 'version', '99.0.0')
+    assert app.api('update', {'force': True})['newer'] == ''
+    with pytest.raises(ValueError, match='Microsoft Store'): app.api('update/install', {})
 def test_page_never_sees_keys():
-    app.option(families=[{'id': 'abc', 'name': 'X', 'host': 'http://127.0.0.1:9', 'key': 'SECRET', 'role': 'owner', 'admin': True, 'me': 'Ann'}], foodKey='SECRET', feedbackLink='SECRET'); app.open_families()
+    app.option(families=[{'id': 'abc', 'name': 'X', 'host': 'http://127.0.0.1:9', 'key': 'SECRET', 'role': 'owner', 'admin': True, 'me': 'Ann'}], foodKey='SECRET', feedbackLink='SECRET', setup={'code': 'SECRET'}); app.open_families()
     try: assert 'SECRET' not in json.dumps([app.api('settings', {}), app.api('family', {}), app.api('settings', {'families': []})]) and len(app.confs()) == 1
-    finally: app.option(families=[], foodKey='', feedbackLink=''); app.open_families()
+    finally: app.option(families=[], foodKey='', feedbackLink='', setup={}); app.open_families()
 def test_invitation_from_windows(monkeypatch):
     for a, x in (('recipebox://join/a.workers.dev/abcdefghijklmnop', '#invite=https://a.workers.dev/join/abcdefghijklmnop'), ('recipebox://join/a.dev/abcdefghijklmnop/', '#invite=https://a.dev/join/abcdefghijklmnop'), ('recipebox://join/a.dev/x" --bad', ''), ('--updated', '')):
         monkeypatch.setattr(sys, 'argv', ['app', a]); assert app.invited() == x
