@@ -13,7 +13,7 @@ MANIFEST = f'''<?xml version="1.0" encoding="utf-8"?>
   <Resources><Resource Language="en-us"/></Resources>
   <Applications>
     <Application Id="RecipeBox" Executable="Recipe Box.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="{ID['displayName']}" Description="Write, find, print and share your family's recipes" BackgroundColor="transparent" Square150x150Logo="Assets\\Square150x150Logo.png" Square44x44Logo="Assets\\Square44x44Logo.png"/>
+      <uap:VisualElements DisplayName="{ID['shortName']}" Description="Write, find, print and share your family's recipes" BackgroundColor="transparent" Square150x150Logo="Assets\\Square150x150Logo.png" Square44x44Logo="Assets\\Square44x44Logo.png"/>
       <Extensions><uap:Extension Category="windows.protocol"><uap:Protocol Name="recipebox"><uap:DisplayName>Recipe Box invitation</uap:DisplayName></uap:Protocol></uap:Extension></Extensions>
     </Application>
   </Applications>
