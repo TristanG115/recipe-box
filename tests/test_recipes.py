@@ -3,7 +3,8 @@ import pytest, rparser as P
 @pytest.mark.parametrize('line,want', [
     ('2 cups flour', ('2', 'cup', 'flour')), ('1½ T. butter', ('1 1/2', 'tablespoon', 'butter')),
     ('10 each Apples', ('10', 'each', 'Apples')), ('3 eggs', ('3', '', 'eggs')), ('2 to 3 lbs beef', ('2-3', 'pound', 'beef')),
-    ('3 L tablespoons Tapioca', ('3', 'tablespoon', 'Tapioca')), ('9.5 in glass pan', ('', '', '9.5 in glass pan')), ('100g sugar', ('100', 'gram', 'sugar'))])
+    ('3 L tablespoons Tapioca', ('3', 'tablespoon', 'Tapioca')), ('9.5 in glass pan', ('', '', '9.5 in glass pan')), ('100g sugar', ('100', 'gram', 'sugar')),
+    ('1/3 c. oil', ('1/3', 'cup', 'oil')), ('2 C sugar', ('2', 'cup', 'sugar')), ('350 F oven', ('', '', '350 F oven')), ('3 dl cream', ('3', 'dl', 'cream')), ('5 cl rum', ('5', 'cl', 'rum'))])
 def test_line(line, want):
     r = P.parse_line(line); assert (r['amount'], r['unit'], r['item']) == want
 

@@ -33,7 +33,7 @@ def plural(unit, amount):
     if not unit: return ''
     n = (amount or '').split('-')[-1].split(' ')
     big = len(n) > 1 or ('/' not in n[0] and re.match(r'[\d.]+$', n[0]) and float(n[0]) > 1)
-    if not big or unit == 'each': return unit
+    if not big or unit in ('each', 'dl', 'cl'): return unit
     return unit + ('es' if unit.endswith(('ch', 'sh', 'x')) else '' if unit.endswith('s') else 's')
 
 def parse_line(line):
@@ -50,11 +50,12 @@ def parse_line(line):
         return {'amount': '', 'unit': '', 'item': s}
     amt, rest = m[1], s[m.end():]
     # a size such as "9.5 in glass pan" or "415F" is not an amount
-    if re.match(r'(?i)^(in\b|inch|°|F\b|C\b|minutes?\b|mins?\b|hours?\b|degrees)', rest):
+    if re.match(r'(?i)^(in\b|inch|°|minutes?\b|mins?\b|hours?\b|degrees)', rest) or re.match(r'(?i)^[FC]\b', rest) and amt.isdigit() and int(amt) >= 50:      # "2 C sugar" is cups, "350 F" is an oven
         return {'amount': '', 'unit': '', 'item': s}
     unit = ''
     if re.match(r'(?i)^fl\.? ?oz\.?\s|^fluid ounces?\s', rest):
         unit = 'fluid ounce'; rest = re.sub(r'(?i)^(fl\.? ?oz\.?|fluid ounces?)\s+', '', rest)
+    elif re.match(r'(?i)^[dc]l\.?\s', rest): unit = rest[:2].lower(); rest = re.sub(r'^..\.?\s+', '', rest)
     else:
         w = rest.split(' ', 1)
         u = unit_of(w[0]) if w[0] else None

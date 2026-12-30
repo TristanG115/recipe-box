@@ -225,7 +225,7 @@ def recipes():
 CORE = ('title', 'intro', 'servings', 'time', 'ingredients', 'steps', 'notes')
 def stamp(t=None): return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t or time.time()))
 def log(id): return jload(os.path.join(HIST, id + '.json'), []) or []
-def note_change(old, r, session, why):
+def note_change(old, r, session, why, clash=False):
     """One history entry per sitting. Typing more in the same sitting updates that entry."""
     E = log(r['id']); now = Y.body(r); me = (option().get('me') or '').strip()
     if not E and old:                                      # start with whatever is known from before
@@ -233,6 +233,7 @@ def note_change(old, r, session, why):
             o = jload(os.path.join(OLD, f))
             if o and (not E or E[-1]['data'] != Y.body(o)): E.append({'at': stamp(o.get('changed')), 'by': '', 'why': '', 'data': Y.body(o)})
         if not E or E[-1]['data'] != Y.body(old): E.append({'at': stamp(old.get('changed')), 'by': '', 'why': '', 'data': Y.body(old)})
+    if clash and E[-1]['data'] != Y.body(old): E.append({'at': stamp(old.get('changed')), 'by': '', 'why': '', 'data': Y.body(old)})      # saved somewhere else and about to be replaced, so keep it here
     last = E[-1] if E else None
     if last and last.get('session') == session and time.time() - last.get('t', 0) < 6 * 3600:
         if len(E) > 1 and E[-2]['data'] == now: E.pop()
@@ -314,13 +315,14 @@ def peek(link):
     except OSError: return {'name': ''}
     return {'name': html.unescape(h[1])[:60] if h else ''}
 def today(): d = date.today(); return f'{d:%B} {d.day}, {d.year}'
+WHO = {}                                                       # the window that saved each recipe last
 def save(r, by_hand=False):
     """by_hand: a person changed it on screen, so note who and when."""
     r['id'] = rid(r.get('id') or uuid.uuid4().hex[:12]); p = os.path.join(REC, r['id'] + '.json'); noted = logged = False
     session, why = str(r.pop('session', '') or 'x')[:40], str(r.pop('why', '') or '').strip()[:500]
     if not isinstance(r.get('title'), str) or not isinstance(r.get('ingredients'), list) or not isinstance(r.get('steps'), list): raise ValueError('That is not a recipe.')
     with lock:
-        old = jload(p)
+        old = jload(p); clash = bool(by_hand and old and r.get('changed') and r['changed'] != old.get('changed') and WHO.get(r['id']) != session); WHO[r['id']] = session if by_hand else ''
         if by_hand:
             for k in ('online', 'fams', 'by', 'at', 'rev', 'family', 'private'): r.pop(k, None)
             r['families'] = (old or {}).get('families') or {f.id: f.base(r['id']) for f in families if f.base(r['id'])}
@@ -335,13 +337,17 @@ def save(r, by_hand=False):
                     if hit: hit['date'] = today()
                     else: E.append({'name': me, 'date': today()})
                     r['editors'] = E
-        if by_hand: logged = note_change(old or online(r['id']), r, session, why)
+        if by_hand: logged = note_change(old or online(r['id']), r, session, why, clash)
         if old:                                            # keep one earlier copy per day
             o = os.path.join(OLD, f"{r['id']} {date.today()}.json")
             if not os.path.exists(o): shutil.copy2(p, o)
         r['file'] = (old or {}).get('file', ''); readable(r)
-        r['changed'] = int(time.time()); jsave(p, r)
-    return {**r, 'noted': noted, 'logged': logged}
+        r['changed'] = round(time.time(), 3); jsave(p, r)
+    return {**r, 'noted': noted, 'logged': logged, 'clash': clash}
+
+def deleted():
+    L = [(jload(os.path.join(DEL, f)), os.path.getmtime(os.path.join(DEL, f))) for f in os.listdir(DEL) if f.endswith('.json')]
+    return [{'id': r['id'], 'title': r.get('title') or '', 'at': int(t)} for r, t in sorted((x for x in L if isinstance(x[0], dict) and x[0].get('id')), key=lambda x: -x[1])]
 
 families = []
 def by_family(can='feedback', path='/v2/feedback'):
@@ -519,7 +525,8 @@ def api(path, q):
     if path == 'recipes': return recipes()
     if path == 'save': return save(q, True)
     if path == 'delete':
-        f = rid(q['id']) + '.json'; gone(jload(os.path.join(REC, f))); os.replace(os.path.join(REC, f), os.path.join(DEL, f)); return {}
+        f = rid(q['id']) + '.json'; gone(jload(os.path.join(REC, f))); os.replace(os.path.join(REC, f), os.path.join(DEL, f)); os.utime(os.path.join(DEL, f)); return {}
+    if path == 'deleted': return deleted()
     if path == 'restore':
         f = rid(q['id']) + '.json'; os.replace(os.path.join(DEL, f), os.path.join(REC, f)); save(jload(os.path.join(REC, f))); return {}
     if path == 'settings':
@@ -742,13 +749,14 @@ def start():
     open_families()
     if os.path.exists(FOUND) and not job: job = S.Scan.saved(jload(FOUND, []))
 
+class Server(ThreadingHTTPServer): request_queue_size = 128   # a page asks for about 20 files at once, and Windows refuses those that do not fit in the line
 def main():
     global idle
     try:
         if urllib.request.urlopen(f'http://127.0.0.1:{PORT}/hello', timeout=2).read().startswith(b'recipe-box'): return window()
     except OSError: pass
     start()
-    srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
+    srv = Server(('127.0.0.1', PORT), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     threading.Thread(target=lambda: lost or send_notes(), daemon=True).start()
     if '--updated' not in sys.argv: window()                # after an update the open window reconnects by itself

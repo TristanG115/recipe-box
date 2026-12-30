@@ -3,7 +3,7 @@ USDA's public food database for anything it does not know. An estimate, never a 
 import os, re, json, time, urllib.request, urllib.parse, urllib.error
 import rparser as P
 API = os.environ.get('RECIPEBOX_FOOD_API', 'https://api.nal.usda.gov/fdc/v1/foods/search')
-CUP = {'teaspoon': 1/48, 'tablespoon': 1/16, 'fluid ounce': 1/8, 'cup': 1, 'pint': 2, 'quart': 4, 'gallon': 16, 'milliliter': 1/236.6, 'liter': 4.227, 'pinch': 1/768, 'dash': 1/384}
+CUP = {'teaspoon': 1/48, 'tablespoon': 1/16, 'fluid ounce': 1/8, 'cup': 1, 'pint': 2, 'quart': 4, 'gallon': 16, 'milliliter': 1/236.6, 'liter': 4.227, 'pinch': 1/768, 'dash': 1/384, 'dl': 1/2.366, 'cl': 1/23.66}
 GRAM = {'gram': 1, 'kilogram': 1000, 'ounce': 28.35, 'pound': 453.6}
 WORDS = set('a an of the and with cold hot warm cool large small medium extra fresh dried ground chopped minced diced sliced melted softened packed sifted peeled grated shredded finely coarsely roughly thinly unsalted salted boneless skinless virgin plain whole ripe frozen beaten cooked uncooked cubed crushed toasted room temperature lean low fat reduced sodium canned drained rinsed your favorite good quality about optional heaping level more divided'.split())
 def one(w):
@@ -115,7 +115,7 @@ def ingredient(i, finder, fixed):
     return {**row, 'kcal': round(g * f['kcal'] / 100), 'sure': sure}
 
 def estimate(r, finder=None):
-    rows = [ingredient(i, finder, r.get('cal') or {}) for i in r.get('ingredients') or [] if (i.get('item') or '').strip()]
+    rows = [ingredient(i, finder, r.get('cal') or {}) for i in r.get('ingredients') or [] if (i.get('item') or '').strip() and not (str(i['item']).rstrip().endswith(':') and not i.get('amount'))]          # not headings such as Frosting:
     total = sum(x['kcal'] or 0 for x in rows); s = str(r.get('servings') or ''); m = re.search(r'\d[\d/.]*(?:\s+\d+/\d+)?(?:\s*(?:-|–|to)\s*\d+)?', P.fracs(s)); n = number(m[0].strip()) if m else None
     unit = re.sub(r'(?i)^(servings?|people|persons?)\b.*', '', P.fracs(s)[m.end():].strip(' .,')) if m else ''
     unit = re.sub(r'(?i)^(dozen)\s+', '', unit) if not re.match(r'(?i)dozen\b', unit) else unit

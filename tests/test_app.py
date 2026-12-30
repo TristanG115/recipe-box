@@ -159,3 +159,13 @@ def test_move_is_safe(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='plugged in'): app.api('lost', {'do': 'again'})
     app.api('lost', {'do': 'use', 'path': str(tmp_path / 'away')}); assert not app.lost and len(app.recipes()) == n
     app.move(os.path.dirname(old)) if os.path.basename(old) == 'Recipe Box' else (app.choose(old), app.setup()); assert app.DATA == old and not app.chosen()
+def test_many_files_can_be_asked_for_at_once():
+    """A page loads about 20 files. Windows refuses whoever does not fit in the line, and then the window stays empty."""
+    import socket
+    s = app.Server(('127.0.0.1', 0), app.H); L = []
+    try:
+        for _ in range(40): L.append(socket.create_connection(s.server_address, timeout=3))
+    finally:
+        for c in L: c.close()
+        s.server_close()
+    assert len(L) == 40

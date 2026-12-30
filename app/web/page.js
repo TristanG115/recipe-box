@@ -4,10 +4,10 @@ const G='#3f5a1f';
 const picUrl=id=>typeof webApi==='function'?webApi.pic(id):'/pictures/'+id+'.jpg';
 const STYLES={
  classic:{name:'Classic',layout:3,cls:'',t:{font:'Arial',size:2.3,color:G,bold:1,align:'center'},i:{font:'Garamond',size:1.12,color:G,italic:1},d:{font:'Arial',size:1,color:'#111111'},mark:G,ing:30,gap:1.15,ig:.12},
- cookbook:{name:'Cookbook',layout:2,cls:'num',t:{font:'Garamond',size:2.9,color:'#7a1f2b',align:'left'},i:{font:'Garamond',size:1.12,color:'#222222'},d:{font:'Garamond',size:1.12,color:'#222222'},mark:'#7a1f2b',ing:33,gap:.7,ig:.25},
+ cookbook:{name:'Cookbook',layout:2,cls:'count',t:{font:'Garamond',size:2.9,color:'#7a1f2b',align:'left'},i:{font:'Garamond',size:1.12,color:'#222222'},d:{font:'Garamond',size:1.12,color:'#222222'},mark:'#7a1f2b',ing:33,gap:.7,ig:.25},
  card:{name:'Recipe card',layout:2,cls:'lines',t:{font:'Typewriter',size:1.7,color:'#1b2a4a',bold:1,align:'left'},i:{font:'Typewriter',size:.98,color:'#1b2a4a'},d:{font:'Typewriter',size:.98,color:'#1b2a4a'},mark:'#b3261e',ing:38,gap:.6,ig:.15},
- large:{name:'Large print',layout:2,cls:'box num',t:{font:'Easy to read',size:1.9,color:'#000000',bold:1,align:'left'},i:{font:'Easy to read',size:1,color:'#000000',bold:1},d:{font:'Easy to read',size:1,color:'#000000'},mark:'#8a1c14',ing:38,gap:.7,ig:.35,boost:1.45},
- gingham:{name:'Picnic',layout:2,cls:'check num',t:{font:'Slab',size:2.6,color:'#b3261e',bold:1,align:'center'},i:{font:'Slab',size:1.08,color:'#222222'},d:{font:'Slab',size:1.08,color:'#222222'},mark:'#b3261e',ing:34,gap:.7,ig:.25,top:.3},
+ large:{name:'Large print',layout:2,cls:'box count',t:{font:'Easy to read',size:1.9,color:'#000000',bold:1,align:'left'},i:{font:'Easy to read',size:1,color:'#000000',bold:1},d:{font:'Easy to read',size:1,color:'#000000'},mark:'#8a1c14',ing:38,gap:.7,ig:.35,boost:1.45},
+ gingham:{name:'Picnic',layout:2,cls:'picnic count',t:{font:'Slab',size:2.6,color:'#b3261e',bold:1,align:'center'},i:{font:'Slab',size:1.08,color:'#222222'},d:{font:'Slab',size:1.08,color:'#222222'},mark:'#b3261e',ing:34,gap:.7,ig:.25,top:.3},
  hand:{name:'Handwritten',layout:1,cls:'lines',t:{font:'Handwriting',size:2.4,color:'#24408e',align:'left'},i:{font:'Handwriting',size:1.2,color:'#24408e'},d:{font:'Handwriting',size:1.2,color:'#24408e'},mark:'#b3261e',ing:40,gap:.8,ig:.1},
  /* the homemade ones, with drawings from art.js. pad: room for the drawings on a full page, in inches: top, sides, bottom */
  scrap:{name:'Scrapbook',art:'scrap',layout:2,cls:'art scrap',t:{font:'Brush',size:3.1,color:'#c2413f',align:'left'},i:{font:'Neat pen',size:1.02,color:'#4a3428'},d:{font:'Neat pen',size:1.02,color:'#33261d'},mark:'#c2413f',ing:36,gap:.8,ig:.12,pad:[.85,.85,1],side:1.5},
@@ -43,27 +43,33 @@ function yieldText(s){s=String(s).replace(/^(serves|makes|yields?:?)\s+/i,'').tr
 /* --- which ingredients does each step mention? --- */
 const FLUFF=new Set('a an of the and or with cold hot warm cool large small medium fresh dried ground chopped minced diced sliced melted softened packed sifted peeled grated shredded finely coarsely white all purpose all-purpose unsalted salted boneless skinless extra virgin plain whole ripe frozen beaten cooked uncooked double single optional'.split(' '));
 const stem=w=>w.toLowerCase().replace(/ies$/,'y').replace(/([^s])s$/,'$1').replace(/(tomato|potato)e$/,'$1');
+/* "Frosting:" is a heading in the list, not something to buy or measure */
+const isHead=i=>!i.amount&&!i.unit&&/:\s*$/.test(i.item||''),numOf=(L,n)=>L.slice(0,n+1).filter(x=>!isHead(x)).length,nameOf=i=>i.item.replace(/^\s*\([^)]*\)\s*/,'').replace(/\s*\(.*/,'')||i.item;
 function phrases(items){
-  const out=[],heads={};
+  const out=[],heads={};let part=0;
   items.forEach((it,n)=>{
+    if(isHead(it))return void part++;const at=part;
     const s=(it.item||'').toLowerCase().replace(/\(.*?\)|\(.*$/g,' ').split(/,| -- | - /)[0].replace(/\d+[:\d]*/g,' ').trim();if(!s)return;
     const w=s.split(/[^a-zé'’\/-]+/).filter(Boolean),core=w.filter(x=>!FLUFF.has(x));if(!core.length)core.push(...w);if(!core.length)return;
     const set=new Set([w.join(' '),core.join(' ')]);
     if(core.length>2)set.add(core.slice(-2).join(' '));
     const h=core.at(-1).split('/');h.forEach(x=>set.add(x));
-    set.forEach(p=>{if(p.length>2){out.push({p,n});(heads[stem(p)]??=new Set).add(n)}})});
-  // "sugar" alone is unclear when there are both white and brown sugar
-  return out.filter(o=>heads[stem(o.p)].size===1||items[o.n].item.toLowerCase().trim()===o.p).sort((a,b)=>b.p.length-a.p.length)}
+    set.forEach(p=>{if(p.length>2){out.push({p,n,part:at});(heads[stem(p)]??=new Map).set(n,at)}})});
+  // "sugar" alone is unclear when there are both white and brown sugar, unless one is for the cake and the other for the frosting
+  return out.filter(o=>new Set(heads[stem(o.p)].values()).size===heads[stem(o.p)].size||items[o.n].item.toLowerCase().trim()===o.p).sort((a,b)=>b.p.length-a.p.length)}
 function find(text,ph){
   const hits=[];
   for(const {p,n} of ph){
     const re=new RegExp('(?<![\\w])'+p.split(' ').map((w,i,a)=>i<a.length-1?w.replace(/[/\-]/g,'\\$&'):stem(w).replace(/[/\-]/g,'\\$&').replace(/y$/,'(?:y|ies)')+'(?:es|s)?').join('\\s+')+'(?![\\w])','gi');
-    for(const m of text.matchAll(re)){const a=m.index,b=a+m[0].length;if(!hits.some(h=>a<h.b&&b>h.a))hits.push({a,b,n})}}
+    for(const m of text.matchAll(re)){const a=m.index,b=a+m[0].length;if(!hits.some(h=>a<h.b&&b>h.a))hits.push({a,b,n,p})}}
+  // the same thing in two parts of a recipe: the part the rest of the step is about
+  const same=h=>ph.filter(o=>stem(o.p)===stem(h.p)),votes={};for(const h of hits){const s=same(h);if(s.length===1)votes[s[0].part]=(votes[s[0].part]||0)+1}
+  for(const h of hits){const s=same(h);if(s.length>1)h.n=s.reduce((x,y)=>(votes[y.part]||0)>(votes[x.part]||0)?y:x).n}
   return hits.sort((x,y)=>x.a-y.a)}
 const usesAll=t=>/\b(all|remaining|rest of(?: the)?|dry|wet)\s+(?:of\s+)?(?:the\s+)?(?:other\s+)?ingredients\b/i.test(t);
 function markStep(text,ph,items,seen,k){
   let o='',at=0;for(const h of find(text,ph)){const q=k.amounts&&!seen.has(h.n)?qty(items[h.n]):'';seen.add(h.n);
-    const w=esc(text.slice(h.a,h.b));o+=esc(text.slice(at,h.a))+`<mark${q&&q!=='1 each'?` data-a="${esc(q)}"`:''}>${k.nums?`<span data-num="${h.n+1}">${w}</span>`:w}</mark>`;at=h.b}
+    const w=esc(text.slice(h.a,h.b));o+=esc(text.slice(at,h.a))+`<mark${q&&q!=='1 each'?` data-a="${esc(q)}"`:''}>${k.nums?`<span data-num="${numOf(items,h.n)}">${w}</span>`:w}</mark>`;at=h.b}
   return o+esc(text.slice(at))}
 
 /* --- look --- */
@@ -84,7 +90,7 @@ function pageHTML(r,k,pt,part,ctx){
   const ings=r.ingredients.slice(...part.ing),steps=r.steps.slice(...part.steps),wide=z.w>=7;
   const nut=part.last&&r.nutrition,note=part.last&&r.notes,side=nut&&s.layout===3&&wide;
   const seen=new Set;r.steps.slice(0,part.steps[0]).forEach(t=>find(t,ctx.ph).forEach(h=>seen.add(h.n)));
-  const il=ings.length?`<div class="il">${ings.map((x,n)=>`<div data-k="i${part.ing[0]+n}"${ed}>${k.nums?`<span data-num="${part.ing[0]+n+1}">${esc(ingText(x))}</span>`:esc(ingText(x))}</div>`).join('')}</div>`:'';
+  const il=ings.length?`<div class="il">${ings.map((x,n)=>`<div data-k="i${part.ing[0]+n}"${isHead(x)?' class="ihd"':''}${ed}>${k.nums&&!isHead(x)?`<span data-num="${numOf(r.ingredients,part.ing[0]+n)}">${esc(ingText(x))}</span>`:esc(ingText(x))}</div>`).join('')}</div>`:'';
   const dl=`<div><div class="dl" style="--from:${part.steps[0]}">${steps.map((x,n)=>`<div data-k="d${part.steps[0]+n}"${ed}>${k.marks||k.nums||k.amounts?markStep(x,ctx.ph,r.ingredients,seen,k):esc(x)}</div>`).join('')}</div>${note?`<div class="nt" data-k="n"${ed}>${esc(r.notes)}</div>`:''}</div>`;
   const iw=k.ing??s.ing,twoCol=s.layout>1&&il&&(steps.length||note);
   const g=twoCol?(side?`${iw*.8}fr ${(100-iw)*.75}fr 23fr`:`minmax(0,${iw}fr) minmax(0,${100-iw}fr)`):'minmax(0,1fr)';

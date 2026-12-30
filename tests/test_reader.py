@@ -1,5 +1,5 @@
 """Reading recipes out of web pages. These small pages were written for the tests; tools/check_reader.py uses over a thousand real ones."""
-import os, sys, pytest
+import json, os, sys, pytest
 pw = pytest.importorskip('playwright.sync_api')
 WEB = os.path.join(os.path.dirname(__file__), '..', 'app', 'web')
 @pytest.fixture(scope='module')
@@ -87,3 +87,11 @@ def test_captions_that_a_page_links_to(read):
 def test_ingredients_on_a_pin(read):
     r = read.page.evaluate("""async()=>{window.api=async(p,q)=>{if(!q.url.includes('pinterest'))throw Error('no');return{url:q.url,html:'<script type="application/ld+json">{"name":"Roll-Ups","recipeYield":"6","recipeIngredient":["1 lb Shrimp, large","4 cloves Garlic"]}</script>{"link":"https://ann.example.com/rolls/?a=1\\\\u0026b=2"}'}};const r=await Post.open('https://www.pinterest.com/pin/123456789012/');return[r.title,r.servings,r.web,r.ingredients.map(i=>i.item),r.unsure[0]]}""")
     assert r[:4] == ['Roll-Ups', '6 servings', 'https://ann.example.com/rolls/?a=1&b=2', ['Shrimp, large', 'Garlic']] and 'ann.example.com did not let' in r[4], r
+
+def test_amounts_after_the_item(read):
+    """Many Italian and Spanish sites write "Sugar 200 g". The amount still belongs in its own box."""
+    page = '<html lang="it"><h1>Torta</h1><script type="application/ld+json">' + json.dumps({'@type': 'Recipe', 'name': 'Torta', 'recipeIngredient': ['Farina 00 1 kg', 'Uova 8', 'Biscotti (circa 42 pezzi) 350 g', 'Zucchero 200 g', 'Latte 1,5 l', 'Cacao amaro q.b.'], 'recipeInstructions': ['Mescolare bene tutti gli ingredienti in una ciotola grande.', 'Cuocere in forno per quaranta minuti.']}) + '</script></html>'
+    r = read(page); assert [(i['amount'], i['unit'], i['item']) for i in r['ingredients']] == [('1', 'kg', 'Farina 00'), ('8', '', 'Uova'), ('350', 'g', 'Biscotti (circa 42 pezzi)'), ('200', 'g', 'Zucchero'), ('1.5', 'l', 'Latte'), ('', '', 'Cacao amaro q.b.')]
+    assert not any('amounts are missing' in u for u in r.get('unsure') or [])
+    # one name that happens to end in a number is left alone
+    r = read(page.replace('Farina 00 1 kg', '1 kg Farina 00').replace('Uova 8', '8 uova').replace('Biscotti (circa 42 pezzi) 350 g', '350 g biscotti').replace('Zucchero 200 g', '200 g zucchero').replace('Latte 1,5 l', 'Farina tipo 00')); assert r['ingredients'][4] == {'amount': '', 'unit': '', 'item': 'Farina tipo 00'}

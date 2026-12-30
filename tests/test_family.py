@@ -34,7 +34,7 @@ def host(tmp_path_factory):
         except OSError: time.sleep(1)
     else: pytest.fail((d / 'log').read_text())
     FILES[f'http://127.0.0.1:{port}'] = d; FILES['outside'] = OUT; yield f'http://127.0.0.1:{port}'
-    os.killpg(p.pid, 15)
+    subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True) if os.name == 'nt' else os.killpg(p.pid, 15)
 
 class PC:
     """One computer. Can be in several families."""
@@ -82,7 +82,7 @@ def test_invitations_and_removal(two, host, tmp_path):
     t = urllib.request.urlopen(link).read().decode(); assert 'Join Bakers' in t and 'Ann invited you' in t and 'recipebox://join/127.0.0.1' in t                                                                        # a chat app previewing the link does not use it up
     c = PC(tmp_path, 'Cat'); c.join(link)
     with pytest.raises(ValueError, match='has been used'): PC(tmp_path, 'Dan').join(link)
-    with pytest.raises(ValueError, match='already called'): PC(tmp_path, 'cat').join(invite(fa))
+    with pytest.raises(ValueError, match='already called'): PC(tmp_path / 'other', 'cat').join(invite(fa))
     with pytest.raises(ValueError, match='Only an owner'): invite(fb)
     with pytest.raises(ValueError, match='Only the person who runs'): invite(fb, 'start')
     with pytest.raises(ValueError, match='not an invitation'): Y.accept('https://example.com/', 'X')
