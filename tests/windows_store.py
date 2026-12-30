@@ -27,7 +27,7 @@ assert api('update', {'force': True})['newer'] == '' and 'Microsoft Store' in ap
 # a browser that the app opens must run outside the package, or it could not save its own settings
 time.sleep(6); out = ps(r"""Add-Type 'using System;using System.Text;using System.Runtime.InteropServices;public class P{[DllImport("kernel32")]public static extern IntPtr OpenProcess(int a,bool b,int c);[DllImport("kernel32",CharSet=CharSet.Unicode)]public static extern int GetPackageFullName(IntPtr h,ref int n,StringBuilder s);public static string N(int id){int n=500;var s=new StringBuilder(500);return GetPackageFullName(OpenProcess(0x1000,false,id),ref n,s)==0?s.ToString():"none";}}'
 Get-Process 'Recipe Box',msedge,chrome,firefox -EA SilentlyContinue|%{"$($_.Name) $($_.Id) $([P]::N($_.Id))"}""").splitlines(); print('\n'.join(out))
-assert any(l.startswith('Recipe Box') and 'RecipeBox_' in l for l in out); B = [l for l in out if not l.startswith('Recipe Box') and l.split()[-2] not in before.split(',')]
+assert any(l.startswith('Recipe Box') and store.ID['name'] + '_' in l for l in out); B = [l for l in out if not l.startswith('Recipe Box') and l.split()[-2] not in before.split(',')]
 assert B and not any('RecipeBox' in l for l in B), 'the browser was not opened, or is inside the package'
 a = api('alarm/set', {'id': 'storetest1', 'label': 'Pie', 'at': int(time.time() * 1000) + 3600_000}); print('alarm', a); assert a.get('on'), a
 api('alarm/stop', {'id': 'storetest1'})
