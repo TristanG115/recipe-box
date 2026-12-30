@@ -200,3 +200,4 @@ header.bar .lookb{border-style:dashed}
 #toast{pointer-events:none}#toast button{pointer-events:auto}.phone #toast{bottom:100px}
 .phone #ck .row{flex-wrap:wrap}.phone #ck .grow{flex:1 1 100%;min-width:0}
 .why{display:block;font-size:16px;color:var(--leaf);font-weight:700}
+.howto{padding-left:1.4em;line-height:1.6}.howto li{margin:10px 0}a.drag{display:inline-block;background:var(--leaf,#3e5c22);color:#fff;font-weight:bold;text-decoration:none;padding:14px 22px;border-radius:10px;cursor:grab}

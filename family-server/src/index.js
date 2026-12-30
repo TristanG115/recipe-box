@@ -4,7 +4,7 @@
 // Every save of a recipe is a new version, and versions are never changed.
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
-import { KitchenTimer, getPage, pushKeys, pushHost, food, canNote, sendNote, canAI, readPost, listen } from './extras.js';
+import { KitchenTimer, getPage, pushKeys, pushHost, food, canNote, sendNote, makerAt, passOn, canAI, readPost, listen } from './extras.js';
 export { KitchenTimer };
 const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 6;
 const PIC_SIZE = 900_000, PICS_PER_RECIPE = 30, PICS_PER_FAMILY = 800;      // the free database holds 500 MB
@@ -147,6 +147,8 @@ async function join(db, family, me, role, admin, creator) {
 }
 const out = r => ({ id: r.id, rev: r.rev, seq: r.seq, at: r.at, by: r.by, data: JSON.parse(r.data) });
 
+const noteProblem = b => !clean(b?.text, 4000) ? 'Type a few words first.' : b.image && !/^(\/9j\/|iVBOR)[A-Za-z0-9+/]+=*$/.test(String(b.image)) ? 'That picture could not be read.' : '';
+
 export default {
   async fetch(req, env) {
     try { return await handle(req, env); } catch (e) { console.error(e); return fail(500, 'The family server had a problem. Try again in a while.'); }
@@ -167,6 +169,17 @@ async function handle(req, env) {
     return page(`<h1>${start ? 'Start your own family' : `Join ${html(i.name)}`}</h1><p>${i ? html(i.by) + ' invited you to ' : 'You can '}${start ? 'start a private place for your family\u2019s recipes.' : 'share recipes in Recipe Box.'}</p>
       <a href="${html(go)}" style="${b1}background:#3e5c22;color:#fff">Open in Recipe Box on Windows</a><p><b>On a phone, a Mac, or anything else?</b> Use it right here in the browser. Nothing to install.</p><a href="/app/#invite=${html(url.origin)}/${land[1]}/${land[2]}" style="${b1}border:2px solid #3e5c22;color:#2d4517">Use it in the browser</a><p><b>New to Recipe Box on Windows?</b> It is free. Install it first, then come back to this page and press the green button.</p><a href="${APP}" style="${b1}border:2px solid #3e5c22;color:#2d4517">Get Recipe Box</a>
       <p style="color:#55604f;font-size:16px">If the button does nothing, copy this page\u2019s address. In Recipe Box, open Settings and help, choose Join a family, and paste it there.</p>`);
+  }
+  // anyone who uses the app can write to its maker, also without a family. Only a server with feedback set up answers here, only its owner gets the notes, and the numbers are limited.
+  if (post && p === '/feedback') {
+    if (!canNote(env)) return fail(404, 'Not found'); const t = await req.text(); if (t.length > PIC_SIZE + 20_000) return fail(413, 'That is too long.'); let n; try { n = JSON.parse(t); } catch { return fail(400, 'That could not be read.'); }
+    const bad = noteProblem(n); if (bad) return fail(400, bad); await prepare(db);
+    for (const [id, max] of [[`fb:${await print('feedback' + now().slice(0, 10) + (req.headers.get('CF-Connecting-IP') || ''))}`, 12], [`fb:all${now().slice(0, 10)}`, 80]]) {
+      await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run();
+      if (!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes) return fail(429, 'Thank you. That is enough for one day.');
+    }
+    const r = await sendNote(env, { text: String(n.text).trim().slice(0, 6000), info: String(n.info || '').slice(0, 3000), image: String(n.image || ''), who: clean(n.who, 60) || 'Someone', family: clean(n.family, 60) || 'no family' });
+    return r.ok ? json({ sent: true }) : fail(502, 'That could not be sent. Try again later.');
   }
   if (!p.startsWith('/v2/')) return fail(404, 'Not found');
   const text = req.body ? await req.text() : '';
@@ -236,7 +249,7 @@ async function handle(req, env) {
   const top = await creatorOf(db, F), creator = top === me.id, paused = !!await db.prepare('SELECT 1 FROM paused WHERE family = ?1').bind(F).first();
   if (get && p === '/v2/me') {
     await finishClosing(db); const c = await db.prepare('SELECT until FROM closing WHERE family = ?1').bind(F).first();
-    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) ? 2 : 0, ai: canAI(env) });
+    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) || await makerAt(env) ? 2 : 0, ai: canAI(env) });
   }
   // a few things are limited to so many a day for each person, so a stolen key could not be used to bother anyone else
   const spare = async (what, max) => { const id = `${what}:${me.id}${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
@@ -252,10 +265,11 @@ async function handle(req, env) {
     return r.text != null ? json({ text: r.text }) : fail(r.full ? 429 : 502, r.full ? used : 'That did not work this time.');
   }
   if (post && p === '/v2/feedback') {
-    const image = String(b.image || ''), info = [b.info, b.screen && 'Screen: ' + clean(b.screen, 200)].filter(Boolean).join('\n').slice(0, 3000);      // "screen" is from version 1.9 and 1.10 on a phone
-    if (!canNote(env)) return fail(404, 'Feedback is not set up on this server.'); if (!clean(b.text, 4000)) return fail(400, 'Type a few words first.'); if (image && !/^(\/9j\/|iVBOR)[A-Za-z0-9+/]+=*$/.test(image)) return fail(400, 'That picture could not be read.');
-    if (!await spare('note', 20)) return fail(429, 'Thank you. That is enough for one day.');
-    const r = await sendNote(env, { text: String(b.text).trim().slice(0, 6000), info, image, who: me.name, family: me.family_name });
+    const info = [b.info, b.screen && 'Screen: ' + clean(b.screen, 200)].filter(Boolean).join('\n').slice(0, 3000), bad = noteProblem(b), to = await makerAt(env);      // "screen" is from version 1.9 and 1.10 on a phone
+    if (!to && !canNote(env)) return fail(404, 'Feedback is not set up on this server.'); if (bad) return fail(400, bad); if (!await spare('note', 20)) return fail(429, 'Thank you. That is enough for one day.');
+    const note = { text: String(b.text).trim().slice(0, 6000), info, image: String(b.image || ''), who: me.name, family: me.family_name };
+    if (to && to !== url.origin && await passOn(to, note)) return json({ sent: true });
+    const r = canNote(env) ? await sendNote(env, note) : { ok: false };
     return r.ok ? json({ sent: true }) : fail(502, 'That could not be sent. Try again later.' + (me.admin && r.why ? ' The email service said: ' + r.why : ''));
   }
   if (get && p === '/v2/push') return env.TIMERS ? json({ key: (await pushKeys(db)).public }) : fail(404, 'Timers are not set up on this server.');

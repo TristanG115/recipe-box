@@ -22,8 +22,19 @@ jobs:
       - run: npm install --no-audit --no-fund
         working-directory: family-server
       - run: pip install -r requirements.txt pytest playwright && python -m pytest -q -rs
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -r requirements.txt pytest playwright && playwright install --with-deps firefox
+      - name: Every screen again, in Firefox
+        run: python -m pytest -q -rs tests/test_screens.py tests/test_save.py tests/test_reader.py
+        env: { RECIPEBOX_TEST_IN: firefox }
   windows:
-    needs: sharing
+    needs: [sharing, firefox]
     runs-on: windows-latest
     timeout-minutes: 20
     defaults: { run: { shell: pwsh } }
@@ -83,5 +94,5 @@ jobs:
           $hash = (Get-FileHash dist\RecipeBoxSetup.exe -Algorithm SHA256).Hash.ToLower()
           "$hash  RecipeBoxSetup.exe" | Out-File dist\RecipeBoxSetup.exe.sha256 -Encoding ascii
           $news = python -c "import sys; sys.path.insert(0, 'app'); import updater; print('\n'.join('- ' + i for i in updater.news()[0]['items']))"
-          (@($news) + '' + '**Install:** download RecipeBoxSetup.exe and open it.' + '' + '[Code signing policy](https://github.com/TristanG115/recipe-box#code-signing-policy) (applying to the SignPath Foundation) and [privacy](https://github.com/TristanG115/recipe-box/blob/main/PRIVACY.md)' + '' + "SHA-256: ``$hash``" + '' + "Built from $env:GITHUB_SHA") -join "`n" | Out-File notes.md -Encoding utf8
+          (@($news) + '' + '**Install:** download RecipeBoxSetup.exe and open it.' + '' + '[About signing](https://github.com/TristanG115/recipe-box#code-signing-policy) and [privacy](https://github.com/TristanG115/recipe-box/blob/main/PRIVACY.md)' + '' + "SHA-256: ``$hash``" + '' + "Built from $env:GITHUB_SHA") -join "`n" | Out-File notes.md -Encoding utf8
           gh release create "v$env:VERSION" dist/RecipeBoxSetup.exe dist/RecipeBoxSetup.exe.sha256 --target $env:GITHUB_SHA --title "Recipe Box $env:VERSION" --notes-file notes.md

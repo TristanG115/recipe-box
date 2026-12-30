@@ -86,6 +86,14 @@ export async function food(env, q) {
 const canEmail = env => !!(env.RESEND_KEY && /^\s*[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+\s*$/.test(env.FEEDBACK_EMAIL || ''));
 const canHook = env => /^https:\/\/(\w+\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(env.FEEDBACK_WEBHOOK || '') || !!env.TEST_HOSTS && !!env.FEEDBACK_WEBHOOK;
 export const canNote = env => canEmail(env) || canHook(env);
+/* Feedback about the app goes to the person who makes it, from every family and every server. The project says where, in feedback.json, so it can move without a new version. */
+const WHERE = 'https://raw.githubusercontent.com/TristanG115/recipe-box/main/feedback.json'; let maker = { at: 0, to: '' };
+export async function makerAt(env) {
+  if (env.TEST_HOSTS) return env.TEST_MAKER || '';
+  if (Date.now() - maker.at > 36e5) try { const to = String((await (await fetch(WHERE, { signal: AbortSignal.timeout(6000) })).json()).to || ''); maker = { at: Date.now(), to: /^https:\/\/[a-z0-9.-]+$/.test(to) ? to : '' }; } catch { maker = { at: Date.now() - 33e5, to: maker.to }; }
+  return maker.to;
+}
+export async function passOn(to, note) { try { const r = await fetch(to + '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(note), signal: AbortSignal.timeout(20000) }); return r.ok; } catch { return false; } }
 export async function sendNote(env, { text, info, image, who, family }) {
   const post = (u, h, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify(b), signal: AbortSignal.timeout(20000) }).catch(() => null);
   const all = `${text}\n\n${info ? info + '\n' : ''}From: ${who}, ${family}`; let ok = false, why = '';

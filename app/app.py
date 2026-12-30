@@ -347,6 +347,8 @@ families = []
 def by_family(can='feedback', path='/v2/feedback'):
     """Asks the first family whose server can do this."""
     f = next((f for f in families if next((c for c in confs() if c['id'] == f.id), {}).get(can)), None); return f and (lambda q: f.ask(path, q))
+def send_notes():
+    f = next(iter(confs()), {}); return F.send_waiting(NOTES, F.straight(f.get('me') or option().get('me') or '', f.get('name') or ''), by_family())
 def confs(): return option().get('families') or []
 def conf(id): return next((c for c in confs() if c['id'] == id), {})
 def change(id, **new):
@@ -521,15 +523,12 @@ def api(path, q):
     if path == 'restore':
         f = rid(q['id']) + '.json'; os.replace(os.path.join(DEL, f), os.path.join(REC, f)); save(jload(os.path.join(REC, f))); return {}
     if path == 'settings':
-        if 'feedbackLink' in q:
-            q['feedbackLink'] = q['feedbackLink'].strip()
-            if q['feedbackLink'] and not F.valid(q['feedbackLink']): raise ValueError('That is not a Discord webhook link.')
         if 'backupTo' in q and q['backupTo'] and not os.path.isdir(q['backupTo']): raise ValueError('That folder was not found.')
         for k in ('families', 'familyLink', 'rejoin'): q.pop(k, None)
         st = dict(option(**q))
         if q.get('backupTo'): backup(); st = dict(option())
-        sends = bool(st.pop('feedbackLink', '')); st.pop('families', None); st['foodKey'] = bool(st.get('foodKey'))     # keys never go back to the page
-        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': sends or bool(by_family()), 'ownLink': sends, 'joined': bool(families)}
+        st.pop('feedbackLink', None); st.pop('families', None); st['foodKey'] = bool(st.get('foodKey'))     # keys never go back to the page
+        return {**st, 'folder': DATA, 'mine': MINE, 'program': PROGRAM, 'version': VERSION, 'canSend': bool(F._to[1] or by_family()), 'usual': usual()[1], 'joined': bool(families)}
     if path == 'places': return backup_places()
     if path == 'family': return family_status()
     if path == 'family/sync': sync(q.get('open', '')); return {}
@@ -570,11 +569,16 @@ def api(path, q):
         do = by_family('ai', '/v2/' + path[5:])
         if not do: raise ValueError('Your family\u2019s server cannot do that yet.')
         return do({k: q[k] for k in ('written', 'spoken', 'audio') if q.get(k)})
+    if path == 'browse':                                  # a link pressed in the window without tabs opens where the person is signed in
+        if not re.match(r'https?://[^\s]+$', q['url']) or len(q['url']) > 3000: raise ValueError('That link cannot be opened.')
+        webbrowser.open(q['url']); return {}
+    if path == 'tab':                                     # the same app as an ordinary page, so the button can be put on the bookmarks bar
+        webbrowser.open(f'http://127.0.0.1:{PORT}/#button'); return {}
     if path == 'feedback':
         if not q.get('text', '').strip(): raise ValueError('Type a few words first.')
         d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''), str(q.get('info') or ''))
-        left = F.send_waiting(NOTES, option().get('feedbackLink', ''), by_family())
-        return {'sent': left == 0, 'folder': d, 'why': F.why if 'email service' in F.why else ''}
+        left = send_notes()
+        return {'sent': left == 0, 'can': bool(F._to[1] or by_family()), 'folder': d, 'why': F.why if 'email service' in F.why else ''}
     if path == 'line': return P.parse_line(q['text'])
     if path == 'parse':
         got = P.parse_any(q['text']) if not q.get('title') else []
@@ -687,14 +691,38 @@ def invited():
         m = re.fullmatch(r'recipebox://(join|start)/([a-z0-9.-]+\.[a-z]+)/([A-Za-z0-9_-]{12,200})/?', a, re.I)
         if m: return f'#invite=https://{m[2]}/{m[1].lower()}/{m[3]}'
     return ''
+APPS = {'msedge.exe': 'Microsoft Edge', 'chrome.exe': 'Google Chrome', 'brave.exe': 'Brave', 'vivaldi.exe': 'Vivaldi'}   # these can show a page in a window of its own
+TABS = {'firefox.exe': 'Firefox', 'librewolf.exe': 'LibreWolf', 'waterfox.exe': 'Waterfox', 'floorp.exe': 'Floorp', 'zen.exe': 'Zen'}
+_usual = None
+def usual():
+    """The browser this person chose in Windows: its program, and its name."""
+    global _usual
+    if _usual is None:
+        _usual = ('', '')
+        if sys.platform == 'win32':
+            try:
+                import ctypes; n = ctypes.c_ulong(1024); b = ctypes.create_unicode_buffer(1024)
+                if ctypes.windll.shlwapi.AssocQueryStringW(0x1000, 2, 'https', None, b, ctypes.byref(n)) == 0 and os.path.exists(b.value):
+                    x = os.path.basename(b.value).lower(); _usual = (b.value, APPS.get(x) or TABS.get(x) or 'your usual browser')
+            except (OSError, AttributeError): pass
+    return _usual
+def show_page(url, own=False):
+    """Opens the app in the browser people already use and are signed in to. "own" is the plain window without tabs, in Edge or Chrome."""
+    exe, name = usual(); x = os.path.basename(exe).lower()
+    ways = [[exe, '--app=' + url, '--start-maximized']] if x in APPS else [[exe, '-new-window', url]] if x in TABS else []
+    if own or not exe:
+        for base in (os.environ.get('ProgramFiles(x86)'), os.environ.get('ProgramFiles')):
+            for e in ('Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'):
+                p = os.path.join(base or '', e)
+                if base and os.path.exists(p): ways.insert(0, [p, '--app=' + url, '--start-maximized']); break
+            else: continue
+            break
+    for w in ways:
+        try: subprocess.Popen(w); return w
+        except OSError: pass
+    webbrowser.open(url); return ['webbrowser', url]
 def window():
-    if os.environ.get('RECIPEBOX_NOWINDOW'): return
-    url = f'http://127.0.0.1:{PORT}/' + invited()
-    for base in (os.environ.get('ProgramFiles(x86)'), os.environ.get('ProgramFiles')):
-        for exe in ('Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'):
-            p = os.path.join(base or '', exe)
-            if base and os.path.exists(p): subprocess.Popen([p, '--app=' + url, '--start-maximized']); return
-    webbrowser.open(url)
+    if not os.environ.get('RECIPEBOX_NOWINDOW'): show_page(f'http://127.0.0.1:{PORT}/' + invited(), option().get('opens') == 'own')
 
 def start():
     global lost, job
@@ -719,7 +747,7 @@ def main():
     start()
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    threading.Thread(target=lambda: lost or F.send_waiting(NOTES, option().get('feedbackLink', ''), by_family()), daemon=True).start()
+    threading.Thread(target=lambda: lost or send_notes(), daemon=True).start()
     if '--updated' not in sys.argv: window()                # after an update the open window reconnects by itself
     while idle < 20 or (job and job.running) or Y.state['busy']: time.sleep(30); idle += 1   # quits about 10 minutes after the window closes
 

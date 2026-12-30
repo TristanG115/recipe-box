@@ -271,8 +271,19 @@ def test_a_timer_reaches_a_closed_phone(two, host, tmp_path):
     m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert m['to'] == ['owner@example.com'] and m['subject'].endswith(': Too small') and 'Version: 9' in m['text'] and 'From: Ann, ' in m['text'] and m['attachments'][0] == {'filename': 'screen.jpg', 'content': pic}
     with pytest.raises(ValueError, match='picture'): fa.ask('/v2/feedback', {'text': 'x', 'image': '<svg>'})
     # and from the computer, with a note that was waiting
-    import feedback as F; F.keep(str(tmp_path / 'n'), 'From the computer', 'data:image/png;base64,iVBORw0KGgo=', 'Home', 'Screen: Home, Pie'); assert F.send_waiting(str(tmp_path / 'n'), '') == 1 and F.send_waiting(str(tmp_path / 'n'), '', lambda q: fa.ask('/v2/feedback', q)) == 0
+    import feedback as F; F.keep(str(tmp_path / 'n'), 'From the computer', 'data:image/png;base64,iVBORw0KGgo=', 'Home', 'Screen: Home, Pie'); assert F.send_waiting(str(tmp_path / 'n')) == 1 and F.send_waiting(str(tmp_path / 'n'), None, lambda q: fa.ask('/v2/feedback', q)) == 0
     m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert 'Screen: Home, Pie' in m['text'] and m['attachments'][0]['filename'] == 'screen.png'
+
+def test_feedback_from_anyone(host, two):
+    """Someone without a family can write to the maker of the app too. They cannot choose who gets it, and there is a limit."""
+    def post(q):
+        r = urllib.request.Request(host + '/feedback', json.dumps(q).encode(), {'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/1'})
+        try: return urllib.request.urlopen(r, timeout=20).status
+        except urllib.error.HTTPError as e: return e.code
+    assert post({'text': 'A friend here', 'who': 'Bo', 'to': 'other@example.com', 'info': 'Version: 9'}) == 200
+    m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert m['to'] == ['owner@example.com'] and 'A friend here' in m['text'] and 'From: Bo, no family' in m['text']
+    assert post({'text': ' '}) == 400 and post({'text': 'x', 'image': '<svg>'}) == 400 and post([]) == 400
+    n = len(heard); codes = [post({'text': f'again {k}'}) for k in range(14)]; assert codes.count(200) == 11 and codes[-1] == 429 and len([x for x in heard[n:] if x[1] == '/mail']) == 11
 
 def test_a_second_reading(two, host):
     a, b, fa, fb = two; assert fa.ask('/v2/me')['ai'] is True

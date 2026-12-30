@@ -7,13 +7,13 @@ got = {}
 class Site(BaseHTTPRequestHandler):
     def log_message(s, *a): pass
     def do_GET(s):
-        body = {'/r': b'<h1>caf\xc3\xa9</h1>', '/setup.exe': b'NEW'}.get(s.path)
+        body = {'/r': b'<h1>caf\xc3\xa9</h1>', '/setup.exe': b'NEW', '/feedback.json': json.dumps({'to': got.get('to', '')}).encode()}.get(s.path)
         if s.path == '/latest':
             u = f'http://127.0.0.1:{s.server.server_port}'
             body = json.dumps({'tag_name': 'v99.0.0', 'body': '', 'assets': [{'name': 'RecipeBoxSetup.exe', 'browser_download_url': u + '/setup.exe', 'digest': 'sha256:' + got.get('sha', '')}]}).encode()
         s.send_response(200 if body else 403); s.send_header('Content-Type', 'text/html; charset=utf-8'); s.end_headers(); s.wfile.write(body or b'')
     def do_POST(s):
-        got['post'] = s.rfile.read(int(s.headers['Content-Length'])); s.send_response(got.get('code', 204)); s.end_headers()
+        got['path'] = s.path; got['post'] = s.rfile.read(int(s.headers['Content-Length'])); s.send_response(got.get('code', 204)); s.end_headers()
 @pytest.fixture(scope='module')
 def site():
     h = HTTPServer(('127.0.0.1', 0), Site); threading.Thread(target=h.serve_forever, daemon=True).start(); yield f'http://127.0.0.1:{h.server_port}'; h.shutdown()
@@ -30,14 +30,30 @@ def test_saving_keeps_a_readable_copy():
     app.api('delete', {'id': r['id']}); assert 'Stew.html' not in mine()
     app.api('restore', {'id': r['id']}); assert 'Stew.html' in mine()
 
-def test_feedback(site):
-    assert app.api('feedback', {'text': 'Too small', 'image': 'data:image/png;base64,AAAA', 'screen': 'Home'})['sent'] is False
-    with pytest.raises(ValueError): app.api('settings', {'feedbackLink': 'https://evil.example/hook'})
-    st = app.api('settings', {'feedbackLink': site + '/hook'}); assert st['canSend'] and 'feedbackLink' not in st
-    assert app.api('feedback', {'text': 'Second', 'screen': 'Home'})['sent'] is True      # also sends the one that was waiting
-    assert b'Second' in got['post']; got['code'] = 500
-    assert app.api('feedback', {'text': 'Third'})['sent'] is False; got['code'] = 204
-    assert F.send_waiting(app.NOTES, site + '/hook') == 0
+def test_feedback(site, monkeypatch):
+    """Everything goes to the maker of the app, whoever writes it, family or not."""
+    monkeypatch.setattr(F, 'WHERE', site + '/feedback.json'); monkeypatch.setattr(F, '_to', [0, '']); send = lambda **q: app.api('feedback', {'screen': 'Home', **q})
+    assert send(text='Too small', image='data:image/png;base64,iVBORw0KGgo=')['sent'] is False          # the project does not say where yet, so it waits
+    for bad in ('http://evil.example', 'https://a.example/path', 'file:///x'): got['to'] = bad; F._to[:] = 0, ''; assert F.maker() == ''
+    got['to'] = site; F._to[:] = 0, ''; assert send(text='Second') ['sent'] is True and got['path'] == '/feedback'      # and sends the one that was waiting
+    q = json.loads(got['post']); assert q['text'].startswith('Second') and set(q) == {'text', 'who', 'family'}
+    got['code'] = 500; r = send(text='Third'); assert r['sent'] is False and r['can'] is True
+    got['code'] = 204; assert app.send_notes() == 0 and app.api('settings', {})['canSend'] is True
+
+def test_opens_the_browser_people_chose(monkeypatch):
+    run = []; monkeypatch.setattr(app.subprocess, 'Popen', lambda a: run.append(a)); monkeypatch.setattr(app.webbrowser, 'open', lambda u: run.append(['webbrowser', u])); url = 'http://127.0.0.1:8737/'
+    J = os.path.join; monkeypatch.setattr(app.os.path, 'exists', lambda p: 'msedge' in p); monkeypatch.setenv('ProgramFiles(x86)', 'X'); monkeypatch.setenv('ProgramFiles', 'P')
+    def says(exe, own=False): run.clear(); app._usual = (exe, exe and 'It'); app.show_page(url, own); assert len(run) == 1; return run[0]
+    try:
+        assert says(J('F', 'firefox.exe')) == [J('F', 'firefox.exe'), '-new-window', url] and says(J('B', 'brave.exe')) == [J('B', 'brave.exe'), '--app=' + url, '--start-maximized']
+        assert says(J('S', 'strange.exe')) == ['webbrowser', url]
+        assert 'msedge.exe' in says(J('F', 'firefox.exe'), True)[0] and 'msedge.exe' in says('')[0]          # asked for, or Windows does not say
+        with pytest.raises(ValueError): app.api('browse', {'url': 'file:///c:/x.exe'})
+        run.clear(); app.api('browse', {'url': 'https://www.instagram.com/p/x/'}); assert run == [['webbrowser', 'https://www.instagram.com/p/x/']]
+    finally: app._usual = None
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows only')
+def test_windows_says_which_browser():
+    exe, name = app.usual(); assert os.path.exists(exe) and name, (exe, name)
 
 def test_update_checks_the_download(site, monkeypatch):
     monkeypatch.setattr(U, 'API', site + '/latest'); monkeypatch.setitem(os.environ, 'RECIPEBOX_UPDATE_API', 'x')

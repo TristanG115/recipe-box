@@ -1,10 +1,25 @@
-"""Keeps each note on this computer, then sends it: through the family's server, or to a private Discord channel if this computer has a link for one."""
-import os, re, json, time, base64, uuid, platform, threading, urllib.request
+"""Keeps each note on this computer, then sends it to the person who makes this app."""
+import os, re, json, time, base64, platform, threading, urllib.request, urllib.error
 from version import VERSION
-LINK = re.compile(os.environ.get('RECIPEBOX_FEEDBACK_TEST') or r'https://(?:\w+\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+')
-_lock = threading.Lock()
+WHERE = os.environ.get('RECIPEBOX_FEEDBACK_AT', 'https://raw.githubusercontent.com/TristanG115/recipe-box/main/feedback.json')
+_lock = threading.Lock(); _to = [0, '']
 
-def valid(u): return bool(LINK.fullmatch(u))
+def maker():
+    """Where notes go. The project says so in feedback.json, so that it can change without a new version."""
+    if time.time() - _to[0] > 3600:
+        try:
+            with urllib.request.urlopen(WHERE, timeout=8) as f: to = str(json.load(f).get('to') or '')
+            _to[:] = time.time(), to if re.fullmatch(r'https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+', to) else ''
+        except (OSError, ValueError): _to[0] = time.time() - 3300
+    return _to[1]
+def straight(who, family):
+    """Sends without going through a family, so it works for everyone."""
+    to = maker()
+    if not to: return None
+    def go(q):
+        r = urllib.request.Request(to + '/feedback', json.dumps({**q, 'who': who, 'family': family}).encode(), {'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/' + VERSION})
+        with urllib.request.urlopen(r, timeout=30): pass
+    return go
 
 why = ''                                                   # what went wrong the last time
 def keep(folder, text, image, screen, info=''):
@@ -18,21 +33,7 @@ def keep(folder, text, image, screen, info=''):
     open(os.path.join(d, 'not sent yet'), 'w').close()
     return d
 
-def _post(link, d):
-    with open(os.path.join(d, 'note.txt'), encoding='utf-8') as f: note = f.read()
-    files = [('note.txt', note.encode())] if len(note) > 1850 else []; pic = os.path.join(d, 'picture.png')
-    if os.path.exists(pic):
-        with open(pic, 'rb') as f: files.append(('picture.png', f.read()))
-    b = uuid.uuid4().hex; out = []
-    def part(h, v): out.append(f'--{b}\r\n{h}\r\n\r\n'.encode() + v + b'\r\n')
-    part('Content-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json', json.dumps(
-        {'content': '**Recipe Box feedback** ' + os.path.basename(d) + '\n' + note[:1850], 'allowed_mentions': {'parse': []}}).encode())
-    for i, (n, v) in enumerate(files): part(f'Content-Disposition: form-data; name="files[{i}]"; filename="{n}"\r\nContent-Type: application/octet-stream', v)
-    q = urllib.request.Request(link, b''.join(out) + f'--{b}--\r\n'.encode(), {'Content-Type': 'multipart/form-data; boundary=' + b, 'User-Agent': 'RecipeBox/' + VERSION})
-    with urllib.request.urlopen(q, timeout=30): pass
-
 def pack(d):
-    """What the family's server is sent."""
     with open(os.path.join(d, 'note.txt'), encoding='utf-8') as f: q = {'text': f.read()}
     pic = os.path.join(d, 'picture.png')
     if os.path.exists(pic) and os.path.getsize(pic) < 660_000:
@@ -40,18 +41,16 @@ def pack(d):
         if not q['image'].startswith(('/9j/', 'iVBOR')): q.pop('image')
     return q
 
-def send_waiting(folder, link, ask=None):
-    """Returns how many notes are still waiting."""
+def send_waiting(folder, *ways):
+    """Tries each way for each note. Returns how many notes are still waiting."""
     global why
     with _lock:
         left = 0; why = ''
         for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
             flag = os.path.join(folder, n, 'not sent yet')
             if not os.path.exists(flag): continue
-            try:
-                if link: _post(link, os.path.join(folder, n))
-                elif ask: ask(pack(os.path.join(folder, n)))
-                else: raise OSError
-                os.remove(flag)
-            except (OSError, ValueError) as e: left += 1; why = str(e)
+            for go in filter(None, ways):
+                try: go(pack(os.path.join(folder, n))); os.remove(flag); break
+                except (OSError, ValueError) as e: why = str(e)
+            else: left += 1
         return left

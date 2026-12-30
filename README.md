@@ -90,6 +90,16 @@ Choose **Cookbooks** on the first screen. Pick the recipes, what to show with th
 
 In a cookbook, press **Have it made into a book**. It makes PDF files of the whole book: one file for a print shop near you, or two (inside and cover) for an online book printer such as Lulu, in US Letter size, coil bound or paperback. Make them on a computer, and order one copy first.
 
+## Save from any website
+
+Instagram, Facebook and TikTok often do not show a post to other programs, even when you are signed in. So the browser can do it instead. In **Settings and help**, press **Get the Save button** and drag it to your row of bookmarks. On any post, video or website, press it, and the recipe opens in Recipe Box.
+
+- It reads the page you are looking at, as you see it. Recipe Box never signs in anywhere, and never sees a password.
+- It is not made for a list of websites. It looks for the smallest part of the page that holds most of the amounts, so it works on ones it has never seen.
+- If you select words first, it takes exactly those. If a transcript or captions are open, it checks the amounts against what is said.
+
+Recipe Box opens in the browser you normally use. To have a plain window without tabs instead, change it in **Settings and help**.
+
 ## Use it on a phone
 
 ![On a phone](docs/phone.png)
@@ -159,13 +169,15 @@ The web version is updated at the same time. Cloudflare made a copy of the serve
 
 **Hear what people think, from phones too**
 
-Everyone in a family on your server can press **Send feedback**, on a computer or a phone, and you get it by email with the picture. You do not need a domain name.
+Feedback goes to one person: whoever makes this app. Anyone who uses it can press **Send feedback**, on a computer or a phone, with or without a family, and on any family's server. The maker gets it by email with the picture. This part is only for the maker, or for someone running their own version of the app. You do not need a domain name.
 
 1. Make a free account at [Resend](https://resend.com) **with the email address that should get the feedback**. Without a domain, Resend delivers only to that address.
 2. In Resend, open **API Keys**, choose **Create API Key**, and copy it.
 3. In Cloudflare, open your server's Worker, then **Settings**, then **Variables and Secrets**. Add two, both of the type **Secret**: `RESEND_KEY` with the key, and `FEEDBACK_EMAIL` with the same email address.
 
-Keep both out of the code, because the copy of the server in your GitHub account may be public. If the first email is missing, look in the spam folder. Or, for a private Discord channel, add the secret `FEEDBACK_WEBHOOK` with its webhook link. Each person can send 20 a day.
+4. Put the address of that server, such as `https://name.account.workers.dev`, in [`feedback.json`](feedback.json) in this project. Every copy of the app looks there, so nothing else has to change.
+
+Keep the key and the email address out of the code, because the copy of the server in your GitHub account may be public. If the first email is missing, look in the spam folder. Or, for a private Discord channel, add the secret `FEEDBACK_WEBHOOK` with its webhook link. To keep junk away, one internet connection can send 12 a day without a family, one person in a family 20, and everyone without a family together 80.
 
 **Look after every family on your server**
 
@@ -222,7 +234,7 @@ Installed copies look for a new version each time they open and ask before insta
 
 ## Feedback
 
-Feedback goes to whoever runs your family's server. Setting that up is under **Hear what people think** above. Without a family it is saved on that computer, and it is sent once the computer joins one. A single computer can use a Discord channel instead: **Settings and help**, then the last section.
+Press **Send feedback** on any screen. It goes to the person who makes this app. If it cannot be sent, it waits on that computer and is sent the next time the app opens. The setup is under **Hear what people think** above.
 
 ## Where things are
 
@@ -257,15 +269,11 @@ No accounts, ads or tracking. [PRIVACY.md](PRIVACY.md) lists everything the app 
 
 ## Code signing policy
 
-Releases are not signed yet, so Windows may warn that the publisher is unknown. This project is applying to the SignPath Foundation. Once it is accepted, this will apply:
+Releases are not signed yet, so Windows may warn that the publisher is unknown. Choose **More info**, then **Run anyway**. Every release lists its SHA-256, and GitHub keeps signed proof that the file was built from this code:
 
-> Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+    gh attestation verify RecipeBoxSetup.exe --repo TristanG115/recipe-box
 
-- **Committers and reviewers:** [TristanG115](https://github.com/TristanG115)
-- **Approvers:** [TristanG115](https://github.com/TristanG115)
-- **Privacy policy:** [PRIVACY.md](PRIVACY.md)
-
-Only files built from this repository by GitHub Actions are signed, and each release is approved by hand. Until then, every release lists its SHA-256 and carries a [build attestation](https://github.com/TristanG115/recipe-box/attestations) that ties it to the code it came from.
+Only GitHub Actions builds the releases, from the code in this repository. Privacy: [PRIVACY.md](PRIVACY.md).
 
 ## License
 

@@ -5,7 +5,7 @@ WEB = os.path.join(os.path.dirname(__file__), '..', 'app', 'web')
 @pytest.fixture(scope='module')
 def read():
     with pw.sync_playwright() as w:
-        b = w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); g = b.new_page(); g.goto('about:blank')
+        b = w.firefox.launch() if os.environ.get('RECIPEBOX_TEST_IN') == 'firefox' else w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); g = b.new_page(); g.goto('about:blank')
         for f in ('text.js', 'reader.js', 'post.js'): g.add_script_tag(path=os.path.join(WEB, f))
         def go(h): r = g.evaluate("h=>{try{return Reader.read(h,'https://x.test/r')}catch(e){return{error:e.message}}}", h); return r
         go.page = g; go.line = lambda l, e=False: g.evaluate('([l,e])=>{const p=Reader.line(l,e);return[p.amount,p.unit,p.item]}', [l, e]); yield go; b.close()

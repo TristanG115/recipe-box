@@ -2,6 +2,11 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.13.0 - 2026-12-29
+- Recipe Box opens in the browser you normally use, where you are already signed in to websites. You can choose a plain window without tabs instead in Settings and help.
+- A Save button for your browser. Press it on a post, a video or nearly any website, and the recipe opens in Recipe Box. It works where you are signed in, such as Instagram and Facebook.
+- Send feedback now goes to the person who makes Recipe Box, from everyone, with or without a family.
+
 ## 1.12.0 - 2026-12-29
 - Recipes from links are read much more carefully. Ingredients, parts such as a sauce or a filling, and directions are kept apart, and talk about channels and music is left out.
 - Recipe Box can use what is said in a video. It reads the closed captions when the page has them, or you can paste a transcript or choose a video you saved.
