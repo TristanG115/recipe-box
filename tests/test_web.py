@@ -17,9 +17,9 @@ def browser():
     with pw.sync_playwright() as w:
         b = w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); yield b; b.close()
 
-def until(g, js):
+def until(g, js, tries=60):
     """wait_for_function does not work here: the rules of this page forbid it, except when the answer is yes at once"""
-    for _ in range(60):
+    for _ in range(tries):
         try:
             if g.evaluate(js): return
         except pw.Error as e:                              # the page is just being opened again

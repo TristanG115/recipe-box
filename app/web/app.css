@@ -144,6 +144,8 @@ dialog img.small{max-height:calc(var(--vh,100vh)*.2)}
 @media(max-width:1050px){.pv{height:auto}}.narrow .withside aside{max-height:none}
 #menu{padding:0;overflow:hidden}#menu button{border-radius:0;padding:14px 20px}#menu button+button{border-top:1px solid var(--line)}#menu button.red+button.red,#menu button.red{border-top:1px solid var(--line)}#menu small{display:block;font-weight:400;font-size:16px;color:var(--pencil)}
 header.bar .lookb{border-style:dashed}
+.side .seg.sz{display:flex;flex:1 1 100%}.side .seg.sz button{flex:1 1 auto;padding:9px 4px}
+header.bar .cof{display:inline-flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-weight:700;border:2px solid #fff;border-radius:8px;padding:8px 14px}header.bar .cof:hover{background:var(--leaf2)}
 .pix{display:flex;flex-wrap:wrap;gap:16px;align-items:center}.pix figure{margin:0;position:relative;width:180px}.pix .pic{display:flex;align-items:center;justify-content:center;width:180px;height:135px;padding:0;border:1px solid var(--line);overflow:hidden;background:var(--soft);font-weight:400}.pix .pic img{width:100%;height:100%;object-fit:cover}.pix .check{margin:8px 0 0}.pix .x{position:absolute;right:4px;top:4px;background:#fff;border-radius:50%;width:34px;height:34px;padding:0}
 .list .th{width:76px;height:62px;object-fit:cover;border-radius:5px;flex:none;margin:6px 0 6px 14px}.cpic{display:block;max-width:100%;max-height:38vh;border-radius:6px;margin:0 0 18px}.hp{height:90px;border-radius:4px;vertical-align:middle}
 .pg .px{display:flex;justify-content:center;gap:2%;margin-bottom:.8em}.pg .px img{height:100%;object-fit:contain;min-width:0}

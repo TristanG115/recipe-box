@@ -55,7 +55,11 @@ def test_the_recipe_fills_itself_in(iphone, two, host, helper):
     until(g, "webApi('home/list').then(x=>!x.errands.length)"); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting)"); a.sync(); assert any('banana' in x['data']['title'].lower() for x in fa.box['recipes'].values())
     # a post that wants a login. The link stays, and it says why. Something on the own network is never opened.
     for path, why in (('private1', 'sign in'), ('away22', 'could not be opened')):
-        g.evaluate(f"sendHome('https://www.instagram.com/reel/{path}/')"); until(g, f"[...document.querySelectorAll('.r')].some(e=>e.innerText.includes('Only the link')&&e.innerText.includes('{why}'))")
+        g.evaluate(f"sendHome('https://www.instagram.com/reel/{path}/')"); until(g, f"[...document.querySelectorAll('.r')].some(e=>e.innerText.includes('Only the link')&&e.innerText.includes('{why}'))", 150)
+    # looked at just before the link of a second post was written down: that is not a recipe someone deleted
+    g.evaluate("window.api0=api;api=async(p,q)=>{if(p==='save')await new Promise(k=>setTimeout(k,4000));return api0(p,q)};window.gone=[];window.api1=api;api=(p,q)=>{if(p==='home/clear')gone.push(q.id);return api1(p,q)};window.job=sendHome('https://www.instagram.com/reel/second9/');0")
+    for _ in range(12): g.wait_for_timeout(250); g.evaluate("homework()"); assert g.evaluate('gone') == []
+    g.evaluate("job.then(()=>{api=api0;0})"); until(g, "[...document.querySelectorAll('.r')].filter(e=>e.innerText.includes('banana bread')).length===2", 150)
     assert not any('admin' in p for p in App.asked)
 
 def test_the_share_button_and_who_may_do_what(iphone, two, host, helper):

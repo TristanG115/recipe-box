@@ -241,3 +241,8 @@ def test_any_size_and_what_there_is(page):
 
 def test_saying_thanks(page):
     g = page; home(g); g.click('[data-go=help]'); a = g.locator('a:has-text("Ko-fi")'); assert a.get_attribute('href') == 'https://ko-fi.com/tristang115' and 'noopener' in (a.get_attribute('rel') or '') and 'stays free' in g.inner_text('main'); home(g)
+    c = g.locator('header .cof'); assert c.inner_text() == 'Buy me a coffee' and c.get_attribute('href') == 'https://ko-fi.com/tristang115' and 'noopener' in c.get_attribute('rel')
+    g.click('#add'); g.click('[data-way=new]'); g.wait_for_selector('.title'); assert not g.locator('.cof').count()                # never in the way of writing
+    g.fill('.title', 'Room for every size'); g.click('#tp'); g.wait_for_selector('.side [data-m=other]')
+    assert g.evaluate("(()=>{const o=document.querySelector('.side [data-m=other]').getBoundingClientRect(),s=document.querySelector('.side .seg').getBoundingClientRect();return o.width>30&&o.right<=s.right+1&&s.right<=innerWidth})()")
+    home(g)

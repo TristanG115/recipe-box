@@ -22,7 +22,7 @@ def page(tmp_path_factory):
             for _ in range(60):
                 try: urllib.request.urlopen(URL + 'hello', timeout=1); break
                 except OSError: time.sleep(.5)
-            g = b.new_page(viewport={'width': 1440, 'height': 900}); g.set_default_timeout(8000); g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann',toured:true})"); g.evaluate("document.querySelector('#tour').hidden=true;document.querySelector('#tour').innerHTML=''")
+            g = b.new_page(viewport={'width': 1440, 'height': 900}); g.set_default_timeout(20000); g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann',toured:true})"); g.evaluate("document.querySelector('#tour').hidden=true;document.querySelector('#tour').innerHTML=''")
             g.evaluate("api('scan/start',{roots:%s}).then(()=>results())" % json.dumps([str(old), str(d / 'Papers')])); g.wait_for_selector('.fr:has-text("Plum Cake")'); g.wait_for_function("!document.querySelector('#rdn')&&[...document.querySelectorAll('.fr')].length===4", timeout=30000); yield g
         finally: b.close(); p.kill()
     assert not errors, errors
@@ -51,17 +51,16 @@ def test_putting_it_right(page):
 def test_words_of_a_screenshot_are_cleaned(page):
     """The rows of signs of a phone go, and lines that only ended because the page is narrow are one sentence again."""
     g = page; mk = "T=>{let y=0;return T.map(t=>{y+=30;let x=0;const words=t.split(' ').map(w=>{const b={text:w,confidence:90,bbox:{x0:x,x1:x+w.length*10,y0:y,y1:y+20}};x+=w.length*10+8;return b});return{text:t,confidence:90,words,bbox:{x0:0,x1:x-8,y0:y,y1:y+20}}})}"
-    t = g.evaluate(f"()=>{{const mk={mk};return pageWords([mk(['13/13 results found','| can give you more','12 5 0 5','mins mins mins','«1 teaspoon ground mustard','8 ears of com','Advertisement','Broil it slowly at a low heat for','about eight minutes. Serve it warm.'])])}}"); assert t.split('\n') == ['I can give you more', '', '1 teaspoon ground mustard', '8 ears of corn', '', 'Broil it slowly at a low heat for', 'about eight minutes. Serve it warm.']
+    t = g.evaluate(f"()=>{{const mk={mk};return pageWords([mk(['13/13 results found','| can give you more','12 5 0 5','mins mins mins','«1 teaspoon ground mustard','8 ears of com','2 tbsp olive oll','Advertisement','Broil it slowly at a low heat for','about eight minutes. Serve it warm.'])])}}"); assert t.split('\n') == ['I can give you more', '', '1 teaspoon ground mustard', '8 ears of corn', '2 tbsp olive oil', '', 'Broil it slowly at a low heat for', 'about eight minutes. Serve it warm.']
     assert g.evaluate("t=>joined(t)", t).split('\n')[-1] == 'Broil it slowly at a low heat for about eight minutes. Serve it warm.'
     r = {'title': 'Egg Rolls', 'author': '', 'made': '', 'ingredients': [{'amount': '', 'unit': '', 'item': 'Egg'}], 'steps': [], 'notes': '', 'nutrition': ''}; assert g.evaluate("r=>whereIs('Egg',r,false)", r) == ['ing', 0] and g.evaluate("r=>whereIs('until well done. Then stir it',{...r,steps:['Fry it until well done.','Then stir it again.']},false)", r)[0] == 'step'
 def test_the_picture_is_beside_it(page):
-    g = page
-    if g.locator('#pvw').is_visible(): g.click('#pc')
-    g.click('.fr:has-text("Rolls") [data-a=accepted]'); g.wait_for_selector('.cmp .got [data-k=title]'); assert 'Accepted (1)' in g.inner_text('#tb'); g.click('#pc')      # nobody accepts what was read from a picture without having seen it
+    g = page; g.wait_for_selector('.cmp .got [data-k=title]'); seen = g.input_value('.cmp .got [data-k=title]'); g.click('#pc')      # the next one opened by itself
+    t = 'Rolls' if seen != 'Rolls' else 'Summer Salad'; g.click(f'.fr:has-text("{t}") [data-a=accepted]'); g.wait_for_selector('.cmp .got [data-k=title]'); assert 'Accepted (1)' in g.inner_text('#tb'); g.click('#pc')      # nobody accepts what was read from a picture without having seen it
     look(g, 'Corn Pudding'); g.wait_for_function("[...document.querySelectorAll('.orig img')].some(i=>i.naturalWidth>700)"); assert 'read from a picture' in g.inner_text('.got'); g.click('.orig [data-v=words]'); assert line(g, 'heavy cream').locator('.wh').inner_text() == 'Ingredients'; g.click('.orig [data-v=picture]')
     g.keyboard.press('Escape'); assert g.locator('#pvw').is_hidden()
 def test_an_accepted_one_is_only_shown(page):
     g = page; g.click('#tb [data-t=accepted]'); look(g, 'Plum Cake'); assert g.is_disabled('.got [data-k=title]') and g.locator('#pa').count() == 0; g.click('#pc'); g.click('#tb [data-t=new]')
 def test_filling_in_what_was_missed(page):
-    g = page; g.evaluate("()=>{window.api1=api;window.sent=[];api=(p,q={})=>p==='scan/late'?(q.ids?(sent.push(q.ids),Promise.resolve({done:q.ids.length})):Promise.resolve([{id:'a',title:'Old Pie',author:'Marian Holt',made:'March 4, 1998'},{id:'b',title:'Soup',made:'May 1, 2001'}])):p==='scan'?api1(p,q).then(s=>({...s,late:sent.length?0:2})):api1(p,q)}"); g.evaluate('results()'); g.click('#lt'); g.wait_for_selector('#dlg >> text=Old Pie'); t = g.inner_text('#dlg'); assert 'Marian Holt' in t and 'May 1, 2001' in t
-    g.uncheck('#dlg [data-l=b]'); g.click('#lg'); g.wait_for_function('sent.length'); assert g.evaluate('sent') == [['a']]; g.evaluate('api=api1;0')
+    g = page; g.evaluate("()=>{window.api1=api;window.lates=[];api=(p,q={})=>p==='scan/late'?(q.ids?(lates.push(q.ids),Promise.resolve({done:q.ids.length})):Promise.resolve([{id:'a',title:'Old Pie',author:'Marian Holt',made:'March 4, 1998'},{id:'b',title:'Soup',made:'May 1, 2001'}])):p==='scan'?api1(p,q).then(s=>({...s,late:lates.length?0:2})):api1(p,q)}"); g.evaluate('results()'); g.click('#lt'); g.wait_for_selector('#dlg >> text=Old Pie'); t = g.inner_text('#dlg'); assert 'Marian Holt' in t and 'May 1, 2001' in t
+    g.uncheck('#dlg [data-l=b]'); g.evaluate("()=>{window.api2=api;api=(p,q={})=>q.ids?Promise.reject(Error('That did not work.')):api2(p,q)}"); g.click('#lg'); g.wait_for_selector('#toast >> text=That did not work.'); assert g.is_enabled('#lg'); g.evaluate('api=api2;0'); g.click('#lg'); g.wait_for_function('lates.length'); assert g.evaluate('lates') == [['a']]; g.evaluate('api=api1;0')

@@ -13,7 +13,7 @@ function famLine(){if(ONWEB)document.documentElement.classList.toggle('canfb',fa
   e.innerHTML=fam.rejoin?'<span class="bad">Family sharing now uses personal invitations. Ask for a new one, then paste it in Settings.</span>':!fam.on?'':bad?`<span class="bad">${esc(bad.name)}: ${esc(bad.error)}</span>`:fam.busy?'Checking the family recipes…':fam.waiting?`${fam.waiting} recipe${fam.waiting>1?'s are':' is'} waiting to upload.`:'<span class="ok">All your shared recipes are safe online.</span>'}
 const fingerprint=f=>f.recipes.map(r=>r.id+r.rev+r.fams).sort().join()+f.families.map(x=>x.name).join()+(f.pics||'');
 async function syncNow(){await api('family/sync',{open:cur?.id||''});for(let n=0;n<60;n++){await new Promise(r=>setTimeout(r,500));const f=await api('family');if(!f.busy){const old=fingerprint(fam);fam=f;return old!==fingerprint(f)}}}
-function syncSoon(now){clearTimeout(syncT);syncT=setTimeout(async()=>{try{const news=await syncNow();if(view==='home'){famLine();if(news)await freshList()}}catch{}},now?50:60000)}
+function syncSoon(now){clearTimeout(syncT);syncT=setTimeout(async()=>{try{const news=await syncNow();famLine();if(view==='home'&&news)await freshList()}catch{}},now?50:60000)}
 /* new recipes from the family appear by themselves, but never under someone's finger: not while a menu or window is open, a search is typed, or another screen has been opened */
 const handsOn=()=>view!=='home'||$('#menu')||$('#dlg').open||$('#q')?.value;
 async function freshList(){if(view!=='home')return;if(handsOn())return void setTimeout(()=>freshList().catch(()=>{}),2500);const y=scrollY;await homeQuiet();if(view==='home'&&!$('#menu'))scrollTo(0,y)}

@@ -2,19 +2,31 @@
 
 # Recipe Box
 
-A very simple recipe app for Windows. Write a recipe, get one from a website, or find old ones on the computer. Print them on a full page, a recipe card or in a cookbook, and share them with your family.
+A very simple recipe app for Windows, with a web version for phones and everything else. Write a recipe, get one from a website, or find old ones on the computer. Print them on a full page, a recipe card or in a cookbook, and share them with your family. It is free.
 
-![Your recipes](docs/home.png)
+<a href="https://ko-fi.com/tristang115"><img src="docs/coffee.svg" height="44" alt="Buy me a coffee"></a>
 
-| Write | Print | Cook |
-|---|---|---|
-| ![](docs/write.png) | ![](docs/print.png) | ![](docs/cook.png) |
+![Your recipes](docs/home.webp)
 
-| History and scores | Families | Find old recipes |
-|---|---|---|
-| ![](docs/history.png) | ![](docs/families.png) | ![](docs/find.png) |
+| Write | Print |
+|---|---|
+| ![Writing a recipe](docs/write.webp) | ![Choosing how it prints](docs/print.webp) |
 
-![Homemade styles](docs/styles.png)
+| Follow along while you cook | History and scores |
+|---|---|
+| ![Following a recipe](docs/cook.webp) | ![Every time it was made](docs/history.webp) |
+
+| Families | Find old recipes |
+|---|---|
+| ![A family](docs/families.webp) | ![Recipes found on the computer](docs/find.webp) |
+
+**On a phone**
+
+![On a phone](docs/phone.webp)
+
+**Printed, in the homemade styles**
+
+![Homemade styles](docs/styles.webp)
 
 A short tour starts the first time you open it.
 
@@ -89,7 +101,7 @@ On any recipe, press **More**, then **Add to shopping list**. The same thing fro
 
 ## Make a cookbook
 
-![A cookbook](docs/cookbook.png)
+![A cookbook](docs/cookbook.webp)
 
 Choose **Cookbooks** on the first screen. Pick the recipes, what to show with them, and a style, then print it for a binder.
 
@@ -112,8 +124,6 @@ Instagram, Facebook and TikTok often do not show a post to other programs, even 
 On a computer, Recipe Box opens in a window of its own. The Save button works in the browser you normally use, and brings the recipe to that window. If you would rather have Recipe Box as a page in your browser, change it in **Settings and help**.
 
 ## Use it on a phone
-
-![On a phone](docs/phone.png)
 
 There is a web version for phones, tablets, Macs and anything else with a browser. It is free, and there is no app store. Any family server runs one, at `https://your-server/app/`.
 
