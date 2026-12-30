@@ -2,6 +2,11 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.22.0 - 2026-12-30
+- The first screen on a computer has a Buy me a coffee button, beside Send feedback. Everything stays free.
+- Choosing any amount to print works again: the Other button was cut off beside Triple.
+- Settings no longer keeps saying it is checking the family recipes after it is done.
+
 ## 1.21.1 - 2026-12-30
 - If Recipe Box helps you, you can now say thanks with a coffee. Everything stays free. The link is under About Recipe Box in Settings and help.
 

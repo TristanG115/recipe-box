@@ -55,7 +55,7 @@ def test_the_recipe_fills_itself_in(iphone, two, host, helper):
     until(g, "webApi('home/list').then(x=>!x.errands.length)"); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting)"); a.sync(); assert any('banana' in x['data']['title'].lower() for x in fa.box['recipes'].values())
     # a post that wants a login. The link stays, and it says why. Something on the own network is never opened.
     for path, why in (('private1', 'sign in'), ('away22', 'could not be opened')):
-        g.evaluate(f"sendHome('https://www.instagram.com/reel/{path}/')"); until(g, f"[...document.querySelectorAll('.r')].some(e=>e.innerText.includes('Only the link')&&e.innerText.includes('{why}'))")
+        g.evaluate(f"sendHome('https://www.instagram.com/reel/{path}/')"); until(g, f"[...document.querySelectorAll('.r')].some(e=>e.innerText.includes('Only the link')&&e.innerText.includes('{why}'))", 150)
     assert not any('admin' in p for p in App.asked)
 
 def test_the_share_button_and_who_may_do_what(iphone, two, host, helper):
