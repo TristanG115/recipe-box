@@ -1,7 +1,7 @@
 """Looks through drives for recipes. Only ever reads."""
 import os, re, sys, threading, hashlib, json, time, shutil, zipfile
 from datetime import datetime
-import rparser as P, readers as R, oldprogram as O, who as W
+import rparser as P, readers as R, oldprogram as O, who as W, pages as G
 
 PROGRAM = {'.mxp','.mx2','.mz2','.mmf','.exp'}                   # recipe exports we can read
 LOCKED = {'.mcf':'MasterCook cookbook','.mc2':'MasterCook cookbook'}
@@ -192,7 +192,10 @@ class Scan:
                 continue
             dated = bool(date and not r.get('made'))
             if dated: r['made'] = date
-            s.add(was, {x: r[x] for x in ('author', 'made') if r.get(x)}, type='recipe', title=r['title'], path=p, recipe=r, sure=sure, dated=dated, **({'inner': inner} if inner else {}), **k)
+            s.typed(r, inner or p); s.add(was, {x: r[x] for x in ('author', 'made') if r.get(x)}, type='recipe', title=r['title'], path=p, recipe=r, sure=sure, dated=dated, **({'inner': inner} if inner else {}), **k)
+    def typed(s, r, p):
+        """The type of dish, when its name or its folder says so."""
+        if not r.get('category'): r['category'], r['sub'] = W.kind(r['title'], ([''] + p.replace('\\', '/').split('/'))[-2])
     def one(s, p, ext, clue):
         try:
             if ext == '.zip': return s.zip(p, clue)
@@ -241,6 +244,11 @@ class Scan:
             with zipfile.ZipFile(far(f['path'])) as z: return f['inner'].rsplit('/', 1)[-1], z.read(f['inner'])
         except (OSError, KeyError, zipfile.BadZipFile): raise ValueError('The original file is not there any more. If it was on a flash drive, plug that in.') from None
     def picture(s, f, k): return R.picture(*s.file(f), k)
+    def page(s, f):
+        """The file the way it looks in its own program. Text gets a plain page."""
+        h = G.page(*s.file(f)) if not O.is_part(os.path.basename(f['path'])) else None
+        if h: return h
+        o = s.original(f); return G.plain(P.as_text(f['recipe']) if '<RcpE' in o['text'] and f.get('recipe') else o['text'], *((o['from'], o['to']) if '<RcpE' not in o['text'] else ()))
     def original(s, f):
         """What the file says, and which lines of it belong to this recipe."""
         out = {'text': f.get('text') or '', 'from': 0, 'to': 0, 'more': 0, 'pics': f.get('pics', 0)}
@@ -267,7 +275,7 @@ class Scan:
         got = P.parse_any(text, '', True)
         if len(got) > 1 and any(not r['steps'] or not r['title'][:1].isupper() or amounts(r) < 3 or not re.search(r'[a-z]{3}|[A-Z]{3}', r['title']) for r in got): got = P.parse_any(text, '', True, one=True)      # one page in columns is easily taken for two recipes
         if post and post.get('ingredients') and len(got) < 2 and (not got or amounts(post) > amounts(got[0]) + 1 or post.get('steps') and not got[0]['steps']):
-            m = W.take(text.split('\n'))[1]; m['title'] = ''; m['notes'] = []; got = [W.fill({**P.blank(), **{k: v for k, v in post.items() if k in P.blank()}, 'servings': str(post.get('servings') or '').split('\n')[0]}, m)]
+            m = W.take(text.split('\n'))[1]; m['title'] = ''; m['notes'] = []; got = [W.fill({**P.blank(), **{k: v for k, v in post.items() if k in P.blank()}, 'servings': str(post.get('servings') or '').split('\n')[0]}, m)]; W.front(got[0], text.split('\n'))
         got = [r for r in got if worth(r) > 2]; f['read'] = True
         if again:
             if len(got) == 1 and R.mess(text) < R.mess(P.as_text(f['recipe'])) and amounts(got[0]) >= .5 * amounts(f['recipe']): r = got[0]; r['title'] = f['recipe']['title']; r['author'] = r['author'] or f['recipe']['author']
@@ -284,7 +292,7 @@ class Scan:
             r['steps'] = [x for x in r['steps'] if P.norm_(x) != P.norm_(r['title']) and not (W.LOVE.match(x) and len(x) < 30)]
             date = f.get('date', '') if not again else f['recipe'].get('made', ''); dated = bool(date and not r['made'])
             if dated: r['made'] = date
-            r['unsure'] = ['This was read from a picture. Handwriting is not read. Compare every amount with the original picture.'] + [u for u in (post or {}).get('unsure') or [] if r is not got[0]][:5]
+            s.typed(r, f.get('inner') or f['path']); r['unsure'] = ['This was read from a picture. Handwriting is not read. Compare every amount with the original picture.'] + [u for u in (post or {}).get('unsure') or [] if r is not got[0]][:5]
             if not n: f.update(recipe=r, title=r['title'], dated=dated)
             else: s.add(f"{f['hash']}#{n}", type='picture', title=r['title'], path=f['path'], pics=f['pics'], recipe=r, dated=dated, read=True, poor=False, sure=True, text=f['text'], quiet=False, **({'inner': f['inner']} if f.get('inner') else {}))
         return f

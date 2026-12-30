@@ -761,9 +761,9 @@ def api(path, q):
 class H(BaseHTTPRequestHandler):
     def log_message(s, *a): pass
     def ok_host(s): return s.headers.get('Host') in (f'127.0.0.1:{PORT}', f'localhost:{PORT}')
-    def out(s, code, body, kind='application/json'):
+    def out(s, code, body, kind='application/json', lock=''):
         s.send_response(code); s.send_header('Content-Type', kind); s.send_header('Content-Length', str(len(body)))
-        s.send_header('Cache-Control', 'no-store'); s.send_header('X-Content-Type-Options', 'nosniff'); s.end_headers(); s.wfile.write(body)
+        s.send_header('Cache-Control', 'no-store'); s.send_header('X-Content-Type-Options', 'nosniff'); lock and s.send_header('Content-Security-Policy', lock); s.end_headers(); s.wfile.write(body)
     def file(s, root, rel):
         p = os.path.realpath(os.path.join(root, rel))
         if not p.startswith(os.path.realpath(root) + os.sep) or not os.path.isfile(p): return s.out(404, b'{}')
@@ -784,6 +784,10 @@ class H(BaseHTTPRequestHandler):
         m = re.fullmatch(r'/pages/([0-9a-f]{32})', u)
         if m and m[1] in pages: return s.out(200, pages[m[1]], 'text/html; charset=utf-8')
         if u == '/hello': return s.out(200, b'recipe-box ' + VERSION.encode())
+        m = re.fullmatch(r'/found/(\d+)/page', u)
+        if m:
+            try: return s.out(200, job.page(job.found[int(m[1])]).encode('utf-8', 'replace'), 'text/html; charset=utf-8', S.G.LOCK)
+            except Exception: return s.out(404, b'{}')
         m = re.fullmatch(r'/found/(\d+)(?:/(\d+))?', u)
         if m:
             try: kind, b = job.picture(job.found[int(m[1])], int(m[2] or 0)); return s.out(200, b, kind)

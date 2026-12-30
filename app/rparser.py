@@ -333,7 +333,7 @@ def parse_any(text, name='', clue=False, full=False, one=False):
             elif swap and not more['author']: more['author'] = who.of_title(file)[1] if file else ''
             # a short direction above the ingredients is easy to take for a title that was not needed
             top = next((k for k, l in enumerate(C) if is_ingredient(fracs(l.strip()))), 0); said = ' '.join(r['steps']); r['steps'][0:0] = [s for s in (l.strip() for l in C[:top]) if s.endswith('.') and len(s) <= 25 and VERBS.match(s) and s not in said]
-            who.fill(r, more); r['steps'] = [s for s in r['steps'] if norm_(s) != norm_(r['title'])]; r['sure'] = n >= 5; r['was'] = [o.lower(), old['ingredients'], old['steps']]; r['lines'] = [a, at]; got.append(r)
+            who.fill(r, more); r['steps'] = [s for s in r['steps'] if norm_(s) != norm_(r['title'])]; who.front(r, C); r['sure'] = n >= 5; r['was'] = [o.lower(), old['ingredients'], old['steps']]; r['lines'] = [a, at]; got.append(r)
     got = [sort_type(r) for r in got if r['ingredients'] or r['steps']]
     for r in got:
         if not full:

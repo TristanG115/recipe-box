@@ -73,6 +73,7 @@ def take(lines, title=''):
     names = [k for k in full if k < first and not credit(L[k])]      # the first line is the name of the dish, unless it is the name of a person and another one follows
     head = names[0] if names else -1; named = bool(title)
     if head >= 0 and not named and len(names) > 1 and bare(L[head], False) and not bare(L[names[1]]): put(bare(L[head]), '', L[head]); L[head] = ''; head = names[1]
+    spans = []
     for k in full:
         s = L[k].strip()
         if not s or k == head and not named: continue
@@ -84,7 +85,7 @@ def take(lines, title=''):
         m = TIME.match(s)
         if m:
             if m[1].lower() in ('total', 'ready in'): got['time'] = m[2]
-            else: got['notes'].append(s)
+            else: spans.append((s, m[2].strip() + ' to ' + ('prepare' if m[1][0] in 'pP' else 'bake' if m[1][0] in 'bB' else 'cook')))
             L[k] = ''; continue
         m = SERVES.match(s)
         if m: got['servings'] = m[1]; got['notes'].append(s); L[k] = ''; continue
@@ -97,6 +98,8 @@ def take(lines, title=''):
         if m and not got['author']:
             w = lead(m[1])[0]
             if w: got['author'] = w
+    if got['time']: got['notes'] += [s for s, _ in spans]
+    else: got['time'] = ', '.join(x for _, x in spans)
     t = title or (L[head].strip() if head >= 0 else '')
     t2, w = of_title(t)
     if w and not got['author']: got['author'] = w
@@ -174,3 +177,28 @@ def fill(r, got):
     if got['title']: r['title'] = got['title']
     if got['notes']: r['notes'] = '\n'.join(x for x in [r.get('notes', '')] + got['notes'] if x)
     return r
+
+def front(r, lines):
+    """What someone wrote above the list, such as where the recipe comes from, is a note at the start and not the first direction."""
+    import rparser as P
+    k = next((k for k, l in enumerate(lines) if P.is_ingredient(P.fracs(l.strip(' \t-–+•*·')))), 0); top = P.norm_(' '.join(lines[:k])); out = []
+    while len(r['steps']) > 1 and len(r['steps'][0]) > 30 and P.norm_(r['steps'][0]) in top and not P.VERBS.match(r['steps'][0]): out.append(r['steps'].pop(0))
+    if out and not r.get('intro'): r['intro'] = '\n'.join(out)
+    elif out: r['steps'][:0] = out
+    return r
+
+_KINDS = [(re.compile(r'(?i)\b(?:' + a + r')\b'), t, k) for a, t, k in (
+    ("shepherd'?s pie|meat ?loa(?:f|ves)|pot roast|beef stroganoff|sloppy joes?|meat ?balls?|hamburgers?|burgers?|brisket|steaks?|cottage pie|swiss steak|beef \\w+$", 'Main dish', 'Beef'), ('pot ?pies?|chicken (?:pie|enchiladas?)', 'Main dish', 'Chicken'), ('ice cream|sherbet|sorbet', 'Dessert', 'Ice cream'), ('cheese ?cakes?', 'Dessert', 'Cheesecake'), ('(?:crab|salmon|fish|tuna) (?:cakes?|patties)', 'Main dish', 'Fish and seafood'), ('pancakes?|waffles?|french toast|crepes?|flapjacks?', 'Breakfast', 'Pancakes and waffles'), ('muffins?', 'Breakfast', 'Muffins'), ('omelets?|omelettes?|quiche|frittata|scrambled eggs?', 'Breakfast', 'Eggs'), ('granola|oatmeal$|porridge', 'Breakfast', 'Oatmeal and cereal'),
+    ('pie ?crusts?|pastry(?: dough)?$', 'Dessert', 'Pie crust'), ('frosting|icing|glaze', 'Dessert', 'Frosting'), ('cookies?|snickerdoodles?|biscotti|macaroons?|shortbread', 'Dessert', 'Cookies'), ('brownies?|(?:lemon|pumpkin|date|seven layer|magic|granola|\\w+) bars', 'Dessert', 'Bars and brownies'), ('cobbler|crisp|crumble', 'Dessert', 'Cobbler and crisp'), ('fudge|candy|candies|toffee|brittle|truffles?|caramels?|pralines?|pretzel rods?', 'Dessert', 'Candy'), ('potato salad', 'Salad', 'Potato salad'), ('(?:pasta|macaroni|noodle) salad', 'Salad', 'Pasta salad'), ('fruit salad', 'Salad', 'Fruit salad'), ('cole ?slaw|slaw', 'Salad', 'Slaw'), ('salad dressing|dressing|vinaigrette', 'Sauce', 'Dressing'), ('salads?', 'Salad', ''),
+    ('chili', 'Soup', 'Chili'), ('chowder', 'Soup', 'Chowder'), ('stew', 'Soup', 'Stew'), ('soups?|bisque|gumbo', 'Soup', ''), ('(?:chex|snack|trail|party) mix', 'Appetizer', 'Snack mix'), ('dips?|hummus|guacamole', 'Appetizer', 'Dip'), ('cheese ?balls?|cheese (?:spread|log)', 'Appetizer', 'Cheese'), ('egg rolls?|egg roles?|deviled eggs|wings|sliders|lettuce wraps?|pinwheels', 'Appetizer', 'Finger food'), ('salsa', 'Sauce', 'Salsa'), ('(?:barbecue|bbq|barbeque) sauce', 'Sauce', 'Barbecue sauce'), ('gravy', 'Sauce', 'Gravy'), ('marinade', 'Sauce', 'Marinade'), ('rub|seasoning(?: mix)?', 'Sauce', 'Seasoning'), ('jams?|jell(?:y|ies)|preserves|marmalade', 'Canning', 'Jam and jelly'), ('pickles?|pickled \\w+', 'Canning', 'Pickles'), ('relish|chutney', 'Canning', 'Relish'), ('pesto|sauce', 'Sauce', ''),
+    ('(?:green bean|bean|broccoli|corn|squash|zucchini|vegetable|spinach|cauliflower|carrot|sweet potato|asparagus) casserole|corn pudding', 'Side dish', 'Vegetables'), ('hash ?brown casserole|(?:mashed|scalloped|baked|roasted|fried|cheesy|au gratin) potatoes|potatoes', 'Side dish', 'Potatoes'), ('baked beans|green beans', 'Side dish', 'Beans'), ('stuffing$', 'Side dish', 'Stuffing'), ('fried rice|rice pilaf|pilaf|risotto', 'Side dish', 'Rice and grains'), ('(?:banana|zucchini|pumpkin|beer|corn|soda|quick) ?bread', 'Bread', 'Quick bread'), ('biscuits?|scones?', 'Bread', 'Biscuits'), ('(?:cinnamon|dinner|yeast|sweet|crescent)? ?rolls', 'Bread', 'Rolls'), ('bread|bagels?|focaccia', 'Bread', ''), ('cup ?cakes?|cakes?|torte', 'Dessert', 'Cake'), ('pizzas?', 'Main dish', 'Pizza'), ('pies?', 'Dessert', 'Pie'), ('puddings?|custard|mousse', 'Dessert', 'Pudding'), ('punch', 'Drink', 'Punch'), ('smoothies?|milk ?shakes?', 'Drink', 'Smoothie'), ('margaritas?|cocktail$|martinis?|sangria', 'Drink', 'Cocktail'), ('hot chocolate|hot cocoa|cider|coffee$', 'Drink', 'Hot drink'),
+    ('lasagn[ae]|spaghetti|pasta|macaroni|mac (?:and|&|n) cheese|fettuccine|alfredo|ravioli|manicotti', 'Main dish', 'Pasta'), ('chicken', 'Main dish', 'Chicken'), ('turkey', 'Main dish', 'Turkey'), ('pork|ham|ribs|bacon', 'Main dish', 'Pork'), ('beef', 'Main dish', 'Beef'), ('fish|salmon|tuna|tilapia|cod|halibut|shrimp|crab|lobster|scallops', 'Main dish', 'Fish and seafood'), ('casserole', 'Main dish', 'Casserole'))]
+_LIST = {}
+def kind(title, folder=''):
+    """The type and the kind of dish, when the name says it clearly. A folder such as Desserts says the type."""
+    if not _LIST:
+        import rparser as P
+        P.sort_type({'category': 'x', 'sub': ''}); _LIST.update({**{t: t for t in P._types['types']}, **P._types['also']}); _LIST.update({P._key(k): v for k, v in list(_LIST.items())}); _LIST.pop('Holiday', None)
+    import rparser as P
+    t = next((_LIST[k] for w in (folder, *re.split(r'(?i)\W+and\W+|\W*&\W*|,', folder)) if w and (k := P._key(w)) in _LIST), ''); a, b = next(((x, y) for p, x, y in _KINDS if p.search(title)), ('', ''))
+    return (t, b if a == t else '') if t else (a, b)
