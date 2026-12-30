@@ -233,7 +233,7 @@ def test_any_size_and_what_there_is(page):
     assert got == ['6 tablespoon', '1/4 teaspoon', '1 1/2 teaspoon', '2/3 cup', '1 1/2 tablespoon', '1 1/2 gram', '1/3 pound', '1/8 teaspoon', '3 3/4 cup']
 
 def test_saying_thanks(page):
-    g = page; home(g); g.click('[data-go=help]'); a = g.locator('a:has-text("Ko-fi")'); assert a.get_attribute('href') == 'https://ko-fi.com/tristang115' and 'noopener' in (a.get_attribute('rel') or '') and 'stays free' in g.inner_text('main'); home(g)
+    g = page; home(g); g.click('[data-go=help]'); g.wait_for_selector('h2:has-text("About Recipe Box")'); assert 'stays free' in g.inner_text('main') and not g.locator('a[href*="ko-fi"]').count(); home(g)
     c = g.locator('header .cof'); assert c.inner_text() == 'Buy me a coffee' and c.get_attribute('href') == 'https://ko-fi.com/tristang115' and 'noopener' in c.get_attribute('rel')
     g.click('#add'); g.click('[data-way=new]'); g.wait_for_selector('.title'); assert not g.locator('.cof').count()                # never in the way of writing
     g.fill('.title', 'Room for every size'); g.click('#tp'); g.wait_for_selector('.side [data-m=other]')

@@ -2,6 +2,10 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.24.0 - 2026-12-30
+- Every shared recipe in the list says who it is from: the author or the website, and who added it. Older recipes had left that out.
+- On a phone, Buy me a coffee is at the top of Recipes, Shopping, Family and More, and nowhere else.
+
 ## 1.23.0 - 2026-12-30
 - On a computer too, a link to a post that cannot be read is saved, and handed to your home computer that reads posts. The recipe fills itself in, and until then the link opens the post.
 

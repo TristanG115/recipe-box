@@ -31,7 +31,9 @@ document.addEventListener('click',e=>{const f=e.target.closest('[data-file]');if
 
 /* ---- home ---- */
 const when=t=>{const d=new Date(t);return isNaN(d)?'':d.toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})};
-function whoLine(r){const a=[r.author?'By '+r.author:'',r.wrote&&r.wrote!==r.author?'Written down by '+personName(r.wid,r.wrote):'',r.made?(r.author?'':'First made ')+r.made:''].filter(Boolean).join(', '),l=r.editors?.length?r.editors.at(-1):null,by=r.lastBy||l&&personName(l.id,l.name),on=r.updated||l?.date||(r.at?when(r.at):'');
+/* a recipe from before the app wrote down who added it: the family knows who sent it, as long as nobody changed it since */
+const addedBy=r=>{if(r.wrote)return'';const o=fam.recipes.find(x=>x.id===r.id);return o?.rev===1&&o.by&&o.by!==r.author?'Added by '+o.by:''};
+function whoLine(r){const a=[r.author?'By '+r.author:/^https?:/.test(r.web||'')?'From '+(Post.appOf(r.web)||siteOf(r.web)):'',r.wrote&&r.wrote!==r.author?'Written down by '+personName(r.wid,r.wrote):addedBy(r),r.made?(r.author?'':'First made ')+r.made:''].filter(Boolean).join(', '),l=r.editors?.length?r.editors.at(-1):null,by=r.lastBy||l&&personName(l.id,l.name),on=r.updated||l?.date||(r.at?when(r.at):'');
   return[a,by||on?`Last changed${by?' by '+by:''}${on?(by?', ':' ')+on:''}`:''].filter(Boolean)}
 const badge=r=>{const s=score(r.id);return s?`<span class="st5" title="${esc(s.text)}">★ ${s.avg}</span>`:''};
 const showing=()=>{const s=opt('show');return s==='local'||s==='both'||fam.families.some(f=>f.id===s)?s:s==='family'&&fam.families.length===1?fam.families[0].id:'both'};
