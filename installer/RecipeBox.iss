@@ -98,22 +98,23 @@ end;
 function FindWindowEx(Parent, After: HWND; ClassName, Title: String): HWND; external 'FindWindowExW@user32.dll stdcall';
 function WindowProcess(H: HWND; var Id: DWORD): DWORD; external 'GetWindowThreadProcessId@user32.dll stdcall';
 function Answers(): Boolean;
-var H: Variant;
+var H: Variant; T: String;
 begin
   Result := False;
   try
     H := CreateOleObject('WinHttp.WinHttpRequest.5.1'); H.SetTimeouts(1000, 1000, 1000, 1000);
     H.Open('GET', 'http://127.0.0.1:8737/hello', False); H.Send('');
-    Result := Pos('recipe-box', H.ResponseText) = 1;
+    T := H.ResponseText; Result := Pos('recipe-box', T) = 1;
   except end;
 end;
 function IsOurs(Id: DWORD): Boolean;
-var W, S: Variant;
+var W, S, O: Variant; T: String;
 begin
   Result := False;
   try
     W := CreateOleObject('WbemScripting.SWbemLocator'); S := W.ConnectServer('', 'root\CIMV2', '', '');
-    Result := CompareText(S.Get('Win32_Process.Handle="' + IntToStr(Id) + '"').ExecutablePath, ExpandConstant('{app}\Recipe Box.exe')) = 0;
+    O := S.Get('Win32_Process.Handle="' + IntToStr(Id) + '"'); T := O.ExecutablePath;
+    Result := CompareText(T, ExpandConstant('{app}\Recipe Box.exe')) = 0;
   except end;
 end;
 function ClosedAnError(): Boolean;
