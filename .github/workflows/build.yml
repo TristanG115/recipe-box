@@ -84,6 +84,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}', RECIPEBOX_NOWINDOW: '1' }
         run: |
           Get-Process 'Recipe Box' -ErrorAction SilentlyContinue | Stop-Process -Force
+          Remove-Item "$([Environment]::GetFolderPath('MyDocuments'))\Recipe Box" -Recurse -Force       # a person who has never had this version
           gh release download -p RecipeBoxSetup.exe -D last
           if ($LASTEXITCODE) { exit 1 }
           $p = Start-Process last\RecipeBoxSetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru

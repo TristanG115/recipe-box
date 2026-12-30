@@ -616,7 +616,7 @@ def api(path, q):
         return u
     if path == 'update/install':
         if q.get('back'):                                  # stay there: neither this version nor the older one should update by itself
-            got = U.install(q['back']); option(updates='stay', autoUpdate=False, seen=q['back']); return got
+            got = U.install(q['back']); option(updates='stay', autoUpdate=False, seen=q['back'], ran=q['back']); return got          # and when it moves on again, a new copy is made first
         option(tried=U.state['version'])                   # if it does not work, do not try again on every start
         return U.install()
     if path == 'update/older': return [{'version': x['version'], 'date': x['date']} for x in U.older()]
