@@ -253,3 +253,8 @@ def test_a_recipe_without_any_amount(read):
     assert r and r['title'].endswith('Banana Oat Waffles') and [i for i in r['all']] == ['oats', 'ripe banana', 'eggs', 'baking powder', 'vanilla', 'honey'] and r['steps'][0].startswith('Blend oats') and len(r['steps']) == 2, r
 def test_cleaning_is_not_cooking(read):
     assert read.page.evaluate(INPOST, 'How to clean your oven! Mix 1/2 cup baking soda with 3 tbsp water. Spread it in the oven and leave it over night. Spray with 1 cup vinegar and wipe it off. So easy! #cleaning') is None
+def test_brackets_inside_brackets(read):
+    r = read.page.evaluate("h=>Reader.read(h,'https://cook.example/soup').ingredients.map(i=>i.item)", '<script type="application/ld+json">{"@type":"Recipe","name":"Soup","recipeIngredient":["4 slices bacon ((chopped))","2 chicken breasts ( (about 1 lb))","1 cup rice (long (or short) grain)"],"recipeInstructions":["Boil it all."]}</script>'); assert r == ['bacon (chopped)', 'chicken breasts (about 1 lb)', 'rice (long (or short) grain)'], r
+def test_fancy_letters(read):
+    bold = lambda s: ''.join(chr(0x1D5D4 + ord(c) - 65) if 'A' <= c <= 'Z' else chr(0x1D5EE + ord(c) - 97) if 'a' <= c <= 'z' else c for c in s)
+    r = read.page.evaluate(INPOST, f'{bold("Onion Soup")}\n{bold("Ingredients")}\n4 tbsp butter\n1 onion\n3 cups broth\n{bold("Instructions")}\n{bold("Cook")}. Melt the butter and cook the onion for 4 minutes.\n{bold("Simmer")}. Stir in the broth and simmer.'); assert r['title'] == 'Onion Soup' and len(r['all']) == 3 and len(r['steps']) == 2 and r['steps'][0].startswith('Cook. Melt'), r

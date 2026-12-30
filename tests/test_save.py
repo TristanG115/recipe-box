@@ -55,7 +55,7 @@ def pressed(page, web, body, sites):
     c = page.context.browser.new_context(viewport={'width': 1300, 'height': 760}); g = c.new_page(); asked = []
     g.route('**/*', lambda r: r.fulfill(body='<!doctype html><meta charset=utf-8>' + body, content_type='text/html') if r.request.url.startswith(web) else r.abort()); g.goto(web)
     def answer(r):
-        u = json.loads(r.request.post_data)['url']; asked.append(u); r.fulfill(json={'html': sites.get(u, '<title>Nothing</title><p>Hello</p>'), 'url': u})
+        u = json.loads(r.request.post_data)['url']; asked.append(u); r.fulfill(status=400, json={'error': 'That website said no.'}) if u in sites and sites[u] is None else r.fulfill(json={'html': sites.get(u, '<title>Nothing</title><p>Hello</p>'), 'url': u})
     c.route('**/api/web/page', answer)
     with c.expect_page() as got: g.evaluate(page.evaluate('decodeURIComponent(saver().slice(11))'))
     n = got.value; n.wait_for_selector('#ings,#wt', timeout=20000); r = n.evaluate("view==='website'?null:cur"); t = n.inner_text('body'); c.close(); return r, asked, t
@@ -112,3 +112,15 @@ def test_a_list_whose_directions_are_on_another_page(page):
 def test_the_card_of_a_link_is_not_food(page):
     web = 'https://talk.example/@anna/post/1'; r, _, _ = pressed(page, web, threads(('anna', '37m', 'Oat Pancakes<br>Ingredients<br>\u2022 2 cups oats<br>\u2022 2 eggs<br>\u2022 1 cup milk<br>\u2022 1/2 tsp salt'), ('anna', '36m', '<a href="https://quick.example/?s=oat"><div>quick.example</div><div>Search for "Oat Pancakes with Milk"</div></a>')), {})
     assert r and len(r['ingredients']) == 4 and r['title'] == 'Oat Pancakes', r
+def test_the_words_around_the_list_belong_to_the_post(page):
+    # a post in a feed that is written as a name, a list, and paragraphs. The headings are in the fancy letters that people copy from elsewhere.
+    fancy = lambda s: ''.join(chr(0x1D400 + ord(c) - 65) if 'A' <= c <= 'Z' else chr(0x1D41A + ord(c) - 97) if 'a' <= c <= 'z' else c for c in s)
+    list = '<ul>' + ''.join(f'<li><div>{x}</div></li>' for x in ('4 tablespoons butter', '1 medium onion, chopped', '3 cups broth', '1/2 cup cream')) + '</ul>'
+    for how in (f'<p>{fancy("INSTRUCTIONS")}</p>', ''):
+        post = f'<div><div><a href="/anna">Anna</a> <a href="/anna/posts/1">2 h</a></div><div><div><span><div><p>{fancy("ONION SOUP")}</p><p>{fancy("INGREDIENTS")}</p>{list}{how}<p>{fancy("Cook the onion")}. Melt the butter in a pot. Add the onion and cook for 4 minutes.</p><p>{fancy("Simmer")}. Stir in the broth and the cream and simmer for 10 minutes.</p></div></span></div></div><div><div role=button>Like</div><div role=button>Comment</div><span>45</span></div></div>'
+        r, _, _ = pressed(page, 'https://www.facebook.com/search/posts?q=soup', f'<title>soup - Search Results | Facebook</title>{NOISE}<div role=feed><div style="height:60px"><p>Two onions make a soup</p></div>{post}<div style="height:900px"><p>3 cups flour<br>2 cups milk<br>1 cup sugar</p></div></div>', {})
+        assert r and r['title'] == 'Onion Soup' and [i['amount'] for i in r['ingredients']] == ['4', '1', '3', '1/2'] and 'Melt the butter' in ' '.join(r['steps']) and 'simmer for 10 minutes' in ' '.join(r['steps']), r
+def test_the_page_a_post_leads_to_says_no(page):
+    # the message names the website that refused, and not the one with the post
+    r, _, words = pressed(page, 'https://www.facebook.com/anna/posts/1', f'<title>Facebook</title>{NOISE}<div role=dialog style="position:fixed;top:20px;left:200px;width:800px;height:700px;background:#fff"><img style="width:200px;height:200px"><p>One of the best soups I ever made!</p><p>Recipe: <a href="{BLOG}">cook.example</a></p></div>', {BLOG: None})
+    assert r is None and 'cook.example' in words and 'Facebook did not' not in words, words

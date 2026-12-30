@@ -38,9 +38,11 @@ async function grab(base){
   // but not into the list of ingredients alone, when the directions stand beside it,
   const HOW=/(?:^|\n)\W*(?:instructions?|directions?|method|preparation|steps|how to make[^\n]{0,30}|zubereitung|preparaci[oó]n|elaboraci[oó]n|pr[eé]paration|preparazione|procedimento|preparo|modo de [^\n]{0,12}|приготовление|作り方|做法)\W*(?:\n|$)/i;
   // and never past a recipe that comes first, into the longer list of other people's under it
-  const shown=c=>!away.includes(c)&&(c.getClientRects().length||getComputedStyle(c).display==='contents'),N=n(own(e));if(N>1)for(;;){const C=[...e.children].filter(shown),k=C.find(c=>n(own(c))>=N*.8);if(!k||/^(?:UL|OL|TABLE|TBODY)$/.test(k.tagName)||C.some(c=>c!==k&&HOW.test(own(c)))||C.slice(0,C.indexOf(k)).reduce((x,c)=>x+n(own(c)),0)>3)break;e=k}
+  const shown=c=>!away.includes(c)&&(c.getClientRects().length||getComputedStyle(c).display==='contents'),N=n(own(e)),inPost=e!==d.body;let above='',under='';if(N>1)for(;;){const C=[...e.children].filter(shown),k=C.find(c=>n(own(c))>=N*.8);if(!k||/^(?:UL|OL|TABLE|TBODY)$/.test(k.tagName)||C.some(c=>c!==k&&HOW.test(own(c).normalize('NFKC')))||C.slice(0,C.indexOf(k)).reduce((x,c)=>x+n(own(c)),0)>3)break;
+    // inside one post, plain words beside the list are kept: the name of the dish stands above it, and the directions under it
+    if(inPost){const K=C.indexOf(k),w=L=>L.filter(c=>text(c).length>3&&!c.matches('ul,ol')&&!ui(c)).map(text).join('\n');above+=w(C.slice(0,K))+'\n';under=w(C.slice(K+1))+'\n'+under}e=k}
   const m=k=>(d.querySelector(`meta[property="${k}"],meta[name="${k}"]`)||{}).content||'',mine=(()=>{try{return new URL(m('og:url')).pathname===location.pathname}catch(x){return false}})();
-  const o={web:location.href.split('#')[0],title:(mine&&m('og:title')||d.title).slice(0,200),text:(sel.length>59?sel:mine1&&!mine1.other?told:own(e)).slice(0,14000),said:said.slice(0,15000),about:mine?m('og:description').slice(0,6000):'',links:links.slice(0,3)};
+  const o={web:location.href.split('#')[0],title:(mine&&m('og:title')||d.title).slice(0,200),text:(sel.length>59?sel:mine1&&!mine1.other?told:(above+own(e)+'\n'+under).trim()).slice(0,14000),said:said.slice(0,15000),about:mine?m('og:description').slice(0,6000):'',links:links.slice(0,3)};
   const L=[...d.querySelectorAll('script[type*="ld+json" i]')].map(s=>s.textContent).filter(t=>/recipeIngredient/.test(t)&&t.length<90000).slice(0,2);
   if(L.length)o.data=L;else if(!mine1&&d.querySelectorAll('h1,h2,h3').length>1&&d.querySelectorAll('li').length>3){away.forEach(x=>x.setAttribute('data-rbx',''));const c=d.body.cloneNode(true);away.forEach(x=>x.removeAttribute('data-rbx'));c.querySelectorAll('[data-rbx]').forEach(x=>x.remove());c.querySelectorAll('script,style,svg,noscript,iframe,video,nav,footer,form,template').forEach(x=>x.remove());c.querySelectorAll('*').forEach(x=>{for(const a of [...x.attributes])if(!/^(?:class|id|itemprop|itemtype|itemscope)$/.test(a.name))x.removeAttribute(a.name)});const h=c.innerHTML.replace(/<!--.*?-->/gs,'').replace(/\s+/g,' ');if(h.length<220000)o.html=h}
   const u=base+'#take='+encodeURIComponent(JSON.stringify(o)),w=window.open(u,'_blank');if(w)try{w.opener=null}catch(x){}else location.href=u}
@@ -54,8 +56,8 @@ async function fromTaken(o){const app=Post.appOf(o.web),ok=r=>r&&r.ingredients.f
   // a page that does not say which part is the recipe: the words on the screen may tell it better, and hold its name
   if(r&&!o.data?.length&&/did not label/.test((r.unsure||[]).join())){const p=ok(Post.read(o.text,{web:o.web})),k=x=>x.ingredients.filter(i=>i.amount).length;if(p&&k(p)>=k(r)&&p.ingredients.filter(i=>i.item).length<=r.ingredients.filter(i=>i.item).length+3&&p.steps.length>=Math.min(r.steps.length,2)&&!bad(p.title))return p;if(p&&bad(r.title)&&!bad(p.title))r.title=p.title}if(r)return r;
   // "Anna on Instagram: ..." and "(3) Pasta - YouTube" are not names of a dish
-  const title=o.title.replace(/^\(\d+\)\s*/,'').replace(/\s+[-|•·]\s+(?:YouTube|TikTok|Facebook|Instagram|Pinterest|Threads|X|Reddit).*$/i,'').replace(/^.{2,80}? on (?:Instagram|Threads|Facebook|X|TikTok)\s*:?\s*/i,'').replace(/^(?:Instagram|Facebook|TikTok.*|YouTube|Threads|X)$/i,'').replace(/^["“]|["”]$/g,'').split('\n')[0].slice(0,120).replace(/^\S+$/,m=>new URL(o.web).hostname.includes(m.toLowerCase())?'':m);
-  const go=(o.links||[]).filter(u=>!Post.appOf(u));
+  const title=o.title.replace(/^\(\d+\)\s*/,'').replace(/^.*\bsearch results\b.*$/i,'').replace(/\s+[-|•·]\s+(?:YouTube|TikTok|Facebook|Instagram|Pinterest|Threads|X|Reddit).*$/i,'').replace(/^.{2,80}? on (?:Instagram|Threads|Facebook|X|TikTok)\s*:?\s*/i,'').replace(/^(?:Instagram|Facebook|TikTok.*|YouTube|Threads|X)$/i,'').replace(/^["“]|["”]$/g,'').split('\n')[0].slice(0,120).replace(/^\S+$/,m=>new URL(o.web).hostname.includes(m.toLowerCase())?'':m);
+  const go=(o.links||[]).filter(u=>!Post.appOf(u));Post.linked.no='';
   for(const t of [...new Set([o.text,o.about])])if(t||o.said){r=ok(await Post.best({written:t,spoken:o.said,title,web:o.web}));if(r){
     if(bad(r.title)){const n=Post.nameIn(o.about)||Post.nameIn(o.text);if(n){r.title=n;r.unsure=r.unsure.filter(x=>!/what this is called/.test(x))}}
     // a list without directions, and a link to the page that has them
@@ -64,7 +66,7 @@ async function fromTaken(o){const app=Post.appOf(o.web),ok=r=>r&&r.ingredients.f
   // the words hold no recipe, but the post may lead to one
   for(const u of go){r=ok(await Post.linked(u,u===go[0]?go.length:1));if(r)return r}
   return null}
-async function takeIn(o){webView(o.web);$('#wg').disabled=true;$('#ww').innerHTML='<p>Reading the recipe…</p><progress></progress>';const r=await fromTaken(o);if(view!=='website')return;if(!r)return webGet(o.web);
+async function takeIn(o){webView(o.web);$('#wg').disabled=true;$('#ww').innerHTML='<p>Reading the recipe…</p><progress></progress>';const r=await fromTaken(o);if(view!=='website')return;if(!r)return webGet(o.web,Post.linked.no);
   r.web=r.web||o.web;Txt.sortType(r,TYPES);use(r);touch();write();toast('Here it is. Look it over, then save.')}
 
 /* how to get the button */
