@@ -14,11 +14,21 @@ def up(n=90):
     for _ in range(n):
         try: return urllib.request.urlopen('http://127.0.0.1:8737/hello', timeout=2).read()
         except OSError: time.sleep(1)
-    for x in pids(): print(subprocess.run(['py-spy', 'dump', '--pid', x, '--locals'], capture_output=True, text=True)); print(subprocess.run(['powershell', '-c', f'Get-Process -Id {x} | Format-List *; Get-CimInstance Win32_Process | Select ProcessId,ParentProcessId,CommandLine | Format-Table -Wrap; Get-NetTCPConnection -LocalPort 8737 -ErrorAction SilentlyContinue | Format-Table; netstat -ano | findstr 8737'], capture_output=True, text=True).stdout)
+    import ctypes, glob
+    from ctypes import wintypes as W
+    u = ctypes.windll.user32; CB = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+    def text(h): b = ctypes.create_unicode_buffer(3000); u.GetWindowTextW(h, b, 3000); return b.value
+    def top(h, _):
+        q = W.DWORD(); u.GetWindowThreadProcessId(h, ctypes.byref(q))
+        if str(q.value) in pids(): print('WINDOW', repr(text(h))); u.EnumChildWindows(h, CB(lambda c, _: print('   ', repr(text(c))) or True), 0)
+        return True
+    u.EnumWindows(CB(top), 0)
+    d = os.path.join(os.path.dirname(exe), '_internal'); print('FILES', len(glob.glob(d + '/**/*', recursive=True)), {n: os.path.getsize(os.path.join(d, n)) if os.path.exists(os.path.join(d, n)) else None for n in ('python312.dll', 'base_library.zip', 'VCRUNTIME140.dll')})
+    for l in sorted(glob.glob(os.path.expandvars(r'%TEMP%\Setup Log*')), key=os.path.getmtime)[-1:]: print('LOG', open(l, errors='replace').read()[-9000:])
     f = os.path.expanduser(r'~\Documents\Recipe Box\App data\problem.txt')
     sys.exit(f'Recipe Box is not running. Programs: {pids()}. Asked for: {hits}. {open(f).read()[-3000:] if os.path.exists(f) else "No problem was written down."}')
 subprocess.Popen([exe], env={**os.environ, 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_UPDATE_API': f'http://127.0.0.1:{h.server_port}/latest'}); up(); before = pids()
-first = urllib.request.urlopen('http://127.0.0.1:8737/hello').read().decode().split()[-1]; many = [api('save', {'title': f'Crème “{n}” 🍮', 'ingredients': [{'amount': '1 1/2', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Mix.', 'x' * n]}) for n in range(25)]; api('save', {**many[0], 'steps': ['Changed.']}); api('delete', {'id': many[1]['id']}); had = {x['id']: x for x in api('recipes')}
+first = urllib.request.urlopen('http://127.0.0.1:8737/hello').read().decode().split()[-1]; many = [api('save', {'title': f'Crème “{n}” 🍮', 'ingredients': [{'amount': '1 1/2', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Mix.', 'x' * n]}) for n in range(40)]; api('save', {**many[0], 'steps': ['Changed.']}); api('delete', {'id': many[1]['id']}); had = {x['id']: x for x in api('recipes')}
 def whole():
     now = {x['id']: x for x in api('recipes')}; lost = [i for i, x in had.items() if i not in now or any(now[i].get(k) != x[k] for k in ('title', 'ingredients', 'steps'))]
     if lost: sys.exit(f'The update lost or changed {len(lost)} recipes: {lost[:5]}')
@@ -38,6 +48,6 @@ assert '/setup.exe' in hits and any(x['id'] == r['id'] for x in api('recipes'));
 # going back runs the older installer, and then it stays there
 assert [x['version'] for x in api('update/older')] == ['1.5.0']; swap(back='1.5.0'); assert api('settings')['updates'] == 'stay' and not api('update', {'force': True})['ask'] and any(x['id'] == r['id'] for x in api('recipes'))
 whole(); 
-for n in range(25):
+for n in range(40):
     t = time.time(); swap(back='1.5.0'); whole(); print('again', n, round(time.time() - t), flush=True)
 print('UPDATE WORKED', first, last, before, '->', pids())
