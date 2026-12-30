@@ -2,6 +2,12 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.16.0 - 2026-12-30
+- A family server can now keep itself up to date. If you run one, Settings and help shows how to turn that on, once.
+- The server's database now refuses to change or delete a saved recipe, unless it was 30 days in the trash.
+- Before a new version of Recipe Box runs for the first time on a computer, it makes a full copy of your recipes. Afterwards it checks that everything is still there, and puts back anything that is not.
+- If a file is damaged, for example by a failing drive, what is left of it is kept.
+
 ## 1.15.0 - 2026-12-30
 - "Find old recipes" now reads cookbooks made with The Recipe Processor, an old program for DOS and Windows.
 - It searches every drive much faster and looks in the likeliest places first. A bar shows how many files are left and about how long it will take.

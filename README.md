@@ -163,9 +163,22 @@ npx wrangler deploy
 npx wrangler secret put START_CODE
 ```
 
-**Update a server**
+**Updates**
 
-The web version is updated at the same time. Cloudflare made a copy of the server's code in your GitHub account. Open that copy, then **Actions**, **Update the family server**, **Run workflow**. Cloudflare puts the new version online by itself. If your copy has no such action, or it is empty, first copy the file `family-server/.github/workflows/update.yml` from here into the same place there.
+A server updates itself, with the web version, once the file [`update.yml`](family-server/.github/workflows/update.yml) is in its copy on GitHub. Cloudflare leaves that file out when it makes the copy, so you add it once: the app shows how when you create a family on a server, and opens a page on GitHub where everything is filled in. After that:
+
+- Four times a day it looks for a new release. The server of this project's owner gets it first, and all others a day later.
+- The new version is checked before anything changes. If it could remove stored recipes, points to another database, is older, or is not complete, the server stays as it is and GitHub emails you.
+- Cloudflare puts it online. If that fails, the old version simply keeps running.
+- To update at once: **Actions**, **Keep the family server up to date**, **Run workflow**. To stop updates: the three dots there, **Disable workflow**.
+- `https://your-server/version` shows which version is running, and `"guarded": true` when the protection below is in place.
+
+**Why an update cannot lose recipes**
+
+- The database refuses it. Rules inside the database itself (`GUARDS` in `src/index.js`) stop any version of the server from changing or deleting a saved recipe, unless it was 30 days in the trash.
+- No release goes out before `tests/test_upgrades.py` passes. It fills a server and a computer with every release there has ever been, updates each one to the newest, one by one and in a single step, and compares everything that was stored.
+- On a computer, the first start of a new version makes a full copy first, in `App data\backups`, and compares afterwards. Anything missing is put back.
+- Cloudflare keeps 7 days of history on the free plan. To go back: `npx wrangler d1 time-travel restore family-recipes --timestamp=2026-12-30T10:00:00Z`. This also undoes everything people did since then.
 
 **Hear what people think, from phones too**
 

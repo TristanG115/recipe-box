@@ -50,15 +50,56 @@ lock = threading.RLock(); idle = 0; job = None
 def jload(p, d=None):
     try:
         with open(p, encoding='utf-8') as f: return json.load(f)
-    except (OSError, ValueError): return d
+    except ValueError:                                     # damaged, for example by a failing drive. Keep what is left of it before anything is written over it
+        try: os.path.exists(p + '.damaged') or shutil.copyfile(p, p + '.damaged')
+        except OSError: pass
+        return d
+    except OSError: return d
 def jsave(p, o):
     t = p + '.tmp'
-    with open(t, 'w', encoding='utf-8') as f: json.dump(o, f, indent=1, ensure_ascii=False)
+    with open(t, 'w', encoding='utf-8') as f: json.dump(o, f, indent=1, ensure_ascii=False); f.flush(); os.fsync(f.fileno())      # really on the drive before it takes the place of the old one
     os.replace(t, p)
 def rid(s):
     if not re.fullmatch(r'[a-z0-9]{6,40}', s or ''): raise ValueError('Bad recipe id')
     return s
 
+OURS = ('recipes', 'history', 'deleted', 'earlier versions', 'pictures', 'old files')      # folders that hold something a person made
+KEPT = ('times made.json', 'cookbooks.json', 'themes.json', 'shopping.json', 'shelf.json')
+def before_update():
+    """The first time a new version runs, and before it changes anything: a full copy of what the old one left. The newest five stay."""
+    home = APP if os.path.isdir(APP) else DATA             # the first version kept everything one folder higher
+    was = str((jload(os.path.join(home, 'settings.json'), {}) or {}).get('ran') or 'an earlier version')
+    if was == VERSION or not os.path.isdir(os.path.join(home, 'recipes')): return ''
+    F = [os.path.join(b, n) for d in OURS for b, _, N in os.walk(os.path.join(home, d)) for n in N if not n.endswith('.tmp')] + [os.path.join(home, n) for n in KEPT if os.path.exists(os.path.join(home, n))]
+    if not F: return ''
+    b = os.path.join(home, 'backups'); os.makedirs(b, exist_ok=True); z = os.path.join(b, f'before {VERSION}, from {re.sub("[^0-9a-z. ]", "", was)[:20]}.zip')
+    if os.path.exists(z): z = f'{z[:-4]}, {time.strftime("%Y-%m-%d %H.%M.%S")}.zip'      # an earlier try, or someone went back: that copy stays too
+    with zipfile.ZipFile(z + '.tmp', 'w', zipfile.ZIP_DEFLATED) as o:
+        for f in F: o.write(f, os.path.relpath(f, home).replace(os.sep, '/'), zipfile.ZIP_STORED if f.endswith('.jpg') else None)
+    with zipfile.ZipFile(z + '.tmp') as o:
+        if o.testzip(): raise OSError('The copy could not be read back.')
+    os.replace(z + '.tmp', z)
+    for x in sorted((os.path.join(b, x) for x in os.listdir(b) if x.startswith('before ') and x.endswith('.zip')), key=os.path.getmtime)[:-5]: os.remove(x)
+    return z
+def after_update(z):
+    """Compares with that copy, and puts back any recipe or picture that is missing or cannot be read."""
+    n = 0; name = os.path.basename(z)
+    with zipfile.ZipFile(os.path.join(BAK, name)) as o:
+        for x in o.namelist():
+            d, _, f = x.partition('/')
+            if d not in OURS and x not in KEPT: continue
+            p = os.path.join(APP, *x.split('/')); there = os.path.exists(p) or d == 'recipes' and os.path.exists(os.path.join(DEL, f)) or d == 'deleted' and os.path.exists(os.path.join(REC, f))
+            if there and (not p.endswith('.json') or not os.path.exists(p) or jload(p) is not None): continue
+            old = o.read(x)
+            if there:
+                try: json.loads(old)
+                except ValueError: continue                # it was already damaged before
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p + '.tmp', 'wb') as g: g.write(old)
+            os.replace(p + '.tmp', p); n += 1
+    if n:
+        with open(os.path.join(APP, 'problem.txt'), 'a', encoding='utf-8') as g: g.write(f'{time.ctime()}\nThe update to {VERSION} had lost {n} files. They were put back from {name}.\n')
+    return n
 def setup():
     if os.path.isdir(os.path.join(DATA, 'recipes')) and not os.path.isdir(APP):   # tidy the first version's layout
         os.makedirs(APP)
@@ -401,7 +442,11 @@ def family_status():
             if i in got: got[i]['fams'].append(f.id)
             else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
     return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
-            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai')}, 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai')}, 'stale': stale(C1[f.id]), 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+def stale(c):
+    """Whether the server of the person who runs it stopped getting new versions. It has three days for that."""
+    n = U.news(); num = lambda v: [int(x) for x in re.findall(r'\d+', v or '0')]
+    return bool(c.get('admin') and not c.get('folder') and 'ver' in c and num(c['ver']) < num(VERSION) and n and n[0]['date'] and (date.today() - date.fromisoformat(n[0]['date'])).days >= 3)
 def family_do(q):
     f = next((f for f in families if f.id == q.get('family')), None)
     if not f: raise ValueError('You are not in that family.')
@@ -737,12 +782,16 @@ def start():
         d = find_again()
         if not d: lost = True; return
         choose(d)
+    try: z = before_update()
+    except OSError: z = ''                                 # no room for a copy. The recipes themselves are not touched by an update
     setup(); old = os.path.join(APP, 'family.json')
     if option().get('familyLink'):                         # version 1.2 used one shared link; keep everything it had brought in
         have = {r['id'] for r in recipes()}
         for i, c in ((jload(old, {}) or {}).get('recipes') or {}).items():
             if i not in have and re.fullmatch(r'[a-z0-9]{6,40}', i): save({**Y.tidy(c['data']), 'id': i, 'created': 1})
         option(familyLink='', rejoin=True)
+    if z: after_update(z)
+    if option().get('ran') != VERSION: option(ran=VERSION)
     open_families()
     if os.path.exists(FOUND) and not job: job = S.Scan.saved(jload(FOUND, []))
 

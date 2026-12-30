@@ -17,8 +17,12 @@ def up(n=90):
     f = os.path.expanduser(r'~\Documents\Recipe Box\App data\problem.txt')
     sys.exit(f'Recipe Box is not running. Programs: {pids()}. Asked for: {hits}. {open(f).read()[-3000:] if os.path.exists(f) else "No problem was written down."}')
 subprocess.Popen([exe], env={**os.environ, 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_UPDATE_API': f'http://127.0.0.1:{h.server_port}/latest'}); up(); before = pids()
+first = urllib.request.urlopen('http://127.0.0.1:8737/hello').read().decode().split()[-1]; many = [api('save', {'title': f'Crème “{n}” 🍮', 'ingredients': [{'amount': '1 1/2', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Mix.', 'x' * n]}) for n in range(25)]; api('save', {**many[0], 'steps': ['Changed.']}); api('delete', {'id': many[1]['id']}); had = {x['id']: x for x in api('recipes')}
+def whole():
+    now = {x['id']: x for x in api('recipes')}; lost = [i for i, x in had.items() if i not in now or any(now[i].get(k) != x[k] for k in ('title', 'ingredients', 'steps'))]
+    if lost: sys.exit(f'The update lost or changed {len(lost)} recipes: {lost[:5]}')
 r = api('save', {'title': 'Keep me', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'rice'}], 'steps': ['Boil.']})
-u = api('update', {'force': True}); assert u['newer'] == '99.0.0' and u['ask'] and not u['auto'], u        # asks, unless told otherwise
+api('settings', {'updates': 'ask'}); u = api('update', {'force': True}); assert u['newer'] == '99.0.0' and u['ask'] and not u['auto'], u        # asks, unless told otherwise
 api('settings', {'updates': 'auto'}); assert api('update')['auto']
 def swap(**q):
     before = pids(); api('update/install', q)
@@ -27,7 +31,9 @@ def swap(**q):
         if pids() and not pids() & before: return up()
     sys.exit('It did not restart')
 swap()
-up(); assert '/setup.exe' in hits and any(x['id'] == r['id'] for x in api('recipes')); assert api('update', {'force': True})['auto'] is False
+up(); whole(); last = urllib.request.urlopen('http://127.0.0.1:8737/hello').read().decode().split()[-1]; Z = [f for f in os.listdir(os.path.join(api('settings')['folder'], 'App data', 'backups')) if f.startswith(f'before {last}')]
+assert first == last or Z, 'no copy was made before the update'
+assert '/setup.exe' in hits and any(x['id'] == r['id'] for x in api('recipes')); assert api('update', {'force': True})['auto'] is False
 # going back runs the older installer, and then it stays there
 assert [x['version'] for x in api('update/older')] == ['1.5.0']; swap(back='1.5.0'); assert api('settings')['updates'] == 'stay' and not api('update', {'force': True})['ask'] and any(x['id'] == r['id'] for x in api('recipes'))
-print('UPDATE WORKED', before, '->', pids())
+whole(); print('UPDATE WORKED', first, last, before, '->', pids())
