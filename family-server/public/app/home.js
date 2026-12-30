@@ -6,11 +6,13 @@ let HOMEWAIT=new Set;const HOMEPAGES=new Map;
 const homeFam=()=>fam.families?.find(f=>f.home),homeAwake=()=>fam.families?.some(f=>f.home&&Date.now()-Date.parse(f.home)<9e5);
 const BLOCKS=/^(Instagram|Facebook|Threads)$/;
 const linkRecipe=(id,url)=>({...fresh(),id,title:`Recipe from ${Post.appOf(url)||siteOf(url)}`,web:url});
-async function sendHome(url){const{id}=await api('home/new',{url});setHomed(id,1);HOMEWAIT.add(id);await api('save',Post.plain(linkRecipe(id,url)));await home();toast(homeAwake()?'The link is saved. The recipe fills itself in, in a moment.':'The link is saved. The recipe comes when your home computer is on again.');watchHome()}
+/* while a link is being written down, a recipe that is missing is one that is not there yet, not one that was deleted */
+let sending=0,sent=0;
+async function sendHome(url){sending++;try{const{id}=await api('home/new',{url});setHomed(id,1);HOMEWAIT.add(id);await api('save',Post.plain(linkRecipe(id,url)))}finally{sending--;sent++}await home();toast(homeAwake()?'The link is saved. The recipe fills itself in, in a moment.':'The link is saved. The recipe comes when your home computer is on again.');watchHome()}
 let homeBusy=false,watching=0;
 /* looks for finished ones. Returns how many are still on their way. */
-async function homework(){if(!ONWEB||homeBusy||!homeFam()||!navigator.onLine)return 0;homeBusy=true;let news=0;try{const{errands}=await api('home/list'),mine=new Map((await api('recipes')).map(r=>[r.id,r])),here=id=>mine.get(id)||fam.recipes.find(r=>r.id===id);HOMEWAIT=new Set(errands.filter(e=>e.state==='new'||e.state==='out').map(e=>e.id));
-    for(const e of errands){let r=here(e.id);const known=homed()[e.id];
+async function homework(){if(!ONWEB||homeBusy||!homeFam()||!navigator.onLine)return 0;homeBusy=true;let news=0;const s0=sent;try{const{errands}=await api('home/list'),mine=new Map((await api('recipes')).map(r=>[r.id,r])),here=id=>mine.get(id)||fam.recipes.find(r=>r.id===id);HOMEWAIT=new Set(errands.filter(e=>e.state==='new'||e.state==='out').map(e=>e.id));
+    for(const e of errands){let r=here(e.id);if(!r&&(sending||sent!==s0))continue;const known=homed()[e.id];
       if(!r&&known){await api('home/clear',{id:e.id});continue}                     // it was deleted here
       if(!r){r=await api('save',Post.plain(linkRecipe(e.id,e.url)));setHomed(e.id,1);news++}
       if(e.state==='no'){setHomed(e.id,e.why||'It could not be read.');await api('home/clear',{id:e.id});news++;continue}
