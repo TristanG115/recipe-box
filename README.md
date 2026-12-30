@@ -321,6 +321,10 @@ The same build makes `RecipeBoxStore.msix`, the package for the Microsoft Store,
 
 Only GitHub Actions builds the releases, from the code in this repository. Privacy: [PRIVACY.md](PRIVACY.md).
 
+## Say thanks
+
+Recipe Box is free, and everything in it stays free. If it helps you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/tristang115).
+
 ## License
 
 From version 1.18, Recipe Box is under the [GNU Affero General Public License, version 3](LICENSE), with the extra terms in [NOTICE](NOTICE). In plain words:

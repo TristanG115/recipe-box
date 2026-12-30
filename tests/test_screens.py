@@ -231,3 +231,6 @@ def test_any_size_and_what_there_is(page):
     # sums a kitchen can measure
     got = g.evaluate("""()=>[['1','cup',.37],['1','teaspoon',1/3],['1','tablespoon',.5],['2','cup',1/3],['1/4','cup',1/3],['5','gram',1/3],['1','pound',1/3],['1/2','teaspoon',1/4],['3','cup',1.25]].map(([a,u,m])=>{const x=measured(a,u,m);return x.amount+' '+x.unit})""")
     assert got == ['6 tablespoon', '1/4 teaspoon', '1 1/2 teaspoon', '2/3 cup', '1 1/2 tablespoon', '1 1/2 gram', '1/3 pound', '1/8 teaspoon', '3 3/4 cup']
+
+def test_saying_thanks(page):
+    g = page; home(g); g.click('[data-go=help]'); a = g.locator('a:has-text("Ko-fi")'); assert a.get_attribute('href') == 'https://ko-fi.com/tristang115' and 'noopener' in (a.get_attribute('rel') or '') and 'stays free' in g.inner_text('main'); home(g)

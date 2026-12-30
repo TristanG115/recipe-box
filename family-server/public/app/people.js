@@ -45,6 +45,6 @@ new MutationObserver(setTabs).observe(app,{childList:true});addEventListener('re
 
 /* ---- a coffee ---- */
 /* the page where people can leave a tip. Nothing is shown while this is empty. */
-const COFFEE='';
-const coffee=()=>COFFEE?`<p>Recipe Box is free, and everything in it stays free. If it helps you, you can say thanks.</p><p>${out(COFFEE,'Buy me a coffee')}</p>`:'';
+const COFFEE='https://ko-fi.com/tristang115';
+const coffee=()=>COFFEE?`<p>Recipe Box is free, and everything in it stays free. If it helps you, you can say thanks.</p><p>${out(COFFEE,'Buy me a coffee on Ko-fi')}</p>`:'';
 const about=()=>`<section class="set"><h2>About Recipe Box</h2>${coffee()}<p>Made by TristanG115. The code is open: you may use, change and share it, as long as you say clearly that it comes from Recipe Box, and share your changes the same way. ${out('https://github.com/TristanG115/recipe-box','See the code and the license')}</p></section>`;

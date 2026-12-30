@@ -2,6 +2,9 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.21.1 - 2026-12-30
+- If Recipe Box helps you, you can now say thanks with a coffee. Everything stays free. The link is under About Recipe Box in Settings and help.
+
 ## 1.21.0 - 2026-12-30
 - Share a link to an Instagram post, and the recipe fills itself in. A Linux computer at home that is always on opens the post for your family. See Read posts at home, under More on your family.
 - The link is saved right away, so you can always open the post.
