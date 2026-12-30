@@ -2,6 +2,11 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.21.2 - 2026-12-30
+- Fixed: Send feedback said it was waiting for the internet when something else was wrong. Your note is still kept and sent later.
+- If you run a server and it cannot send feedback yet, Recipe Box tells you which setting is missing.
+- Updating a server no longer removes settings typed in Cloudflare.
+
 ## 1.21.1 - 2026-12-30
 - If Recipe Box helps you, you can now say thanks with a coffee. Everything stays free. The link is under About Recipe Box in Settings and help.
 
