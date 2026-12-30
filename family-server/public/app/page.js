@@ -34,7 +34,7 @@ function showNum(x){const w=Math.floor(x+1e-9),f=x-w;if(f<.02)return String(w);i
   for(const d of[2,3,4,6,8,16])for(let n=1;n<d;n++)if(Math.abs(f-n/d)<.008)return(w?w+' ':'')+n+'/'+d;return String(Math.round(x*100)/100)}
 const times=(s,m)=>{const p=String(s).split(/\s*-\s*/).map(parseNum);return p.some(isNaN)||!s?s:p.map(x=>showNum(x*m)).join('-')};
 function batch(r,m){if(m===1)return r;const y=String(r.servings||'').match(/^(\D*)(\d[\d\s\/.]*(?:-\s*\d+)?)(.*)$/s);
-  return{...r,batch:{.5:'Half batch.',2:'Double batch.',3:'Triple batch.'}[m],servings:y?y[1]+times(y[2].trim(),m)+(/^\s/.test(y[3])||!y[3]?'':' ')+y[3]:r.servings,ingredients:r.ingredients.map(i=>({...i,amount:times(i.amount,m)}))}}
+  return{...r,batch:{.5:'Half batch.',2:'Double batch.',3:'Triple batch.'}[m]||cap(sizeSaid(m)),servings:!isSize(m)&&yieldOf(r)?String(r.servings).replace(/\d+(?:\.\d+)?/,yieldFor(yieldOf(r),m)):y?y[1]+times(y[2].trim(),m)+(/^\s/.test(y[3])||!y[3]?'':' ')+y[3]:r.servings,ingredients:r.ingredients.map(i=>({...i,...(isSize(m)?{amount:times(i.amount,m)}:measured(i.amount,i.unit,m))}))}}
 function historyText(r){const o=[];if(r.author)o.push('Recipe by '+r.author+(r.made?', '+r.made:''));else if(r.made)o.push('First made '+r.made);
   const e=(r.editors||[]).filter(x=>x.name);if(e.length)o.push('Changed by '+e.map(x=>x.name+(x.date&&e.length<5?` (${x.date})`:'')).join(', '));else if(r.updated)o.push('Last changed '+r.updated);return o.length?o.join('. ')+'.':''}
 const mineSize=k=>k.size==='custom'&&typeof opt==='function'?opt('papers').find(p=>p.w===(+k.w||5)&&p.h===(+k.h||7)):undefined;

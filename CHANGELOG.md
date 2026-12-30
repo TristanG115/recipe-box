@@ -2,6 +2,11 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.19.0 - 2026-12-30
+- Make any amount of a recipe. Press Other, beside Half and Double, and type how many you want.
+- Or say what you have, such as 1 egg, and Recipe Box works out how much you can make.
+- On a phone, the recipe list shows who made a recipe again, and the calories, if you chose to see those.
+
 ## 1.18.0 - 2026-12-30
 - Phones have a new look: more room, and buttons along the bottom for Recipes, Shopping, Add, Family and More.
 - Follow along now starts with everything to get out, then goes through the directions. Press an underlined word to see how much of it you need.

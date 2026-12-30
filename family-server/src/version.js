@@ -1,2 +1,2 @@
 // Written by tools/web.py. The updater and the app compare it.
-export const VERSION = '1.18.0';
+export const VERSION = '1.19.0';

@@ -213,3 +213,21 @@ def test_the_shopping_list_says_what_to_buy(page):
     """Nobody buys a tablespoon of vanilla. Cups and spoons are left out; several eggs, cans and pounds of meat are not."""
     got = page.evaluate("""()=>{const was=shopList;shopList=[];putOn([['1','teaspoon','vanilla extract'],['3','','large eggs'],['1','','banana'],['3','','ripe bananas, mashed'],['1/2','','onion, chopped'],['1 1/2','','lemons'],['2','can','diced tomatoes'],['2','pound','chicken thighs'],['8','ounce','pasta'],['500','gram','flour'],['3','clove','garlic, minced'],['1/2','cup','butter, melted'],['2-3','','carrots'],['1','bunch','cilantro'],['','','salt to taste']].map(([amount,unit,item])=>({amount,unit,item})));const t=shopText();shopList=was;return t.split('\\n')}""")
     assert got == ['Vanilla extract', 'Large eggs (3)', 'Banana (4)', 'Onion', 'Lemons (2)', 'Tomatoes (2 cans)', 'Chicken thighs (2 pounds)', 'Pasta (8 ounces)', 'Flour', 'Garlic', 'Butter', 'Carrots (3)', 'Cilantro (1 bunch)', 'Salt']
+
+def test_any_size_and_what_there_is(page):
+    """One more button beside Half and Double. It takes a number of cookies, or what someone has of one thing."""
+    g = page; api('save', {'title': 'Egg Cookies', 'servings': '24 cookies', 'ingredients': [{'amount': a, 'unit': u, 'item': i} for a, u, i in (('3', '', 'large eggs'), ('2 1/4', 'cup', 'flour'), ('1', 'cup', 'butter, softened'), ('1', 'teaspoon', 'vanilla'), ('250', 'gram', 'chocolate'), ('2-3', 'tablespoon', 'milk'), ('', '', 'salt'))], 'steps': ['Mix the eggs and flour.', 'Bake.']})
+    home(g); g.evaluate('home()'); g.click('.r:has-text("Egg Cookies") >> text=More'); g.click('#menu >> text=Follow along'); assert g.locator('#cm button').all_inner_texts() == ['Half', 'Regular', 'Double', 'Triple', 'Other']
+    lines = lambda: [x.replace('\n', ' ').strip() for x in g.locator('.cb [data-t^=i]').all_inner_texts()]
+    # only one egg
+    g.click('#cm >> text=Other'); assert g.input_value('#zy') == '24' and g.locator('#zu').is_hidden(); g.fill('#zh', '1'); assert g.input_value('#zy') == '8' and '1/3 of the recipe. Makes 8 cookies' in g.inner_text('#zs'); g.click('#zk')
+    assert lines() == ['1 large eggs', '3/4 cup flour', '1/3 cup butter, softened', '1/4 teaspoon vanilla', '83 grams chocolate', '2/3-1 tablespoons milk', 'salt'] and g.inner_text('#cm .on') == '1/3×' and '1/3 of the recipe' in g.inner_text('.pbar') and 'oven' in g.inner_text('.cb')
+    g.reload(); g.click('#cc') if g.locator('#cc').count() else (g.click('.r:has-text("Egg Cookies") >> text=More'), g.click('#menu >> text=Follow along'))
+    # another measure of the same kind, and a number of cookies
+    g.click('#cm [data-m=other]'); g.select_option('#zi', label='Butter'); g.fill('#zh', '1'); g.select_option('#zu', 'stick'); assert 'Makes 12 cookies' in g.inner_text('#zs') and '1 1/2 eggs' in g.inner_text('#zs')
+    g.click('#zk'); assert g.inner_text('#cm .on') == 'Half'                                                    # an ordinary size after all
+    g.click('#cm [data-m=other]'); g.fill('#zy', 'x'); assert g.locator('#zk').is_disabled(); g.fill('#zy', '36'); assert '1 1/2 times the recipe. Makes 36' in g.inner_text('#zs'); g.keyboard.press('Enter'); assert lines()[1] == '3 1/3 cups flour'
+    g.click('#cm [data-m="1"]'); assert lines()[0] == '3 large eggs'; g.click('#cx')
+    # sums a kitchen can measure
+    got = g.evaluate("""()=>[['1','cup',.37],['1','teaspoon',1/3],['1','tablespoon',.5],['2','cup',1/3],['1/4','cup',1/3],['5','gram',1/3],['1','pound',1/3],['1/2','teaspoon',1/4],['3','cup',1.25]].map(([a,u,m])=>{const x=measured(a,u,m);return x.amount+' '+x.unit})""")
+    assert got == ['6 tablespoon', '1/4 teaspoon', '1 1/2 teaspoon', '2/3 cup', '1 1/2 tablespoon', '1 1/2 gram', '1/3 pound', '1/8 teaspoon', '3 3/4 cup']

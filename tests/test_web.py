@@ -212,3 +212,13 @@ def test_someone_new_on_a_phone(iphone, browser, two, host):
 def test_letters_that_look_alike(iphone):
     got = iphone.evaluate("t=>shotWords([t.split('\\n').map((text,i)=>({text,confidence:90,bbox:{x0:0,x1:10,y0:i,y1:i+1}}))]).split('\\n')", '3 thsp honey\n1 t5p salt\n8 0z pasta\n2 Ibs beef\nl cup rice\nI/2 cup milk\nReply\nView all 212 comments\n12:05')
     assert got == ['3 tbsp honey', '1 tsp salt', '8 oz pasta', '2 lbs beef', '1 cup rice', '1/2 cup milk']
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_the_phone_list_shows_what_was_asked_for(iphone, two):
+    """Who made it, how much it makes, how long it takes and the calories, unless someone turned that off. Looking never changes a recipe."""
+    a, b, fa, fb = two; g = iphone; a.write('soup0001', 'Butter Soup', 'Melt it.', servings='4', time='20 minutes', author='Rose', ingredients=[{'amount': '1', 'unit': 'cup', 'item': 'butter'}, {'amount': '2', 'unit': 'cup', 'item': 'milk'}]); a.sync(); before = fa.box['recipes']['soup0001']['rev']
+    g.evaluate("keepOpt({listWho:true,listMakes:true,listTime:true,listCal:true}).then(syncNow).then(()=>home())"); row = '.r:has-text("Butter Soup")'; until(g, f"document.querySelector('.hm1')&&[...document.querySelectorAll('.r')].some(e=>e.innerText.includes('Butter Soup')&&e.innerText.includes('calories'))"); t = g.inner_text(row)
+    assert 'By Rose' in t and 'Serves 4' in t and '20 minutes' in t and 'calories per serving' in t and g.evaluate('document.documentElement.scrollWidth') <= 394
+    g.click(row + ' .n'); until(g, "document.querySelector('.fx')?.innerText.includes('calories')"); g.wait_for_timeout(1500); g.click('#rb')
+    g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting)"); a.sync(); assert fa.box['recipes']['soup0001']['rev'] == before
+    g.evaluate("keepOpt({listWho:false,listCal:false}).then(()=>home())"); g.wait_for_selector(row); g.wait_for_timeout(600); t = g.inner_text(row); assert 'Rose' not in t and 'calories' not in t and 'Serves 4' in t

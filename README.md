@@ -117,7 +117,7 @@ There is a web version for phones, tablets, Macs and anything else with a browse
 
 **Add it to the home screen.** On an iPhone: **Share**, then **Add to Home Screen**. On Android: the browser's menu, then **Install app**.
 
-Press a recipe to read it, then **Follow along**. First it lists everything to get out. Then it goes through the directions. Press a step when it is done, or an underlined word to see how much of it you need. It keeps a copy of everything on the phone, so it opens without a signal and sends your changes later. New versions arrive by themselves.
+Press a recipe to read it, then **Follow along**. First it lists everything to get out. Then it goes through the directions. Press a step when it is done, or an underlined word to see how much of it you need. To make another amount, press Half, Double or **Other**, where you can type a number, or say what you have, such as 1 egg. It keeps a copy of everything on the phone, so it opens without a signal and sends your changes later. New versions arrive by themselves.
 
 Each phone gets a key of its own. If one is lost, open the family on your computer, choose **Use on a phone**, and remove it from the list. A phone can invite people, but cannot delete a family or hand it over.
 
@@ -286,6 +286,7 @@ Press **Send feedback** on any screen. It goes to the person who makes this app.
 | `app/calories.py`, `app/foods.txt` | Estimates calories |
 | `app/updater.py`, `app/feedback.py` | Updates and feedback |
 | `app/web/page.js` | Print styles, sizes, fitting, numbers, half and double |
+| `app/web/sizes.js` | Any other size, or as much as there is of one thing |
 | `app/web/app.js`, `more.js`, `family.js`, `book.js` | The screens |
 
 ## Calories

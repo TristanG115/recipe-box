@@ -3,7 +3,7 @@ import hashlib, json, os, re, shutil, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); WEB = os.path.join(ROOT, 'app', 'web'); sys.path.insert(0, os.path.join(ROOT, 'app'))
 from version import VERSION
 import updater
-SCRIPTS = ['text.js', 'reader.js', 'post.js', 'online.js', 'art.js', 'page.js', 'app.js', 'kitchen.js', 'family.js', 'more.js', 'follow.js', 'people.js', 'book.js', 'theme.js', 'kit.js', 'links.js', 'save.js']
+SCRIPTS = ['text.js', 'reader.js', 'post.js', 'online.js', 'art.js', 'page.js', 'app.js', 'kitchen.js', 'family.js', 'more.js', 'sizes.js', 'follow.js', 'people.js', 'book.js', 'theme.js', 'kit.js', 'links.js', 'save.js']
 READER = ('tesseract.min.js', 'worker.min.js', 'tesseract-core-simd-lstm.wasm.js', 'eng.traineddata.gz')      # reads the words in a screenshot, on the phone itself. Only fetched when someone uses it.
 SERVER_VERSION = f"// Written by tools/web.py. The updater and the app compare it.\nexport const VERSION = '{VERSION}';\n"
 def build():
