@@ -4,6 +4,7 @@
 // Every save of a recipe is a new version, and versions are never changed.
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
+import { VERSION } from './version.js';
 import { KitchenTimer, getPage, pushKeys, pushHost, food, canNote, sendNote, makerAt, passOn, canAI, readPost, listen } from './extras.js';
 export { KitchenTimer };
 const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 6;
@@ -43,8 +44,24 @@ const TABLES = [
   `CREATE INDEX IF NOT EXISTS versions_family ON versions (family, seq)`,
   `CREATE INDEX IF NOT EXISTS cooks_family ON cooks (family, seq)`,
   `CREATE INDEX IF NOT EXISTS cooks_cook ON cooks (family, cook, seq)`];
+// The database itself refuses to lose anything, whatever a future version of this file asks for. These stay for good, so never change one: add another.
+// A recipe can only go when it has been 30 days in the trash, and a family only 30 days after someone asked. The extra day is for clocks that differ.
+const DUE = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+1 day')", LATER = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+29 days')";
+const guardOf = (name, what, when) => `CREATE TRIGGER IF NOT EXISTS ${name} BEFORE ${what} WHEN ${when} BEGIN SELECT RAISE(ABORT, 'Recipe Box keeps this'); END`;
+const closed = f => `EXISTS (SELECT 1 FROM closing c WHERE c.family = ${f} AND c.until <= ${DUE})`, binned = id => `EXISTS (SELECT 1 FROM trash t WHERE t.family = OLD.family AND t.id = ${id} AND t.until <= ${DUE})`;
+const GUARDS = [
+  ...[['versions', 'OLD.id'], ['cooks', 'OLD.recipe'], ['pictures', 'OLD.recipe']].flatMap(([t, id]) => [guardOf(`keep_${t}`, `DELETE ON ${t}`, `NOT ${binned(id)} AND NOT ${closed('OLD.family')}`), guardOf(`same_${t}`, `UPDATE ON ${t}`, '1')]),
+  guardOf('keep_families', 'DELETE ON families', `NOT ${closed('OLD.id')}`), guardOf('keep_members', 'DELETE ON members', `NOT ${closed('OLD.family')}`), guardOf('keep_shelf', 'DELETE ON shelf', `NOT ${closed('OLD.family')}`),
+  ...['trash', 'closing'].flatMap(t => [guardOf(`wait_${t}`, `INSERT ON ${t}`, `NEW.until < ${LATER}`), guardOf(`stay_${t}`, `UPDATE ON ${t}`, 'NEW.until < OLD.until')])];
 let ready;
-const prepare = db => ready ??= db.batch(TABLES.map(t => db.prepare(t))).catch(e => { ready = undefined; throw e; });
+const nameOf = s => s.match(/IF NOT EXISTS (\w+)/)[1], has = async db => new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index', 'trigger')").all()).results.map(x => x.name));
+// only ever adds what is missing. All of it goes in, or none of it.
+async function setUp(db) {
+  const have = await has(db), T = TABLES.filter(t => !have.has(nameOf(t))), G = GUARDS.filter(t => !have.has(nameOf(t)));
+  if (T.length) await db.batch(T.map(t => db.prepare(t)));
+  if (G.length) await db.batch(G.map(t => db.prepare(t))).catch(e => console.error('guards', e));      // the recipes can still be used without them; /version tells
+}
+const prepare = db => ready ??= setUp(db).catch(e => { ready = undefined; throw e; });
 
 const note = (db, family, who, what) => db.prepare('INSERT INTO events (family, at, who, what) VALUES (?1, ?2, ?3, ?4)').bind(family, now(), who, what).run();
 // the creator is whoever started the family, or whoever they handed it to; if they have left, the longest-standing owner
@@ -158,6 +175,7 @@ async function handle(req, env) {
   const url = new URL(req.url), p = url.pathname, db = env.DB, get = req.method === 'GET', post = req.method === 'POST';
   if (!env.START_CODE || env.START_CODE.length < 16) return page('<h1>Almost ready</h1><p>Add a secret named START_CODE with at least 16 characters.</p>', 503);
   if (p === '/') return page('<h1>Family recipes</h1><p>This server is running. It is private: you need an invitation from the family to get in.</p><p><a href="/app/">Open your recipes</a></p>');
+  if (p === '/version' && get) { await prepare(db); const have = await has(db); return json({ version: VERSION, guarded: GUARDS.every(g => have.has(nameOf(g))) }); }
   // opening the link only shows it; it is used up when the person joins inside the app, because chat apps open links to preview them
   const land = p.match(/^\/(join|start)\/([A-Za-z0-9_-]{12,200})\/?$/);
   if (land && get) {
@@ -251,7 +269,7 @@ async function handle(req, env) {
   const top = await creatorOf(db, F), creator = top === me.id, paused = !!await db.prepare('SELECT 1 FROM paused WHERE family = ?1').bind(F).first();
   if (get && p === '/v2/me') {
     await finishClosing(db); const c = await db.prepare('SELECT until FROM closing WHERE family = ?1').bind(F).first();
-    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) || await makerAt(env) ? 2 : 0, ai: canAI(env) });
+    return json({ family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, creator, server: SERVER, version: VERSION, mail: canMail(env), lock: !!me.admin && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) || await makerAt(env) ? 2 : 0, ai: canAI(env) });
   }
   // a few things are limited to so many a day for each person, so a stolen key could not be used to bother anyone else
   const spare = async (what, max) => { const id = `${what}:${me.id}${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };

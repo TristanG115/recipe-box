@@ -2,6 +2,12 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.17.0 - 2026-12-30
+- A family server can now keep itself up to date. If you run one, Settings and help shows how to turn that on, once.
+- The server's database now refuses to change or delete a saved recipe, unless it was 30 days in the trash.
+- Before a new version of Recipe Box runs for the first time on a computer, it makes a full copy of your recipes. Afterwards it checks that everything is still there, and puts back anything that is not.
+- If a file is damaged, for example by a failing drive, what is left of it is kept.
+
 ## 1.16.0 - 2026-12-30
 - On a computer, Recipe Box opens in its own window again, not as a page in your browser. You can change this in Settings and help.
 - If a recipe cannot be read from a link, you can keep the link and fill in the rest later. Every recipe from a link has a "See the post" link, so you can compare.

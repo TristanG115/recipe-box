@@ -12,9 +12,10 @@ concurrency: { group: 'build-${{ github.ref }}', cancel-in-progress: true }
 jobs:
   sharing:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }                           # every release there has been, to test updates from each one
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - uses: actions/setup-node@v4
@@ -79,6 +80,16 @@ jobs:
           Get-Process 'Recipe Box' | Stop-Process -Force
       - name: Make sure it can update itself
         run: python tests/windows_update.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" dist\RecipeBoxSetup.exe
+      - name: Make sure the last release updates to this one, and every recipe is still there
+        env: { GH_TOKEN: '${{ github.token }}', RECIPEBOX_NOWINDOW: '1' }
+        run: |
+          Get-Process 'Recipe Box' -ErrorAction SilentlyContinue | Stop-Process -Force
+          gh release download -p RecipeBoxSetup.exe -D last
+          if ($LASTEXITCODE) { exit 1 }
+          $p = Start-Process last\RecipeBoxSetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
+          if (-not $p.WaitForExit(180000)) { throw 'The installer did not finish' }
+          Start-Sleep 5; Get-Process 'Recipe Box' -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+          python tests/windows_update.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" dist\RecipeBoxSetup.exe
       - uses: actions/upload-artifact@v4
         with: { name: RecipeBoxSetup, path: dist/RecipeBoxSetup.exe }
       - name: Build the package for the Microsoft Store, and try it

@@ -4,12 +4,13 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); WEB = os.
 from version import VERSION
 import updater
 SCRIPTS = ['text.js', 'reader.js', 'post.js', 'online.js', 'art.js', 'page.js', 'app.js', 'kitchen.js', 'family.js', 'more.js', 'book.js', 'theme.js', 'kit.js', 'links.js', 'save.js']
+SERVER_VERSION = f"// Written by tools/web.py. The updater and the app compare it.\nexport const VERSION = '{VERSION}';\n"
 def build():
     out = {}
     def add(name, p):
         with open(p, 'rb') as f: out[name] = f.read().replace(b'\r\n', b'\n') if not p.endswith(('.woff2', '.png')) else f.read()
     for f in SCRIPTS + ['app.css', 'types.json']: add(f, os.path.join(WEB, f))
-    add('vendor/qrcode.js', os.path.join(WEB, 'vendor', 'qrcode.js')); add('foods.txt', os.path.join(ROOT, 'app', 'foods.txt'))
+    add('vendor/qrcode.js', os.path.join(WEB, 'vendor', 'qrcode.js')); add('server-update.txt', os.path.join(WEB, 'server-update.txt')); add('foods.txt', os.path.join(ROOT, 'app', 'foods.txt'))
     out['news.json'] = json.dumps(updater.news()[:12], ensure_ascii=False).encode()
     for f in sorted(os.listdir(os.path.join(WEB, 'fonts'))): add('fonts/' + f, os.path.join(WEB, 'fonts', f))
     for n in ('180', '512'): add(f'icon-{n}.png', os.path.join(WEB, f'icon-{n}.png'))
@@ -42,4 +43,5 @@ if __name__ == '__main__':
     for k, v in F.items():
         p = os.path.join(d, k); os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, 'wb') as f: f.write(v)
+    with open(os.path.join(ROOT, 'family-server', 'src', 'version.js'), 'w', encoding='utf-8', newline='\n') as f: f.write(SERVER_VERSION)
     print(len(F), 'files,', sum(map(len, F.values())) // 1024, 'KB')

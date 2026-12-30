@@ -1,0 +1,20 @@
+# Keeps this family server up to date by itself. Four times a day it looks for a new release of Recipe Box,
+# checks it, and puts it here. Cloudflare then puts it online. Recipes are not touched.
+# To do it now: open Actions, choose this, then Run workflow. To stop it: choose the three dots there, then Disable workflow.
+name: Keep the family server up to date
+on:
+  schedule: [{ cron: '23 1,7,13,19 * * *' }]
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: update }
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          read -r TAG PUBLISHED < <(gh api repos/TristanG115/recipe-box/releases/latest --jq '.tag_name + " " + .published_at')
+          git clone -q --depth 1 --branch "$TAG" https://github.com/TristanG115/recipe-box "$RUNNER_TEMP/new"
+          PUBLISHED="$PUBLISHED" node "$RUNNER_TEMP/new/family-server/tools/update.mjs" "$PWD" "$RUNNER_TEMP/new"

@@ -294,7 +294,7 @@ def test_a_second_reading(two, host):
         with pytest.raises(ValueError, match='nothing to read'): fa.ask(p, bad)
     with pytest.raises(ValueError): Y.call(host, '/v2/read', {'written': 'x'}, 'wrong-key')
 def test_a_server_can_update_itself(tmp_path):
-    y = open(os.path.join(HERE, '.github', 'workflows', 'update.yml'), encoding='utf-8').read(); assert 'workflow_dispatch' in y and all(x in y for x in ('src', 'public', 'settings.mjs'))
+    y = open(os.path.join(HERE, '.github', 'workflows', 'update.yml'), encoding='utf-8').read(); assert all(x in y for x in ('schedule:', 'workflow_dispatch', 'releases/latest', 'tools/update.mjs')) and '@main' not in y        # only ever a release, which was tested
     if not shutil.which('node'): pytest.skip('node is not installed')
     w = tmp_path / 'wrangler.jsonc'; w.write_text('{\n  "name": "ours",\n  "main": "src/index.js",\n  "d1_databases": [{ "binding": "DB", "database_name": "our-db","database_id": "1234-abcd" }]\n}\n')
     for _ in range(2): subprocess.run(['node', os.path.join(HERE, 'tools', 'settings.mjs'), str(w), os.path.join(HERE, 'wrangler.jsonc')], check=True)
@@ -304,3 +304,7 @@ def test_a_recipe_that_is_only_a_link_is_shared_too():
     r = {'title': 'Recipe from Instagram', 'web': 'https://www.instagram.com/p/x/', 'ingredients': [], 'steps': []}; assert Y.complete(r) and not Y.complete({**r, 'web': ''}) and not Y.complete({**r, 'title': ''})
     assert Y.tidy({**r, 'seen': 'https://a.example/1'})['seen'] == 'https://a.example/1' and Y.tidy({**r, 'seen': 'javascript:alert(1)'})['seen'] == ''
     assert Y.mark(r) == Y.mark({**r, 'seen': ''}) == Y.hashlib.md5(json.dumps({k: v for k, v in Y.shared(r).items() if k != 'seen' and (v or k not in Y.LATER)}, sort_keys=True).encode()).hexdigest()          # recipes from before are not all sent again
+def test_an_owner_hears_when_the_server_falls_behind(monkeypatch):
+    import app; day = lambda n: time.strftime('%Y-%m-%d', time.localtime(time.time() - n * 86400)); c = {'admin': True, 'ver': '1.2.0'}
+    monkeypatch.setattr(app.U, 'news', lambda: [{'date': day(5)}]); assert app.stale(c) and app.stale({**c, 'ver': ''}) and not app.stale({**c, 'ver': app.VERSION}) and not app.stale({**c, 'admin': False}) and not app.stale({**c, 'folder': 'x'}) and not app.stale({'admin': True})
+    monkeypatch.setattr(app.U, 'news', lambda: [{'date': day(1)}]); assert not app.stale(c)
