@@ -203,3 +203,8 @@ def test_search_looks_inside(page):
     for q in ('potato', 'Potatoes'): assert names(q) == ['Potato Soup', 'Shepherd Pie', 'Fish Supper'], q
     assert g.locator('.r .why').all_inner_texts() == ['Uses 3 large potatoes, peeled', 'In step 2'] and names('potato beef') == ['Shepherd Pie'] and names('rice') == ['Plain Rice', 'Licorice Drops']
     names('')
+
+def test_a_pasted_recipe_leaves_the_emojis_behind(page):
+    g = page; g.click('#add'); g.click('[data-way=new]'); g.click('#paste'); g.fill('#tx', '🍐 Pear Loaf 🤠\n\n1 cup flour 🌾\n2 pears 🍐\n\nMix it all 😋.\nBake for 30 minutes 🔥.\n'); g.click('#ok'); g.wait_for_selector('.title')
+    g.wait_for_function("document.querySelector('.title')?.value"); assert g.input_value('.title') == 'Pear Loaf' and not g.evaluate("/\\p{Extended_Pictographic}/u.test(JSON.stringify(cur))"), g.evaluate('JSON.stringify(cur)')
+    g.fill('.title', 'Pear Loaf 🍐'); g.click('#se'); g.wait_for_selector('.r:has-text("Pear Loaf 🍐")')          # typed by hand, so it stays

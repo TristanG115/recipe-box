@@ -2,6 +2,16 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.16.0 - 2026-12-30
+- On a computer, Recipe Box opens in its own window again, not as a page in your browser. You can change this in Settings and help.
+- If a recipe cannot be read from a link, you can keep the link and fill in the rest later. Every recipe from a link has a "See the post" link, so you can compare.
+- On a phone, you can see your family on the first screen. To invite someone, let them scan the square code with their phone.
+- Copy a link, press Add a recipe, then "Use the link I copied".
+- Phone screens have more room and larger words, and names are no longer cut off.
+- A timer on an iPhone starts with one press. There is nothing to set up first.
+- Recipes from posts keep the writer's own directions, and emojis are left out.
+- Fixed: amounts such as 1½ cups could go missing from a post.
+
 ## 1.15.0 - 2026-12-30
 - "Find old recipes" now reads cookbooks made with The Recipe Processor, an old program for DOS and Windows.
 - It searches every drive much faster and looks in the likeliest places first. A bar shows how many files are left and about how long it will take.

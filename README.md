@@ -69,7 +69,7 @@ While you follow along, press the time in a step, such as **Start 10 minutes**. 
 
 The first time on a phone, it asks what should happen when the phone is locked:
 
-- **The iPhone's own timer.** Rings like an alarm, even on silent. Apple only allows this through a Shortcut, so each iPhone sets it up once. The app shows the steps.
+- **The iPhone's own timer.** Rings like an alarm, even on silent. Apple only allows this through a Shortcut, so each iPhone sets it up once. The app shows the steps in **Settings and help**, under **When a timer is done**.
 - **A notification.** Shows up to five times until you press it. On an iPhone, Recipe Box has to be on the home screen, and the notification may be quiet.
 
 ## Shopping list

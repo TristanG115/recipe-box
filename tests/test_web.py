@@ -70,7 +70,7 @@ def test_a_phone(browser, two, host):
     # a recipe from a website, the shopping list, and a timer
     g.click('#add'); g.click('[data-way=web]'); g.fill('#wu', f"Look at this! http://{FILES['outside']}/recipe"); g.click('#wg'); until(g, "document.querySelector('.title')?.value==='Apfelkuchen'"); assert g.input_value('.ing [data-c=item]') == 'Mehl' and wide(); g.click('#se'); g.wait_for_selector('.r:has-text("Apfelkuchen")')
     g.click('.r:has-text("Apfelkuchen") >> text=More'); g.click('#menu >> text=shopping'); g.click('#kd1'); g.wait_for_selector('#shb:has-text("(3)")'); g.click('#shb'); g.fill('#kn1', '1 l Milch'); g.click('#ka1'); until(g, "document.querySelectorAll('.buyl .check').length===4"); assert wide() and g.evaluate('shopText()').split('\n')[0] == 'Mehl (200 g)'
-    assert g.locator('#kr1').count() == 1; g.click('#kc1'); g.click('[data-go=home]'); g.click('.r:has-text("Apfelkuchen") .n'); g.click('#cg'); g.click('.tb'); g.click('#dlg >> text=Skip this'); g.wait_for_selector('.cb + .tmz .tm:has-text("44:5")'); assert wide(); g.evaluate('timers[0].end=Date.now()+200'); g.wait_for_selector('#ring >> text=Apfelkuchen, step 2'); g.click('#rs1'); until(g, "!document.querySelector('#ring')&&!timers.length"); g.click('#cx')
+    assert g.locator('#kr1').count() == 1; g.click('#kc1'); g.click('[data-go=home]'); g.click('.r:has-text("Apfelkuchen") .n'); g.click('#cg'); g.click('.tb'); g.wait_for_selector('.cb + .tmz .tm:has-text("44:5")'); assert wide(); g.evaluate('timers[0].end=Date.now()+200'); g.wait_for_selector('#ring >> text=Apfelkuchen, step 2'); g.click('#rs1'); until(g, "!document.querySelector('#ring')&&!timers.length"); g.click('#cx')
     # something sent with the Share button, and a post whose words have to be pasted
     from urllib.parse import quote; g.goto(f"{host}/app/?link={quote('http://' + FILES['outside'] + '/recipe')}"); until(g, "document.querySelector('.title')?.value==='Apfelkuchen'"); assert '?' not in g.url; g.click('#se'); g.wait_for_selector('#add')
     g.click('#add'); g.click('[data-way=web]'); g.fill('#wu', f"http://{FILES['outside']}/blocked"); g.click('#wg'); g.wait_for_selector('#wt'); g.fill('#wt', 'So good! Ingredients: 2 cups oats 1/2 cup honey 1 tsp salt Instructions: 1. Mix it all. 2. Bake 20 minutes. #yum'); g.click('#wp'); g.wait_for_selector('#ings'); assert g.locator('.ing').count() == 3 and g.locator('.step').count() == 2 and 'blocked' in g.evaluate('cur.web'); g.fill('.title', 'Oat bars'); g.click('#se'); g.wait_for_selector('.r:has-text("Oat bars")'); assert wide()
@@ -129,3 +129,40 @@ def test_family_on_a_phone(browser, two, host):
     # only the link of a post, kept on the phone, reaches the computer
     g.click('#ix'); g.evaluate("webView('https://www.instagram.com/p/onlylink/')"); g.click('#wg'); g.click('#wl', timeout=30000); g.click('#se'); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting&&f.recipes.length===2)"); a.sync(); assert 'https://www.instagram.com/p/onlylink/' in {r['data']['web'] for r in fa.box['recipes'].values()}; c.close()
     c, g = on(fb); g.click('#fl button'); g.wait_for_selector('.where:has-text("Ann")'); assert not g.locator('#pv').count() and 'Ann can invite' in g.inner_text('#dlg'); c.close()
+
+@pytest.fixture
+def iphone(browser, two, host):
+    a, b, fa, fb = two; a.write('pie0001', 'Toasted Oat Chocolate Chip Pumpkin Loaf', 'Bake it for 30 minutes.'); a.sync()
+    c = browser.new_context(viewport={'width': 393, 'height': 852}, has_touch=True, is_mobile=True, user_agent=IPHONE, permissions=['clipboard-read', 'clipboard-write']); g = c.new_page(); g.set_default_timeout(10000)
+    g.goto(f"{host}/app/#device={fa.ask('/v2/devices', {})['code']}"); g.click('#i1'); g.wait_for_selector('.r'); yield g; c.close()
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_nothing_is_cut_off_on_a_phone(iphone):
+    g = iphone; I = [{'amount': '1 1/2', 'unit': 'tablespoon', 'item': x} for x in ('all-purpose flour', 'semi-sweet chocolate chips (as many as you like, really)')]
+    g.evaluate("I=>{use({...fresh(),title:'Toasted Oat Chocolate Chip Pumpkin Loaf',ingredients:I,steps:['Bake it.'],unsure:['This came from a post, so look it over.']});write()}", I)
+    cut = g.evaluate("[...document.querySelectorAll('.title,.ing input,.ing textarea')].filter(e=>e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+4).map(e=>e.value)"); assert not cut, cut
+    assert g.evaluate("document.querySelector('.ing [data-c=item]').offsetWidth") > 240 and g.evaluate("document.querySelector('.note .row span').offsetWidth") > 240 and g.evaluate('document.documentElement.scrollWidth') <= 394
+    g.fill('.title', 'Loaf'); g.press('.title', 'Enter'); assert g.input_value('.title') == 'Loaf'; g.press('.ing [data-c=item] >> nth=0', 'Enter'); assert g.locator('.ing').count() == 3
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_a_timer_needs_no_setup_on_an_iphone(iphone):
+    g = iphone; g.evaluate("startTimer(300,'Loaf, step 1')"); g.wait_for_selector('.tm:has-text("Loaf, step 1")'); assert not g.locator('#dlg[open]').count(); g.click('[data-tx]')
+    # someone who chose the iPhone's own timer, but whose Shortcut is not there
+    g.evaluate("keepOpt({ring:'clock',clockReady:true}).then(()=>startTimer(300,'Loaf, step 2'))"); g.wait_for_selector('.tm:has-text("Loaf, step 2")'); g.evaluate("document.dispatchEvent(new Event('visibilitychange',{bubbles:true}))")
+    g.wait_for_selector('#dlg >> text=Did the iPhone’s timer start?'); g.click('#dlg >> text=No, ring here'); until(g, "timers[0].way!=='clock'&&set.ring!=='clock'"); assert g.locator('.tm').count() == 1; g.click('[data-tx]')
+    # and when it did start, it does not ask again
+    g.evaluate("keepOpt({ring:'clock',clockReady:true}).then(()=>startTimer(300,'Loaf, step 3'))"); g.wait_for_selector('.tm:has-text("Loaf, step 3")'); back = "document.dispatchEvent(new Event('visibilitychange',{bubbles:true}))"; g.evaluate(back); g.click('#dlg >> text=Yes, it started')
+    until(g, 'set.clockSure'); g.click('[data-tx]'); g.evaluate("startTimer(300,'Loaf, step 4')"); g.wait_for_selector('.tm:has-text("Loaf, step 4")'); g.evaluate(back); g.wait_for_timeout(300); assert not g.locator('#dlg[open]').count()
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_the_link_someone_copied(iphone):
+    g = iphone; g.evaluate("u=>navigator.clipboard.writeText(u)", f"http://{FILES['outside']}/recipe"); g.click('#add'); assert g.locator('#dlg [data-way]').first.get_attribute('data-way') == 'copied'
+    g.click('[data-way=copied]'); until(g, "document.querySelector('.title')?.value==='Apfelkuchen'"); g.click('#se'); g.wait_for_selector('#add')
+    g.evaluate("navigator.clipboard.writeText('milk')"); g.click('#add'); g.click('[data-way=copied]'); g.wait_for_selector('#toast:has-text("not a link")'); assert g.locator('#wu').count() == 1
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_the_picture_for_the_home_screen(host, two):
+    import urllib.request as u
+    for p in ('/app/icon-180.png', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png'):
+        with u.urlopen(host + p) as r: assert r.headers['Content-Type'] == 'image/png' and len(r.read()) > 1000
+    with u.urlopen(invite(two[2])) as r: assert 'rel="apple-touch-icon" href="/app/icon-180.png"' in r.read().decode()

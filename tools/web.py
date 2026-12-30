@@ -14,7 +14,7 @@ def build():
     for f in sorted(os.listdir(os.path.join(WEB, 'fonts'))): add('fonts/' + f, os.path.join(WEB, 'fonts', f))
     for n in ('180', '512'): add(f'icon-{n}.png', os.path.join(WEB, f'icon-{n}.png'))
     out['index.html'] = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Recipe Box</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#3e5c22">'
-        '<meta name="apple-mobile-web-app-title" content="Recipe Box"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png"><link rel="manifest" href="app.webmanifest"><link rel="stylesheet" href="app.css"><style id="pagerule"></style></head><body>'
+        '<meta name="apple-mobile-web-app-title" content="Recipe Box"><link rel="apple-touch-icon" sizes="180x180" href="/app/icon-180.png"><link rel="icon" href="icon-180.png"><link rel="manifest" href="app.webmanifest"><link rel="stylesheet" href="app.css"><style id="pagerule"></style></head><body>'
         '<div id="app"></div><div id="toast" role="status" aria-live="polite"></div><div id="cook" hidden></div><div id="tour" hidden></div><dialog id="dlg"></dialog><div id="print"></div>\n' + ''.join(f'<script src="{s}"></script>' for s in SCRIPTS) + '</body></html>\n').encode()
     out['app.webmanifest'] = json.dumps({'name': 'Recipe Box', 'short_name': 'Recipe Box', 'id': '/app/', 'start_url': '/app/', 'scope': '/app/', 'display': 'standalone', 'share_target': {'action': '/app/', 'method': 'GET', 'params': {'title': 'title', 'text': 'text', 'url': 'link'}}, 'background_color': '#dde5da', 'theme_color': '#3e5c22', 'icons': [{'src': 'icon-180.png', 'sizes': '180x180', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any'}]}, indent=1).encode()
     files = sorted(f for f in out if f != 'index.html'); sig = hashlib.sha256(b''.join(out[f] for f in sorted(out))).hexdigest()[:12]
@@ -28,7 +28,8 @@ def build():
         "addEventListener('push',e=>{let d={};try{d=e.data.json()}catch{}e.waitUntil(registration.showNotification(d.title||'Time is up',{body:d.body||'',tag:d.id||'timer',renotify:true,requireInteraction:true,vibrate:[400,150,400,150,400],icon:'icon-180.png',data:d}))});\n"
         "addEventListener('notificationclick',e=>{const id=e.notification.data?.id;e.notification.close();e.waitUntil(Promise.all([id&&stop(id),clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>L[0]?L[0].focus():clients.openWindow('./'))]))});\n"
         "addEventListener('notificationclose',e=>{const id=e.notification.data?.id;if(id)e.waitUntil(stop(id))});\n").encode()
-    return {'app/' + k: v for k, v in out.items()} | {'_headers': b"""/app/*
+    # an iPhone also looks for the picture for its home screen at the top of the address
+    return {'app/' + k: v for k, v in out.items()} | {n: out['icon-180.png'] for n in ('apple-touch-icon.png', 'apple-touch-icon-precomposed.png')} | {'_headers': b"""/app/*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

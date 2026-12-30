@@ -258,3 +258,41 @@ def test_brackets_inside_brackets(read):
 def test_fancy_letters(read):
     bold = lambda s: ''.join(chr(0x1D5D4 + ord(c) - 65) if 'A' <= c <= 'Z' else chr(0x1D5EE + ord(c) - 97) if 'a' <= c <= 'z' else c for c in s)
     r = read.page.evaluate(INPOST, f'{bold("Onion Soup")}\n{bold("Ingredients")}\n4 tbsp butter\n1 onion\n3 cups broth\n{bold("Instructions")}\n{bold("Cook")}. Melt the butter and cook the onion for 4 minutes.\n{bold("Simmer")}. Stir in the broth and simmer.'); assert r['title'] == 'Onion Soup' and len(r['all']) == 3 and len(r['steps']) == 2 and r['steps'][0].startswith('Cook. Melt'), r
+NEAT = """Toasted Oat Pear Loaf 🍐
+
+Tell me who you would share it with!!
+
+Ingredients
+-3 ripe pears (the softer the better)
+-9 tbsp unsalted butter (about ~½ cup once melted)
+-1½ cups all-purpose flour
+-½ tsp salt
+-1 to 1½ cups chocolate chips
+
+Instructions:
+1. Melt the butter in a small pan. Swirl it now and then, and take it off when it’s the color of honey.
+2. Crush the pears with a fork. Beat in the butter for 1 to 2 mins.
+3. Fold in the flour, salt and chocolate chips. Bake for 60 mins.
+4. Push a knife into the middle. If it comes out wet, wait 5 more mins.
+5. Leave it in the pan for an hour. Enjoy 🤠"""
+SHORT = """NAME: Toasted Oat Pear Loaf 🍐
+ING: 3 | | ripe pears
+ING: 9 | tbsp | unsalted butter
+ING: 1 1/2 | cups | all-purpose flour
+ING: 1/2 | tsp | salt
+ING: 1-1 1/2 | cups | chocolate chips
+STEP: Brown the butter.
+STEP: Mash pears and whisk in the butter.
+STEP: Fold in the rest and bake for 60 mins."""
+def test_a_second_reading_never_loses_one_and_a_half(read):
+    """1½ was taken for 11/2, so a right amount was thrown away."""
+    r = read.page.evaluate("([w,a])=>Post.settle(null,a,{written:w})", [NEAT, SHORT]); A = {i['item']: (i['amount'], i['unit']) for i in r['ingredients']}
+    assert A['all-purpose flour'] == ('1 1/2', 'cup') and A['chocolate chips'] == ('1-1 1/2', 'cup') and not [x for x in r['unsure'] if x.startswith('Check the amount')], r
+    bad = read.page.evaluate("([w,a])=>Post.settle(null,a,{written:w})", [NEAT, SHORT.replace('ING: 1 1/2 | cups', 'ING: 5 1/2 | cups')]); assert 'Check the amount of all-purpose flour.' in bad['unsure']
+def test_a_neat_post_keeps_the_words_of_its_writer(read):
+    r = read.page.evaluate("([w,a])=>{Post.useSecond(async()=>a);return Post.best({written:w}).finally(()=>Post.useSecond(null))}", [NEAT, SHORT])
+    assert len(r['steps']) == 5 and 'color of honey' in r['steps'][0] and r['steps'][3].startswith('Push a knife'), r['steps']
+    assert [i['amount'] for i in r['ingredients']] == ['3', '9', '1 1/2', '1/2', '1-1 1/2'] and 'once melted' in r['ingredients'][1]['item'] and 'read twice' in r['unsure'][0], r
+def test_no_emojis_come_along(read):
+    r = read.page.evaluate("r=>Post.plain(r)", {'title': '🍐 Pear Loaf 🤠', 'author': 'Anna ✨', 'notes': 'So good ‼️🫶\nKitchenAid® bowl', 'intro': '', 'original': 'Loaf 🍐', 'servings': '8 slices', 'pics': [{'id': 'a'}], 'ingredients': [{'amount': '3', 'unit': '', 'item': 'pears 🍐, ripe'}], 'steps': ['1️⃣ Bake at 350°F 🔥.', 'Eat ❤️ it']})
+    assert (r['title'], r['author'], r['notes'], r['original'], r['servings']) == ('Pear Loaf', 'Anna', 'So good\nKitchenAid® bowl', 'Loaf', '8 slices') and r['ingredients'][0]['item'] == 'pears, ripe' and r['steps'] == ['Bake at 350°F.', 'Eat it'] and r['pics'] == [{'id': 'a'}], r
