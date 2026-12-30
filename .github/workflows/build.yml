@@ -89,7 +89,7 @@ jobs:
           $p = Start-Process last\RecipeBoxSetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
           if (-not $p.WaitForExit(180000)) { throw 'The installer did not finish' }
           Start-Sleep 5; Get-Process 'Recipe Box' -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
-          python tests/windows_update.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" dist\RecipeBoxSetup.exe
+          python tests/windows_update.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" dist\RecipeBoxSetup.exe 100.0.0
       - uses: actions/upload-artifact@v4
         with: { name: RecipeBoxSetup, path: dist/RecipeBoxSetup.exe }
       - name: Build the package for the Microsoft Store, and try it
