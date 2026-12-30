@@ -1,5 +1,5 @@
 """Pulls plain text out of old and new document files. Read-only."""
-import re, zipfile, html, os, io
+import re, zipfile, html, os, io, struct, threading, zlib
 import xml.etree.ElementTree as ET
 
 def decode(b):
@@ -129,3 +129,66 @@ def may_be(b, ext, clue=False):
     if ext[1] in 'hm' and ext != '.md': b = re.sub(rb'<[^>]*>', b' ', _BLOCK.sub(b'\n', re.sub(rb'\s+', b' ', b)))
     else: b = b.replace(b'\r', b'\n')
     m = _UNIT.search(b); return bool(m and _UNIT.search(b, m.end()))
+
+# ---- pictures in documents. Many people keep a screenshot or a scan of a recipe in a Word file or a PDF. ----
+SMALL = 10_000                                             # a logo or a line, not a page someone wants to read
+KIND = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.bmp': 'image/bmp', '.webp': 'image/webp'}
+_pdf = threading.Lock()                                    # the part that draws a PDF can only do one thing at a time
+def _zipped(b):
+    with zipfile.ZipFile(io.BytesIO(b)) as z:
+        size = {i.filename: i.file_size for i in z.infolist() if re.match(r'(?:word/media|xl/media|Pictures)/', i.filename) and os.path.splitext(i.filename)[1].lower() in KIND and SMALL <= i.file_size < 40_000_000}
+        got = []
+        try:                                               # in the order in which they stand on the page
+            to = {m[1]: 'word/' + m[2] for x in re.findall(r'<Relationship\b[^>]*>', z.read('word/_rels/document.xml.rels').decode('utf-8', 'replace')) if (m := re.search(r'\bId="([^"]+)".*\bTarget="([^"]+)"', x) or (n := re.search(r'\bTarget="([^"]+)".*\bId="([^"]+)"', x)) and (None, n[2], n[1]))}
+            got = [to[i] for i in re.findall(r'\br:(?:embed|id)="([^"]+)"', z.read('word/document.xml').decode('utf-8', 'replace')) if to.get(i) in size]
+        except KeyError: pass
+        got = list(dict.fromkeys(got + sorted(size, key=lambda n: [int(x) if x.isdigit() else x for x in re.split(r'(\d+)', n)]))); return [(KIND[os.path.splitext(n)[1].lower()], (lambda n=n: _member(b, n))) for n in got]
+def _member(b, n):
+    with zipfile.ZipFile(io.BytesIO(b)) as z: return z.read(n)
+def _carved(b):
+    """Old Word files keep a picture in one piece."""
+    out = []
+    for m in re.finditer(rb'\x89PNG\r\n\x1a\n|\xff\xd8\xff', b):
+        if out and m.start() < out[-1][1]: continue
+        if b[m.start()] == 0x89: e = b.find(b'IEND\xaeB`\x82', m.start()); e = e + 8 if e > 0 else -1
+        else:                                              # a small copy inside a photo ends first, so the end counts that comes before the next picture
+            n = re.compile(rb'\x89PNG\r\n\x1a\n|(?<=\xff\xd9)[\x00-\xff]{0,600}?\xff\xd8\xff').search(b, m.start() + 3); e = b.rfind(b'\xff\xd9', m.start(), n.start() + 2 if n else len(b)); e = e + 2 if e > 0 else -1
+        if e - m.start() >= SMALL: out.append((m.start(), e, 'image/png' if b[m.start()] == 0x89 else 'image/jpeg'))
+    return [(k, (lambda a=a, e=e: b[a:e])) for a, e, k in out]
+def _hexed(b):
+    return [(k, (lambda x=x: x)) for t, h in re.findall(rb'\\(pngblip|jpegblip)\b[^{}]*?[ \r\n]((?:[0-9a-fA-F]{2}|[\r\n ])+)', b) for k, x in [('image/png' if t[0] == 112 else 'image/jpeg', bytes.fromhex(h.decode()))] if len(x) >= SMALL]
+def _drawn(b, k, dots=200):
+    """A page of a PDF as a picture."""
+    import pypdfium2
+    with _pdf:
+        d = pypdfium2.PdfDocument(b)
+        try:
+            p = d[k]; w, h = p.get_size(); m = p.render(scale=min(dots / 72, 3400 / max(w, h, 1)), rev_byteorder=True, prefer_bgrx=False); w, h, step, n = m.width, m.height, m.stride, m.n_channels; px = bytes(m.buffer); m.close(); p.close()
+        finally: d.close()
+    rows = b''.join(b'\0' + px[y * step:y * step + w * n] for y in range(h)); c = lambda k, d: struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
+    return b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, {1: 0, 3: 2, 4: 6}[n], 0, 0, 0)) + c(b'IDAT', zlib.compress(rows, 1)) + c(b'IEND', b'')
+def _all(name, b):
+    ext = os.path.splitext(name)[1].lower()
+    if ext in KIND: return [(KIND[ext], lambda: b)]
+    if ext == '.pdf':
+        import pypdfium2
+        with _pdf:
+            d = pypdfium2.PdfDocument(b); n = len(d); d.close()
+        return [('image/png', (lambda k=k: _drawn(b, k))) for k in range(min(n, 12))]
+    if b[:5] == b'{\\rtf': return _hexed(b)
+    if b[:2] == b'PK': return _zipped(b)
+    return _carved(b) if ext in ('.doc', '.dot', '.wps') else []
+def pictures(name, b):
+    """How many pictures there are to look at."""
+    try: return len(_all(name, b))
+    except Exception: return 0
+def picture(name, b, k):
+    L = _all(name, b)
+    if not 0 <= k < len(L): raise ValueError('That picture is not there.')
+    return L[k][0], L[k][1]()
+def blind(text):
+    """Nothing to read: no letters, or signs that stand for letters nobody can look up."""
+    t = re.sub(r'\s', '', text); a = sum(c.isalpha() for c in t); return a < 40 or a < len(t) * .4
+def mess(text):
+    """Which part of the words a scanner got wrong, such as gar/it' or 2tablespoons. 0 is none."""
+    W = re.findall(r'\S+', text); return sum(bool(re.search(r"[a-z][A-Z]|[a-z][!|«»\\{}\[\]]\w|[a-z]\d[a-z]|\d[a-z]{4,}|[a-z]/[a-z]{1,3}'|',[A-Z]|\w['’](?!(?:s|t|d|m|ll|re|ve|n)\b)[A-Za-z]{2}", w) and '://' not in w) for w in W) / (len(W) or 1)

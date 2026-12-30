@@ -176,6 +176,12 @@ def score(text):
     dense = n / max(1, len(lines))
     return min(n, 8) + min(v, 5) + extra if (dense > .03 and v >= 2) else 0
 
+def credits(r, lines):
+    """The directions of an old program. Some lines in them say who the recipe is from, and those go to their own place."""
+    import who
+    was = split_steps(lines); L, got = who.take(lines, r['title'] if r['title'] != 'Untitled recipe' else ''); w = r.setdefault('was', [r['title'].lower(), r['ingredients'], []]); w[2] = w[2] + was
+    who.fill(r, got); r['steps'] = r['steps'] + split_steps(L)
+
 # ---- old recipe programs ---------------------------------------------------
 def parse_mxp(text):
     out = []
@@ -187,6 +193,8 @@ def parse_mxp(text):
         while i < len(lines) and not re.match(r'^\s*-{4,}\s+-{4,}', lines[i]):
             m = re.match(r'(?i)^\s*serving size\s*:\s*(\d+)', lines[i])
             if m: r['servings'] = m[1]
+            m = re.match(r'(?i)^\s*recipe by\s*:\s*(\S.*)', lines[i])
+            if m: r['author'] = m[1].strip()
             m = re.match(r'(?i)^\s*categories\s*:\s*(.+)', lines[i])
             if m: r['category'] = re.split(r'\s{2,}', m[1].strip())[0]
             i += 1
@@ -199,11 +207,11 @@ def parse_mxp(text):
             i += 1
         body = '\n'.join(lines[i:])
         body = re.split(r'(?m)^\s*(?:- ){5,}-?\s*$', body)
-        rest = '\n'.join(body[1:]); r['steps'] = split_steps(body[0].split('\n'))
+        rest = '\n'.join(body[1:]); credits(r, body[0].split('\n'))
         m = re.search(r'(?is)(per serving.*?)(?:\n\s*\n|$)', rest)
         if m: r['nutrition'] = re.sub(r'\s+', ' ', m[1]).strip()
         m = re.search(r'(?is)NOTES?\s*:\s*(.*?)(?:\n\s*\n|$)', rest)
-        if m: r['notes'] = re.sub(r'\s+', ' ', m[1]).strip()
+        if m: r['notes'] = '\n'.join(x for x in (r['notes'], re.sub(r'\s+', ' ', m[1]).strip()) if x)
         out.append(r)
     return out
 
@@ -216,15 +224,15 @@ def parse_mx2(text):
     out = []
     tx = lambda e: re.sub(r'[ \t]+', ' ', ''.join(e.itertext())).strip() if e is not None else ''
     for e in root.iter('RcpE'):
-        r = blank(nice(e.get('name') or '') or 'Untitled recipe')
+        r = blank(nice(e.get('name') or '') or 'Untitled recipe'); r['author'] = (e.get('author') or '').strip()
         s = e.find('Serv'); r['servings'] = s.get('qty', '') if s is not None else ''
         c = e.find('.//CatT'); r['category'] = tx(c)
         for g in e.iter('IngR'):
             p = tx(g.find('IPrp')); u = (g.get('unit') or '').strip()
             r['ingredients'].append({'amount': fracs(g.get('qty') or '').strip(), 'unit': unit_of(u) or u if u else '',
                                      'item': (g.get('name') or '').strip() + (', ' + p if p else '')})
-        for d in e.iter('DirT'): r['steps'] += split_steps(tx(d).split('\n'))
-        r['notes'] = tx(e.find('Note'))
+        for d in e.iter('DirT'): credits(r, tx(d).split('\n'))
+        r['notes'] = '\n'.join(x for x in (tx(e.find('Note')), r['notes']) if x); r['raw'] = as_text(r)
         out.append(r)
     return out
 
@@ -253,7 +261,7 @@ def parse_mmf(text):
                     else: col.append({'amount': m[1].strip(), 'unit': LOOK.get(m[2].strip(), '') if m[1].strip() or m[2] != 'ea' else '', 'item': it.replace(';', ',')})
             if got: started = True
             elif l.strip() or steps: steps.append(l)
-        r['ingredients'] = left + right; r['steps'] = split_steps(steps); out.append(r)
+        r['ingredients'] = left + right; credits(r, steps); out.append(r)
     return out
 
 def loose(t):
@@ -262,6 +270,7 @@ def loose(t):
 def split_recipes(text):
     """One document can hold many recipes. A new one starts at a short title line that sits
     after some directions and just before another block of ingredients."""
+    import who
     L = [l.strip() for l in text.replace('\r\n', '\n').replace('\r', '\n').replace('\x0c', '\n\n').split('\n')]
     cuts = []; seen = steps = False; i = 0
     while i < len(L):
@@ -274,7 +283,7 @@ def split_recipes(text):
                     s = L[k]
                     if s and (s.endswith(('.', '!')) or len(s) > 60): break
                     if (s and not L[k - 1] and not s.endswith((':', ',')) and not HEAD_ING.match(s) and not HEAD_DIR.match(s)
-                        and not re.match(r'(?i)(for the|serves|servings?|yield|makes|note|prep|cook time|categor|from\b)', s) and re.search('[A-Za-z]{3}', s)): best = k
+                        and not re.match(r'(?i)(for the|serves|servings?|yield|makes|note|prep|cook time|categor|from\b)', s) and re.search('[A-Za-z]{3}', s) and not who.credit(s) and not who.bare(s)): best = k
                     k -= 1
                 if best is not None: cuts.append(best); steps = False
             seen = True
@@ -283,8 +292,25 @@ def split_recipes(text):
     e = [0] + cuts + [len(L)]
     return ['\n'.join(L[a:b]) for a, b in zip(e, e[1:])]
 
-def parse_any(text, name='', clue=False):
-    """All recipes found in one file's text."""
+def as_text(r, more=()):
+    """A recipe out of a file that people cannot read themselves, written out."""
+    return '\n'.join([r['title'], *more, *([f"Servings: {r['servings']}"] if r['servings'] else []), *([f"From: {r['author']}"] if r['author'] else []), '', *(' '.join(x for x in (i['amount'], i['unit'], i['item']) if x) for i in r['ingredients']), '', *r['steps'], *([r['notes']] if r['notes'] else [])])
+def within(L):
+    """parse_text, but every line between the headings Ingredients and Directions is an ingredient, also a long one."""
+    a = next((k for k, l in enumerate(L) if HEAD_ING.match(l)), None); b = next((k for k, l in enumerate(L) if HEAD_DIR.match(l)), None); held = {}; said = []
+    if a is None: return parse_text('\n'.join(L))
+    if b is None or b < a: b = next((k for k, l in enumerate(L[a + 1:], a + 1) if l.strip().endswith(':') or VERBS.match(l.strip())), a)
+    L = list(L)
+    for k in range(a + 1, b):
+        s = fracs(L[k].strip()); u = s
+        if len(s) >= 60 and s.endswith(('.', '!')) and not re.match(r'[\d(]', s) and not VERBS.match(s): said.append(s); L[k] = ''; continue      # a remark, not something to buy
+        if s and len(s) < 320 and not re.match(r'\d+[.)]\s', s) and not NUTR.match(s) and not HEAD_NOTE.match(s) and (not is_ingredient(s) and (len(s) >= 60 and re.match(r'\d', s) or VERBS.match(s) and not s.endswith('.'))): L[k] = f'1 zq{k}zq'; held[f'zq{k}zq'] = u
+    r = parse_text('\n'.join(L)); r['ingredients'] = [parse_line(held[i['item']]) if i['item'] in held else i for i in r['ingredients']]; r['notes'] = '\n'.join(x for x in [r['notes']] + said if x); return r
+def norm_(s): return re.sub(r'\W', '', s).lower()
+def lined(text): return text.replace('\r\n', '\n').replace('\r', '\n').replace('\x0c', '\n\n')
+def parse_any(text, name='', clue=False, full=False, one=False):
+    """All recipes found in one file's text. full: also what the older reader made of it (was), and where it stands in the file (lines, raw)."""
+    import who
     if re.search(r'(?i)Exported from\s+MasterCook', text): got = parse_mxp(text)
     elif '<RcpE' in text: got = parse_mx2(text)
     elif 'Created by The Recipe Processor' in text and re.search('(?i)<td', text):
@@ -292,11 +318,24 @@ def parse_any(text, name='', clue=False):
         got = oldprogram.page(text)
     elif MMF.search(text): got = parse_mmf(text)
     else:
-        got = []; parts = split_recipes(text)
+        got = []; parts = split_recipes(text); at = 0; parts = ['\n'.join(parts)] if one else parts; file = who.named(name) if name else ''
         for t in parts:
-            n = score(t)
+            a = at; at += t.count('\n') + 1; n = score(t); L = t.split('\n')
+            if n < 5 and len(t) < 5000:
+                T = who.tidy(L); both = any(HEAD_ING.match(l) for l in T) and any(HEAD_DIR.match(l) for l in T); T = '\n'.join(T); k = sum(1 for l in T.split('\n') if is_ingredient(l) and parse_line(l)['unit']); n = max(n, score(T), 4 if k > 3 and k / len([l for l in L if l.strip()]) > .3 and (clue or VERBS.search(T)) or both and k > 1 else 0)
             if n < 5 and not (n >= 3 or clue and (n or loose(t))): continue
-            r = parse_text(t); r['sure'] = n >= 5
-            if name and len(parts) == 1 and (r['title'] == 'Untitled recipe' or n < 5): r['title'] = nice(re.sub(r'[_\-]+', ' ', name))
-            got.append(r)
-    return [sort_type(r) for r in got if r['ingredients'] or r['steps']]
+            old = parse_text(t); swap = name and len(parts) == 1; o = old['title']
+            if swap and (o == 'Untitled recipe' or n < 5): o = nice(re.sub(r'[_\-]+', ' ', name))
+            C, more = who.take(L); r = within(who.tidy(C)); T = r['title']; own = n >= 3 and next((norm_(l) for l in C if l.strip()), 0) == norm_(T)      # the first line of the page
+            if swap and file and (T == 'Untitled recipe' or n < 5 and not own or who.bare(T) and not who.bare(file)):
+                if who.bare(T) and not more['author']: more['author'] = who.bare(T)
+                r['title'], w = who.of_title(file); more['title'] = ''; more['author'] = more['author'] or w
+            elif swap and not more['author']: more['author'] = who.of_title(file)[1] if file else ''
+            # a short direction above the ingredients is easy to take for a title that was not needed
+            top = next((k for k, l in enumerate(C) if is_ingredient(fracs(l.strip()))), 0); said = ' '.join(r['steps']); r['steps'][0:0] = [s for s in (l.strip() for l in C[:top]) if s.endswith('.') and len(s) <= 25 and VERBS.match(s) and s not in said]
+            who.fill(r, more); r['steps'] = [s for s in r['steps'] if norm_(s) != norm_(r['title'])]; r['sure'] = n >= 5; r['was'] = [o.lower(), old['ingredients'], old['steps']]; r['lines'] = [a, at]; got.append(r)
+    got = [sort_type(r) for r in got if r['ingredients'] or r['steps']]
+    for r in got:
+        if not full:
+            for k in ('was', 'lines', 'raw'): r.pop(k, None)
+    return got

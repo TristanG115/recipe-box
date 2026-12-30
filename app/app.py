@@ -567,7 +567,7 @@ def bring_in(raw, name):
 
 def decide(n, status, recipe=None):
     f = job.found[int(n)]; no = set(jload(REJ, []))
-    if recipe: f['recipe'] = recipe; f['title'] = recipe.get('title') or f['title']
+    if recipe: f['recipe'] = recipe; f['title'] = recipe.get('title') or f['title']; f['poor'] = False
     if status == 'accepted' and f['status'] != 'accepted':
         if not f.get('recipe'): raise ValueError('Preview this one first so it can be read.')
         f['recipeId'] = save({**f['recipe'], 'found': f['hash'], 'source': f['path'], 'created': int(time.time()), 'to': default_to()})['id']
@@ -576,6 +576,14 @@ def decide(n, status, recipe=None):
         if os.path.exists(os.path.join(REC, p)): gone(jload(os.path.join(REC, p))); os.replace(os.path.join(REC, p), os.path.join(DEL, p))
     (no.add if status == 'rejected' else no.discard)(f['hash'])
     f['status'] = status; jsave(REJ, sorted(no)); jsave(FOUND, job.found); return {'recipeId': f.get('recipeId')}
+
+def late():
+    """Recipes that were accepted before, and what is missing in them that Recipe Box now saw in the file."""
+    out = []
+    for r in recipes():
+        new = {k: v for k, v in (getattr(job, 'late', {}).get(r.get('found')) or {}).items() if not str(r.get(k) or '').strip()} if r.get('found') else {}
+        if new: out.append({'id': r['id'], 'title': r['title'], **new})
+    return out
 
 def api(path, q):
     global job
@@ -712,7 +720,18 @@ def api(path, q):
         job = None
         if os.path.exists(FOUND): os.remove(FOUND)
         return {}
-    if path == 'scan': return job.state(int(q.get('since', 0))) if job else {'running': False, 'files': 0, 'total': 0, 'found': []}
+    if path == 'scan': return {**job.state(int(q.get('since', 0))), 'late': len(late()) if not job.running else 0} if job else {'running': False, 'files': 0, 'total': 0, 'shown': 0, 'late': 0, 'found': []}
+    if path == 'scan/original': return job.original(job.found[int(q['id'])])
+    if path == 'scan/read':                                # the words in a picture, read on the screen
+        f = job.learn(job.found[int(q['id'])], str(q.get('text') or '')[:200_000], str(q.get('title') or ''), q.get('post')); jsave(FOUND, job.found); return f
+    if path == 'scan/late':
+        if 'ids' not in q: return late()
+        n = 0
+        with lock:
+            for x in late():
+                r = next((r for r in recipes() if r['id'] == x['id']), None) if x['id'] in q['ids'] else None
+                if r: save({**r, **{k: x[k] for k in ('author', 'made') if k in x}}); n += 1
+        return {'done': n}
     if path == 'decide': return decide(q['id'], q['status'], q.get('recipe'))
     if path == 'show':                                     # point to the original in File Explorer
         what = q.get('what'); pick = None                  # pick: the file to highlight inside its folder
@@ -754,9 +773,10 @@ class H(BaseHTTPRequestHandler):
         m = re.fullmatch(r'/pages/([0-9a-f]{32})', u)
         if m and m[1] in pages: return s.out(200, pages[m[1]], 'text/html; charset=utf-8')
         if u == '/hello': return s.out(200, b'recipe-box ' + VERSION.encode())
-        m = re.fullmatch(r'/found/(\d+)', u)
-        if m and job and int(m[1]) < len(job.found) and job.found[int(m[1])]['type'] == 'picture':
-            f = job.found[int(m[1])]['path']; return s.file(os.path.dirname(f), os.path.basename(f))
+        m = re.fullmatch(r'/found/(\d+)(?:/(\d+))?', u)
+        if m:
+            try: kind, b = job.picture(job.found[int(m[1])], int(m[2] or 0)); return s.out(200, b, kind)
+            except Exception: return s.out(404, b'{}')
         s.file(WEB, u.lstrip('/'))
     def do_POST(s):
         global idle, active

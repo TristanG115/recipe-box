@@ -74,7 +74,7 @@ def test_filters(page):
     g.select_option('[data-s1=time]', '30'); assert names() == ['Plain Rice']; g.click('#fcl'); g.click('#ff')
 
 def test_find_old_recipes(page):
-    g = page; g.click('#add'); g.click('[data-way=find]'); g.click('#st'); g.wait_for_selector('.fr:has-text("Beef Stew")'); g.click('.fr [data-a=preview]'); assert 'Beef Stew' in g.inner_text('.ppage'); g.click('#pa'); g.wait_for_function("document.querySelector('#tb').innerText.includes('Accepted (1)')")
+    g = page; g.click('#add'); g.click('[data-way=find]'); g.click('#st'); g.wait_for_selector('.fr:has-text("Beef Stew")'); g.click('.fr [data-a=preview]'); g.wait_for_selector('.cmp .got [data-k=title]'); assert g.input_value('.cmp .got [data-k=title]') == 'Beef Stew' and 'Beef Stew' in g.inner_text('.cmp .orig'); g.click('#pa'); g.wait_for_function("document.querySelector('#tb').innerText.includes('Accepted (1)')")
     g.keyboard.press('Escape'); home(g); g.wait_for_selector('.r:has-text("Beef Stew")')
 
 def test_it_shows_how_much_is_left_to_look_at(page):
