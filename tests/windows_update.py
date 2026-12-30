@@ -24,8 +24,18 @@ def whole():
 r = api('save', {'title': 'Keep me', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'rice'}], 'steps': ['Boil.']})
 api('settings', {'updates': 'ask'}); u = api('update', {'force': True}); assert u['newer'] == NEW and u['ask'] and not u['auto'], u        # asks, unless told otherwise
 api('settings', {'updates': 'auto'}); assert api('update')['auto']
+held = []
+def scanner():
+    """What a virus scanner does: it opens a file the moment it is new. The program must not be started before it is done."""
+    p = os.path.join(os.path.dirname(exe), '_internal', 'python312.dll'); end = time.time() + 60
+    while os.path.exists(p) and time.time() < end: time.sleep(.005)
+    while time.time() < end:
+        try:
+            with open(p, 'r+b'): held.append(1); time.sleep(4)
+            return
+        except OSError: time.sleep(.005)
 def swap(**q):
-    before = pids(); api('update/install', q)
+    before = pids(); threading.Thread(target=scanner, daemon=True).start(); api('update/install', q)
     for _ in range(90):
         time.sleep(1)
         if pids() and not pids() & before: return up()
@@ -36,4 +46,5 @@ assert first == last or Z, 'no copy was made before the update'
 assert '/setup.exe' in hits and any(x['id'] == r['id'] for x in api('recipes')); assert api('update', {'force': True})['auto'] is False
 # going back runs the older installer, and then it stays there
 assert [x['version'] for x in api('update/older')] == ['1.5.0']; swap(back='1.5.0'); assert api('settings')['updates'] == 'stay' and not api('update', {'force': True})['ask'] and any(x['id'] == r['id'] for x in api('recipes'))
+assert held, 'the test did not get hold of the file'
 whole(); print('UPDATE WORKED', first, last, before, '->', pids())

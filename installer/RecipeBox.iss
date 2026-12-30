@@ -56,9 +56,44 @@ Root: HKCU; Subkey: "Software\Classes\recipebox\shell\open\command"; ValueType: 
 
 [Run]
 Filename: "{app}\Recipe Box.exe"; Description: "Open Recipe Box now"; Flags: postinstall nowait skipifsilent
-Filename: "{app}\Recipe Box.exe"; Parameters: "--updated"; Flags: nowait; Check: WizardSilent
+Filename: "{app}\Recipe Box.exe"; Parameters: "--updated"; Flags: nowait; Check: ReadyAgain
 
 [Code]
+// A virus scanner reads new files as soon as they are written. A program that starts at that moment cannot load them and shows an error.
+// So this waits until nobody has them open, and then until that stays so for a second. It gives up after a minute.
+function Free(Name: String): Boolean;
+var F: TFileStream;
+begin
+  Result := True;
+  if not FileExists(Name) then exit;
+  try F := TFileStream.Create(Name, fmOpenRead or fmShareExclusive); F.Free; except Result := False; end;
+end;
+function AllFree(): Boolean;
+var R: TFindRec; D: String;
+begin
+  D := ExpandConstant('{app}\');
+  Result := Free(D + 'Recipe Box.exe');
+  if Result and FindFirst(D + '_internal\*', R) then
+    try
+      repeat
+        if (Pos('.dll', Lowercase(R.Name)) > 0) or (Pos('.pyd', Lowercase(R.Name)) > 0) or (Pos('.zip', Lowercase(R.Name)) > 0) then Result := Free(D + '_internal\' + R.Name);
+      until not Result or not FindNext(R);
+    finally FindClose(R); end;
+end;
+function ReadyAgain(): Boolean;
+var N, Good: Integer;
+begin
+  Result := WizardSilent;
+  if not Result then exit;
+  Good := 0;
+  for N := 1 to 240 do begin
+    if AllFree() then Good := Good + 1 else Good := 0;
+    if Good >= 5 then break;
+    Sleep(250);
+  end;
+  Log('Waited for other programs: ' + IntToStr(N) + ' quarter seconds');
+end;
+
 // the app keeps a note of the folder if someone has moved their recipes
 function RecipesAre(): String;
 begin

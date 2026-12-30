@@ -208,3 +208,8 @@ def test_a_pasted_recipe_leaves_the_emojis_behind(page):
     g = page; g.click('#add'); g.click('[data-way=new]'); g.click('#paste'); g.fill('#tx', '🍐 Pear Loaf 🤠\n\n1 cup flour 🌾\n2 pears 🍐\n\nMix it all 😋.\nBake for 30 minutes 🔥.\n'); g.click('#ok'); g.wait_for_selector('.title')
     g.wait_for_function("document.querySelector('.title')?.value"); assert g.input_value('.title') == 'Pear Loaf' and not g.evaluate("/\\p{Extended_Pictographic}/u.test(JSON.stringify(cur))"), g.evaluate('JSON.stringify(cur)')
     g.fill('.title', 'Pear Loaf 🍐'); g.click('#se'); g.wait_for_selector('.r:has-text("Pear Loaf 🍐")')          # typed by hand, so it stays
+
+def test_the_shopping_list_says_what_to_buy(page):
+    """Nobody buys a tablespoon of vanilla. Cups and spoons are left out; several eggs, cans and pounds of meat are not."""
+    got = page.evaluate("""()=>{const was=shopList;shopList=[];putOn([['1','teaspoon','vanilla extract'],['3','','large eggs'],['1','','banana'],['3','','ripe bananas, mashed'],['1/2','','onion, chopped'],['1 1/2','','lemons'],['2','can','diced tomatoes'],['2','pound','chicken thighs'],['8','ounce','pasta'],['500','gram','flour'],['3','clove','garlic, minced'],['1/2','cup','butter, melted'],['2-3','','carrots'],['1','bunch','cilantro'],['','','salt to taste']].map(([amount,unit,item])=>({amount,unit,item})));const t=shopText();shopList=was;return t.split('\\n')}""")
+    assert got == ['Vanilla extract', 'Large eggs (3)', 'Banana (4)', 'Onion', 'Lemons (2)', 'Tomatoes (2 cans)', 'Chicken thighs (2 pounds)', 'Pasta (8 ounces)', 'Flour', 'Garlic', 'Butter', 'Carrots (3)', 'Cilantro (1 bunch)', 'Salt']

@@ -10,7 +10,9 @@ Plain words, one line each. The app shows these after an update.
 - Everyone has a name, and no two people in a family can have the same one. You stay the same person on all your devices, even with a new name.
 - Recipes show who wrote them down.
 - If Instagram or another app will not show its post, choose screenshots of it. Recipe Box reads the words on your own device.
-- On an iPhone, ingredients can go straight to Reminders. The steps to set that up, and the timer, now match what you see.
+- On an iPhone, ingredients go straight to your grocery list in Reminders, a shared one too. The iPhone's own timer is added with one press.
+- Shopping lists say what to buy: 3 eggs or 2 cans, but no longer a teaspoon of vanilla.
+- Fixed: once in a while, Recipe Box showed an error instead of opening after an update.
 - If you run a server, My server shows how full it is and how many people use it, on your phone too.
 - Recipe Box has a new license. It is still free and open, and copies of it have to say where they come from.
 
