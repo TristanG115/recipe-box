@@ -207,3 +207,8 @@ def test_someone_new_on_a_phone(iphone, browser, two, host):
     c3 = new(); n = c3.new_page(); n.set_default_timeout(15000); n.goto(invite(fa)); n.fill('#mn', 'Bonnie'); n.click('#i2'); n.click('#sn1'); n.wait_for_selector('progress'); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>f.families[0].asks.length===1)"); g.evaluate('syncNow().then(()=>home())'); g.click('[data-y="0"]'); n.wait_for_selector('text=The answer was no', timeout=20000); assert not n.locator('.r').count()
     for x in (c, c2, c3): x.close()
     assert not bad, bad
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_letters_that_look_alike(iphone):
+    got = iphone.evaluate("t=>shotWords([t.split('\\n').map((text,i)=>({text,confidence:90,bbox:{x0:0,x1:10,y0:i,y1:i+1}}))]).split('\\n')", '3 thsp honey\n1 t5p salt\n8 0z pasta\n2 Ibs beef\nl cup rice\nI/2 cup milk\nReply\nView all 212 comments\n12:05')
+    assert got == ['3 tbsp honey', '1 tsp salt', '8 oz pasta', '2 lbs beef', '1 cup rice', '1/2 cup milk']
