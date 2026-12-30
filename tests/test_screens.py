@@ -162,6 +162,11 @@ def test_cookbook_prints_only_what_changed(page):
     g.check('[data-kp=story]'); g.check('#k2'); g.wait_for_function("document.querySelector('#kw').innerText.includes('Look different now')"); p = go(); assert len(p) % 2 == 0 and any('The story of Zucchini Bread' in x for x in p)
     g.click('#kx'); g.wait_for_selector('.r'); home(g)
 
+def test_a_slow_screen_never_covers_the_next_one(page):
+    """Someone presses Cookbooks while the list is still loading, or the other way round."""
+    late = "async([a,b,want])=>{const real=api;let n=0;api=async(p,q)=>{const wait=n++<3,r=await real(p,q);if(wait)await new Promise(k=>setTimeout(k,500));return r};try{const x=window.nav0[a]();await new Promise(k=>setTimeout(k,20));await window.nav0[b]();await x;return!!document.querySelector(want)}finally{api=real}}"
+    page.evaluate('window.nav0=nav'); home(page)
+    for a, b, want in (('home', 'book', '#bn1'), ('book', 'home', '#add'), ('home', 'help', '#sc'), ('help', 'home', '#add')): assert page.evaluate(late, [a, b, want]), (a, b)
 def test_make_your_own_style(page, tmp_path):
     g = page; home(g); g.click('.r >> text=Open'); g.click('#tp'); g.click('.styles [data-s=garden]'); g.click('#ty'); g.fill('#tn', 'Ours'); g.click('#a1'); g.click('[data-dd=cupcake]'); g.wait_for_selector('.hnd.on')
     x = lambda: g.evaluate("(()=>{const r=document.querySelector('.hnd.on').getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()"); a = x(); g.mouse.move(*a); g.mouse.down(); g.mouse.move(a[0] - 60, a[1] - 90, steps=4); g.mouse.up(); b = x(); assert abs(a[0] - 60 - b[0]) < 3 and abs(a[1] - 90 - b[1]) < 3

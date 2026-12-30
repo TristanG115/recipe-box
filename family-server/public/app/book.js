@@ -21,7 +21,7 @@ function bookNews(b){const R=bookRecipes(b).sort(byType),here=new Set(R.map(r=>r
 function bookLine(b){const N=bookNews(b),n=(L,w)=>L.length?`${L.length} ${w}`:'';if(N.first)return'Not printed yet.';const w=[n(N.fresh,'new'),n(N.changed,'changed'),n(N.look,'look different now'),n(N.out,'to take out')].filter(Boolean);return`Last printed ${when(b.at)}. ${w.length?w.join(', ')+'.':'Nothing to print.'}`}
 
 /* ---- the list of books ---- */
-const bookView=guard(async()=>{view='book';const[A,F,L,B]=await Promise.all([api('recipes'),api('family'),api('cooks'),api('books')]);all=A;fam=F;log=L;
+const bookView=guard(async()=>{view='book';const[A,F,L,B]=await Promise.all([api('recipes'),api('family'),api('cooks'),api('books')]);if(view!=='book')return;all=A;fam=F;log=L;
   app.innerHTML=bar('Cookbooks')+`<main style="max-width:1000px"><div class="row hd"><h1 class="grow">Cookbooks</h1><button class="go big" id="bn1">Make a cookbook</button></div><p style="margin-top:12px">Print your recipes once and keep them in a binder. When you add or change some, Recipe Box prints only those pages and tells you where they go.</p>
   <div class="list">${B.map(b=>`<div class="r"><button class="n" data-b="${b.id}"><span class="nm">${esc(b.name||b.title)}</span><span class="who"><span>${bookRecipes(b).length} recipes. ${esc(bookLine(b))}</span></span></button><button data-b="${b.id}">Open</button><button data-bm="${b.id}" aria-haspopup="menu">More</button></div>`).join('')||'<p class="empty">None yet. You can make one for yourself, and others to give to people.</p>'}</div></main>`;
   lookNow();$('#bn1').onclick=()=>bookEdit(newBook());

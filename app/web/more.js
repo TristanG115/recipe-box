@@ -37,7 +37,7 @@ const doUpdate=guard(async u=>{await flush();view='update';app.innerHTML=`<heade
   toast('The update is taking a while. Close this window and open Recipe Box from the desktop.')});
 
 /* ---- settings ---- */
-const settingsView=guard(async()=>{view='help';set=await api('settings');fam=await api('family');const P=await api('places');
+const settingsView=guard(async()=>{view='help';set=await api('settings');fam=await api('family');const P=await api('places');if(view!=='help')return;
   const box=(k,t,h='')=>`<label class="check"><input type="checkbox" data-opt="${k}" ${opt(k)?'checked':''}><span>${t}${h?`<br><span class="hint">${h}</span>`:''}</span></label>`;
   app.innerHTML=bar('Settings and help')+`<main style="max-width:980px"><div class="sheet">
   <section class="set"><h2>Size of everything on the screen</h2><span class="seg" id="sc">${[[.85,'Small'],[1,'Regular'],[1.15,'Large'],[1.3,'Larger'],[1.5,'Largest']].map(([v,n])=>`<button data-v="${v}" class="${opt('scale')===v?'on':''}">${n}</button>`).join('')}</span></section>

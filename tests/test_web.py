@@ -18,8 +18,12 @@ def browser():
         b = w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); yield b; b.close()
 
 def until(g, js):
+    """wait_for_function does not work here: the rules of this page forbid it, except when the answer is yes at once"""
     for _ in range(60):
-        if g.evaluate(js): return
+        try:
+            if g.evaluate(js): return
+        except pw.Error as e:                              # the page is just being opened again
+            if 'context was destroyed' not in str(e) and 'navigation' not in str(e): raise
         g.wait_for_timeout(200)
     raise AssertionError(js)
 LINES = ['1 1/2 cups brown sugar, packed', '½ tsp. salt', '2 large eggs', '1 (15 oz) can tomatoes', '3 L tablespoons butter', '2-3 cloves garlic', '1½ c flour', 'a pinch of nutmeg', '9.5 in glass pan', 'Salt to taste', '2 lbs beef, cubed', '1 fl oz vanilla', '4 T oil', '4 t yeast', '1/2 cup water/rum', '3 stalks celery', '1 stick butter', '8 oz cream cheese', '1 package yeast', '2 to 3 cups milk', '• 1 cup oats', '- 2 bananas', '1.5 kg potatoes', '1 bunch parsley', '6 small apples', '1 cup zorkfruit', '10 slices bread', '415F oven', '1 cup of sugar', '⅔ cup honey', '1 head lettuce', '2 cups all-purpose flour, sifted', '12 oz. pasta', '1/3 c. oil', '2 C sugar', '350 F oven', '3 dl cream', '5 cl rum', 'Frosting:']
@@ -61,7 +65,7 @@ def test_a_phone(browser, two, host):
     g.click('#menu >> text=Follow along'); g.click('.ctabs >> text=Directions'); g.click('.st'); assert g.locator('.st.off').count() == 1; g.click('#cx'); g.wait_for_selector('#add')
     g.click('.r >> text=More'); g.click('#menu >> text=I made this'); g.click('[data-s5="5"]'); g.click('#s5k'); g.wait_for_selector('.r .st5'); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy)"); a.sync(); assert a.k[0]['stars'] == 5 and a.k[0]['mine'] and a.k[0]['ver'] == Y.body_mark(a.r['pie0001'])
     # paste a new one with no signal, open the app again, and send it later
-    g.wait_for_function("navigator.serviceWorker.controller!==null"); ctx.set_offline(True); g.click('#add'); g.click('[data-way=new]'); g.click('#paste'); g.fill('#tx', TEXTS[0]); g.click('#ok'); g.wait_for_function("document.querySelector('.title')?.value==='Beef Stew'"); g.wait_for_timeout(800); g.reload(); g.wait_for_selector('.r:has-text("Beef Stew")'); assert g.locator('.r').count() == 2
+    until(g, "navigator.serviceWorker.controller!==null"); ctx.set_offline(True); g.click('#add'); g.click('[data-way=new]'); g.click('#paste'); g.fill('#tx', TEXTS[0]); g.click('#ok'); until(g, "document.querySelector('.title')?.value==='Beef Stew'"); g.wait_for_timeout(800); g.reload(); g.wait_for_selector('.r:has-text("Beef Stew")'); assert g.locator('.r').count() == 2
     ctx.set_offline(False); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting&&f.recipes.length===2)"); b.sync(); assert {r['data']['title'] for r in fb.box['recipes'].values()} == {'Pie “à la mode”', 'Beef Stew'}
     # a recipe from a website, the shopping list, and a timer
     g.click('#add'); g.click('[data-way=web]'); g.fill('#wu', f"Look at this! http://{FILES['outside']}/recipe"); g.click('#wg'); until(g, "document.querySelector('.title')?.value==='Apfelkuchen'"); assert g.input_value('.ing [data-c=item]') == 'Mehl' and wide(); g.click('#se'); g.wait_for_selector('.r:has-text("Apfelkuchen")')
@@ -71,7 +75,7 @@ def test_a_phone(browser, two, host):
     from urllib.parse import quote; g.goto(f"{host}/app/?link={quote('http://' + FILES['outside'] + '/recipe')}"); until(g, "document.querySelector('.title')?.value==='Apfelkuchen'"); assert '?' not in g.url; g.click('#se'); g.wait_for_selector('#add')
     g.click('#add'); g.click('[data-way=web]'); g.fill('#wu', f"http://{FILES['outside']}/blocked"); g.click('#wg'); g.wait_for_selector('#wt'); g.fill('#wt', 'So good! Ingredients: 2 cups oats 1/2 cup honey 1 tsp salt Instructions: 1. Mix it all. 2. Bake 20 minutes. #yum'); g.click('#wp'); g.wait_for_selector('#ings'); assert g.locator('.ing').count() == 3 and g.locator('.step').count() == 2 and 'blocked' in g.evaluate('cur.web'); g.fill('.title', 'Oat bars'); g.click('#se'); g.wait_for_selector('.r:has-text("Oat bars")'); assert wide()
     # a copy of everything goes out, and comes back in without doubles
-    n = g.evaluate("webApi('export').then(async x=>{const b=await asB64(x.blob);window.saved=b;return(await webApi('import',{data:b})).added})"); assert n == 0; import base64, app; got = app.bring_in(base64.b64decode(g.evaluate('saved')), 'x.zip'); assert got['added'] >= 3
+    n = g.evaluate("webApi('export').then(async x=>{const b=await asB64(x.blob);window.saved=b;return(await webApi('import',{data:b})).added})"); assert n == 0; import base64, app; app.start(); got = app.bring_in(base64.b64decode(g.evaluate('saved')), 'x.zip'); assert got['added'] >= 3
     # an installed iPhone app starts with nothing but the cookie
     g.evaluate("new Promise(ok=>{const q=indexedDB.open('recipe-box');q.onsuccess=()=>{const t=q.result.transaction('kv','readwrite');t.objectStore('kv').clear();t.oncomplete=ok}})"); g.goto(host + '/app/'); g.wait_for_selector('.r:has-text("Pie")')
     g.click('[data-go=help]'); g.wait_for_selector('.famc'); assert wide() and not g.locator('#mv1').is_visible() and not g.locator('[data-do=phone]').count()
@@ -91,13 +95,13 @@ def test_slow_connection(browser, host):
 
 @pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 def test_new_versions_arrive_by_themselves(browser, two, host):
-    a, b, fa, fb = two; a.write('pie0001', 'Pie', 'Bake it.'); a.sync(); ctx = browser.new_context(viewport={'width': 390, 'height': 844}); g = ctx.new_page(); g.goto(f"{host}/app/#device={fa.ask('/v2/devices', {})['code']}"); g.click('#i1'); g.wait_for_selector('.r'); g.wait_for_function('navigator.serviceWorker.controller!==null'); g.reload(); g.wait_for_selector('.r')
+    a, b, fa, fb = two; a.write('pie0001', 'Pie', 'Bake it.'); a.sync(); ctx = browser.new_context(viewport={'width': 390, 'height': 844}); g = ctx.new_page(); g.goto(f"{host}/app/#device={fa.ask('/v2/devices', {})['code']}"); g.click('#i1'); g.wait_for_selector('.r'); until(g, 'navigator.serviceWorker.controller!==null'); g.reload(); g.wait_for_selector('.r')
     d = FILES[host] / 'public' / 'app'; js, sw = (d / 'art.js').read_text(encoding='utf-8'), (d / 'sw.js').read_text(encoding='utf-8')
     try:
         g.click('.r .n'); g.click('.ctabs >> text=Directions'); g.click('[data-t=d0]'); assert 'All done' in g.inner_text('#cf')
         (d / 'art.js').write_text(js + '\nwindow.NEWER=1;\n', encoding='utf-8'); (d / 'sw.js').write_text(sw.replace("NAME='recipe-box-", "NAME='recipe-box-next-"), encoding='utf-8'); g.wait_for_timeout(1500)
         g.evaluate('lookForNew()'); until(g, 'newer'); g.wait_for_timeout(500); assert g.locator('.cb .off').count() == 1 and not g.evaluate('window.NEWER')      # not in the middle of a recipe
-        g.click('#cx'); g.wait_for_function('window.NEWER===1'); g.wait_for_selector('#cc'); g.click('#cc'); assert g.locator('.cb .off').count() == 1                   # and it still knows the place
+        g.click('#cx'); until(g, 'window.NEWER===1'); g.wait_for_selector('#cc'); g.click('#cc'); assert g.locator('.cb .off').count() == 1                   # and it still knows the place
         assert g.locator('.tag.fam').first.inner_text() == 'Bakers'
     finally: (d / 'art.js').write_text(js, encoding='utf-8'); (d / 'sw.js').write_text(sw, encoding='utf-8'); ctx.close()
 

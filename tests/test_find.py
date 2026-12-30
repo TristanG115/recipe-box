@@ -49,7 +49,8 @@ def test_files_that_are_nothing_are_passed_over_quickly(tmp_path):
     for i in range(3000): O.put(tmp_path / str(i % 30), f'{i}.html', b'<html><body>' + b'<p>Add the class to the list and remove the old one. <a href="x">Next</a></p>' * 300 + b'</body></html>')
     O.put(tmp_path / 'z', 'notes.html', b'<html><body><h1>Pea Soup</h1><ul><li><b>2</b> <i>cups</i> peas</li><li>\xc2\xbd cup cream</li><li>1 tsp salt</li></ul><p>Boil the peas. Stir in the cream and salt.</p></body></html>')
     t = time.time(); j = look(tmp_path); assert names(j) == ['Pea Soup'] and time.time() - t < 20 and j.files == 3001
-def test_it_says_how_far_it_is(tmp_path):
+def test_it_says_how_far_it_is(tmp_path, monkeypatch):
+    one = S.Scan.one; monkeypatch.setattr(S.Scan, 'one', lambda s, *a: (time.sleep(.02), one(s, *a)))          # on a fast computer there is nothing to see
     for i in range(400): O.put(tmp_path / str(i % 20), f'{i}.txt', b'Mix 1 cup flour and 2 cups milk. Bake it, then add 3 tsp salt.\n' * 200)
     j = S.Scan([str(tmp_path)], []); L = []
     while j.running: L.append(j.state(1e9)); time.sleep(.005)
