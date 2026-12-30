@@ -222,7 +222,7 @@ def test_any_size_and_what_there_is(page):
     # only one egg
     g.click('#cm >> text=Other'); assert g.input_value('#zy') == '24' and g.locator('#zu').is_hidden(); g.fill('#zh', '1'); assert g.input_value('#zy') == '8' and '1/3 of the recipe. Makes 8 cookies' in g.inner_text('#zs'); g.click('#zk')
     assert lines() == ['1 large eggs', '3/4 cup flour', '1/3 cup butter, softened', '1/4 teaspoon vanilla', '83 grams chocolate', '2/3-1 tablespoons milk', 'salt'] and g.inner_text('#cm .on') == '1/3×' and '1/3 of the recipe' in g.inner_text('.pbar') and 'oven' in g.inner_text('.cb')
-    g.reload(); g.click('#cc') if g.locator('#cc').count() else (g.click('.r:has-text("Egg Cookies") >> text=More'), g.click('#menu >> text=Follow along'))
+    g.reload(); g.click('.r:has-text("Egg Cookies") >> text=More'); g.click('#menu >> text=Follow along'); assert 'Egg Cookies' in g.inner_text('.pbar')
     # another measure of the same kind, and a number of cookies
     g.click('#cm [data-m=other]'); g.select_option('#zi', label='Butter'); g.fill('#zh', '1'); g.select_option('#zu', 'stick'); assert 'Makes 12 cookies' in g.inner_text('#zs') and '1 1/2 eggs' in g.inner_text('#zs')
     g.click('#zk'); assert g.inner_text('#cm .on') == 'Half'                                                    # an ordinary size after all
