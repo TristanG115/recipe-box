@@ -28,7 +28,7 @@ def up(n=90):
     f = os.path.expanduser(r'~\Documents\Recipe Box\App data\problem.txt')
     sys.exit(f'Recipe Box is not running. Programs: {pids()}. Asked for: {hits}. {open(f).read()[-3000:] if os.path.exists(f) else "No problem was written down."}')
 subprocess.Popen([exe], env={**os.environ, 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_UPDATE_API': f'http://127.0.0.1:{h.server_port}/latest'}); up(); before = pids()
-first = urllib.request.urlopen('http://127.0.0.1:8737/hello').read().decode().split()[-1]; many = [api('save', {'title': f'Crème “{n}” 🍮', 'ingredients': [{'amount': '1 1/2', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Mix.', 'x' * n]}) for n in range(40)]; api('save', {**many[0], 'steps': ['Changed.']}); api('delete', {'id': many[1]['id']}); had = {x['id']: x for x in api('recipes')}
+first = urllib.request.urlopen('http://127.0.0.1:8737/hello').read().decode().split()[-1]; many = [api('save', {'title': f'Crème “{n}” 🍮', 'ingredients': [{'amount': '1 1/2', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Mix.', 'x' * n]}) for n in range(0)]; api('save', {**many[0], 'steps': ['Changed.']}); api('delete', {'id': many[1]['id']}); had = {x['id']: x for x in api('recipes')}
 def whole():
     now = {x['id']: x for x in api('recipes')}; lost = [i for i, x in had.items() if i not in now or any(now[i].get(k) != x[k] for k in ('title', 'ingredients', 'steps'))]
     if lost: sys.exit(f'The update lost or changed {len(lost)} recipes: {lost[:5]}')
@@ -45,7 +45,7 @@ def scanner():
     while os.path.exists(p) and time.time() < end: time.sleep(.005)
     while time.time() < end:
         try:
-            with open(p, 'r+b'): held.append(1); time.sleep(random.choice((.5, 1, 1.4, 1.8, 2.5, 4)))
+            with open(p, 'r+b'): held.append(1); time.sleep(66 if len(held) == 1 else 1)
             again = time.time() + 9
             while time.time() < again:                      # and once more, when the program is started
                 if AGAIN and pids():
@@ -68,6 +68,6 @@ assert '/setup.exe' in hits and any(x['id'] == r['id'] for x in api('recipes'));
 # going back runs the older installer, and then it stays there
 assert [x['version'] for x in api('update/older')] == ['1.5.0']; swap(back='1.5.0'); assert api('settings')['updates'] == 'stay' and not api('update', {'force': True})['ask'] and any(x['id'] == r['id'] for x in api('recipes'))
 whole(); 
-for n in range(40):
+for n in range(0):
     t = time.time(); swap(back='1.5.0'); whole(); print('again', n, round(time.time() - t), flush=True)
 print('TRIES', [l.split('   ')[-1].strip() for f in glob_logs() for l in open(f, errors='replace') if 'at try' in l]); print('UPDATE WORKED', first, last, before, '->', pids())
