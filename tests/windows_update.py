@@ -28,7 +28,7 @@ def up(n=90):
     f = os.path.expanduser(r'~\Documents\Recipe Box\App data\problem.txt')
     sys.exit(f'Recipe Box is not running. Programs: {pids()}. Asked for: {hits}. {open(f).read()[-3000:] if os.path.exists(f) else "No problem was written down."}')
 subprocess.Popen([exe], env={**os.environ, 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_UPDATE_API': f'http://127.0.0.1:{h.server_port}/latest'}); up(); before = pids()
-first = urllib.request.urlopen('http://127.0.0.1:8737/hello').read().decode().split()[-1]; many = [api('save', {'title': f'Crème “{n}” 🍮', 'ingredients': [{'amount': '1 1/2', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Mix.', 'x' * n]}) for n in range(0)]; api('save', {**many[0], 'steps': ['Changed.']}); api('delete', {'id': many[1]['id']}); had = {x['id']: x for x in api('recipes')}
+first = urllib.request.urlopen('http://127.0.0.1:8737/hello').read().decode().split()[-1]; many = [api('save', {'title': f'Crème “{n}” 🍮', 'ingredients': [{'amount': '1 1/2', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Mix.', 'x' * n]}) for n in range(25)]; api('save', {**many[0], 'steps': ['Changed.']}); api('delete', {'id': many[1]['id']}); had = {x['id']: x for x in api('recipes')}
 def whole():
     now = {x['id']: x for x in api('recipes')}; lost = [i for i, x in had.items() if i not in now or any(now[i].get(k) != x[k] for k in ('title', 'ingredients', 'steps'))]
     if lost: sys.exit(f'The update lost or changed {len(lost)} recipes: {lost[:5]}')
