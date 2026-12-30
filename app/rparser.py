@@ -310,7 +310,7 @@ def norm_(s): return re.sub(r'\W', '', s).lower()
 def lined(text): return text.replace('\r\n', '\n').replace('\r', '\n').replace('\x0c', '\n\n')
 def parse_any(text, name='', clue=False, full=False, one=False):
     """All recipes found in one file's text. full: also what the older reader made of it (was), and where it stands in the file (lines, raw)."""
-    import who
+    import who, layouts as Y
     if re.search(r'(?i)Exported from\s+MasterCook', text): got = parse_mxp(text)
     elif '<RcpE' in text: got = parse_mx2(text)
     elif 'Created by The Recipe Processor' in text and re.search('(?i)<td', text):
@@ -320,13 +320,17 @@ def parse_any(text, name='', clue=False, full=False, one=False):
     else:
         got = []; parts = split_recipes(text); at = 0; parts = ['\n'.join(parts)] if one else parts; file = who.named(name) if name else ''
         for t in parts:
-            a = at; at += t.count('\n') + 1; n = score(t); L = t.split('\n')
+            a = at; at += t.count('\n') + 1; n = score(t); L = t.split('\n'); near = n >= 5 or clue or Y.near(t); E = Y.even(L) if near and len(t) < 20_000 else L
             if n < 5 and len(t) < 5000:
                 T = who.tidy(L); both = any(HEAD_ING.match(l) for l in T) and any(HEAD_DIR.match(l) for l in T); T = '\n'.join(T); k = sum(1 for l in T.split('\n') if is_ingredient(l) and parse_line(l)['unit']); n = max(n, score(T), 4 if k > 3 and k / len([l for l in L if l.strip()]) > .3 and (clue or VERBS.search(T)) or both and k > 1 else 0)
+            if n < 5 and near and len(t) < 20_000: n = max(n, Y.score('\n'.join(who.tidy(E))))
             if n < 5 and not (n >= 3 or clue and (n or loose(t))): continue
             old = parse_text(t); swap = name and len(parts) == 1; o = old['title']
             if swap and (o == 'Untitled recipe' or n < 5): o = nice(re.sub(r'[_\-]+', ' ', name))
-            C, more = who.take(L); r = within(who.tidy(C)); T = r['title']; own = n >= 3 and next((norm_(l) for l in C if l.strip()), 0) == norm_(T)      # the first line of the page
+            C, more = who.take(E); r = within(who.tidy(C))
+            if not clue and not Y.food(r): continue
+            if Y.HELLO.match(r['title']): r['title'] = Y.title(L) or 'Untitled recipe'; o = r['title'] if n >= 5 else o
+            r['title'] = re.sub(r'(?i)^(?:(?:fwd?|re|aw|wg)\s*:\s*)+(?=\S)', '', r['title']); T = r['title']; own = n >= 3 and next((norm_(l) for l in C if l.strip()), 0) == norm_(T)      # the first line of the page
             if swap and file and (T == 'Untitled recipe' or n < 5 and not own or who.bare(T) and not who.bare(file)):
                 if who.bare(T) and not more['author']: more['author'] = who.bare(T)
                 r['title'], w = who.of_title(file); more['title'] = ''; more['author'] = more['author'] or w

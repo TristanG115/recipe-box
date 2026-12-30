@@ -45,6 +45,7 @@ def known(v): w = re.findall(r"[^\W\d_]+", v.lower()); return bool(w) and (w[0] 
 def bare(s, alone=True):
     """A line with nothing but a name on it."""
     t = s.strip(' \t()[]"“”*_~-–—=.,'); dash = bool(re.match(r'\s*[-–—~]', s))
+    if re.search(r"(?i)['’]s\s+\w", t): return ''             # Mom's Goulash is a dish
     if not 2 < len(t) < 45 or WHEN.sub('', t).strip(' ,') != t and not known(t): return ''
     who, rest = lead(WHEN.sub('', t).strip(' ,()')); w = who.split()
     if rest or not known(who) or len(w) > 5: return ''
