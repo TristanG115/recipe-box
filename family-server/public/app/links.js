@@ -4,6 +4,10 @@ Post.useSecond(async q=>canRead()?(await api('post/read',q)).text:'');
 /* where a recipe came from, for the filter and for search */
 const WEBNAME={youtube:'YouTube',tiktok:'TikTok'};
 const cameFrom=r=>{const u=String(r.web||'').match(/https?:\/\/\S+/)?.[0]||(/^[\w-]+(\.[\w-]+)+(\/|$)/.test(r.web||'')?'https://'+r.web:'');if(!u)return'';const a=Post.appOf(u);if(a)return a;try{return new URL(u).hostname.replace(/^(www|m)\./,'')}catch{return''}};
+const siteOf=u=>{try{return new URL(u).hostname.replace(/^(www|m)\./,'')}catch{return'a website'}};
+/* the way back to where a recipe was found: first the post, then the page it leads to */
+const srcLine=r=>{const L=[...new Set([r.seen,r.web])].filter(u=>/^https?:\/\//.test(u||''));return L.length?`<p class="src">${L.map(u=>{const a=Post.appOf(u);return`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">See the ${a?({Pinterest:'pin',YouTube:'video',TikTok:'video'}[a]||'post')+' on '+a:'page on '+esc(siteOf(u))}</a>`}).join('')}</p>`:''};
+const onlyLink=r=>!!r.web&&!hasWords({pics:[],...r});
 const isPost=r=>!!Post.appOf(String(r.web||'').match(/https?:\/\/\S+/)?.[0]||'');
 const FROM={links:['Any link',r=>!!cameFrom(r)],posts:['A post or video',isPost],sites:['A website',r=>!!cameFrom(r)&&!isPost(r)],own:['Not from a link',r=>!cameFrom(r)]};
 const fromOK=(r,v)=>FROM[v]?FROM[v][1](r):cameFrom(r)===v;

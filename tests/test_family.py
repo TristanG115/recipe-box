@@ -299,3 +299,8 @@ def test_a_server_can_update_itself(tmp_path):
     w = tmp_path / 'wrangler.jsonc'; w.write_text('{\n  "name": "ours",\n  "main": "src/index.js",\n  "d1_databases": [{ "binding": "DB", "database_name": "our-db","database_id": "1234-abcd" }]\n}\n')
     for _ in range(2): subprocess.run(['node', os.path.join(HERE, 'tools', 'settings.mjs'), str(w), os.path.join(HERE, 'wrangler.jsonc')], check=True)
     t = w.read_text(); assert '"name": "ours"' in t and '"database_name": "our-db", "database_id": "1234-abcd"' in t and t.count('database_id') == 1 and 'KitchenTimer' in t
+
+def test_a_recipe_that_is_only_a_link_is_shared_too():
+    r = {'title': 'Recipe from Instagram', 'web': 'https://www.instagram.com/p/x/', 'ingredients': [], 'steps': []}; assert Y.complete(r) and not Y.complete({**r, 'web': ''}) and not Y.complete({**r, 'title': ''})
+    assert Y.tidy({**r, 'seen': 'https://a.example/1'})['seen'] == 'https://a.example/1' and Y.tidy({**r, 'seen': 'javascript:alert(1)'})['seen'] == ''
+    assert Y.mark(r) == Y.mark({**r, 'seen': ''}) == Y.hashlib.md5(json.dumps({k: v for k, v in Y.shared(r).items() if k != 'seen' and (v or k not in Y.LATER)}, sort_keys=True).encode()).hexdigest()          # recipes from before are not all sent again

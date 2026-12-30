@@ -584,6 +584,10 @@ def api(path, q):
         webbrowser.open(q['url']); return {}
     if path == 'tab':                                     # the same app as an ordinary page, so the button can be put on the bookmarks bar
         webbrowser.open(f'http://127.0.0.1:{PORT}/#button'); return {}
+    if path == 'hand':                                    # what the Save button took in the browser is opened in the app's own window
+        if os.environ.get('RECIPEBOX_NOWINDOW') or not own(): return {'here': True}
+        handed[:] = [q['o']]; window('#taken'); return {'here': False}
+    if path == 'handed': return {'o': handed.pop() if handed else None}
     if path == 'feedback':
         if not q.get('text', '').strip(): raise ValueError('Type a few words first.')
         d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''), str(q.get('info') or ''))
@@ -714,7 +718,7 @@ def usual():
             except (OSError, AttributeError): pass
     return _usual
 def show_page(url, own=False):
-    """Opens the app in the browser people already use and are signed in to. "own" is the plain window without tabs, in Edge or Chrome."""
+    """Opens the app. "own" is a window without tabs or an address, drawn by Edge or Chrome. Otherwise it is a page in the browser people already use."""
     exe, name = usual(); x = os.path.basename(exe).lower()
     ways = [[exe, '--app=' + url, '--start-maximized']] if x in APPS else [[exe, '-new-window', url]] if x in TABS else []
     if own or not exe:
@@ -728,8 +732,10 @@ def show_page(url, own=False):
         try: subprocess.Popen(w); return w
         except OSError: pass
     webbrowser.open(url); return ['webbrowser', url]
-def window():
-    if not os.environ.get('RECIPEBOX_NOWINDOW'): show_page(f'http://127.0.0.1:{PORT}/' + invited(), option().get('opens') == 'own')
+def own(): return option().get('opens') != 'usual'         # a window of its own, like any other program, unless someone chose their browser
+def window(at=''):
+    if not os.environ.get('RECIPEBOX_NOWINDOW'): show_page(f'http://127.0.0.1:{PORT}/' + (at or invited()), own())
+handed = []
 
 def start():
     global lost, job

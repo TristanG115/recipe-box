@@ -47,11 +47,11 @@ def test_not_a_recipe(read):
     assert f('https://www.tiktok.com/@a/video/12', {'https://www.tiktok.com/oembed': '{"title":"Tea recipe: Ingredients: 1 cup milk 2 bags tea Instructions: 1. Boil. 2. Pour.","author_name":"Ann"}'})[1:] == ['https://www.tiktok.com/@a/video/12', 2]
     assert 'did not show' in f('https://www.instagram.com/p/x/', {'https://www.instagram.com': '<title>Login</title>'}) and 'another way' in f('https://www.instagram.com/p/x/', {'https://www.instagram.com': '<meta property="og:description" content="Comment SOUP for the recipe">'})
 def test_a_pin_and_a_lemon8_post(read):
-    go = lambda u, P: read.page.evaluate("""async([u,P])=>{window.api=async(p,q)=>{const k=Object.keys(P).find(k=>q.url.startsWith(k));if(!k)throw Error('no');return{url:q.url,html:P[k]}};try{const r=await Post.open(u);return[r.title,r.web,r.ingredients.length,r.steps.length]}catch(e){return[e.message,e.url,e.name,e.go]}}""", [u, P])
+    go = lambda u, P: read.page.evaluate("""async([u,P])=>{window.api=async(p,q)=>{const k=Object.keys(P).find(k=>q.url.startsWith(k));if(!k)throw Error('no');return{url:q.url,html:P[k]}};try{const r=await Post.open(u);return[r.title,r.web,r.ingredients.length,r.steps.length]}catch(e){return[e.message,e.url,e.dish,e.go]}}""", [u, P])
     pin = '<meta property="og:title" content="Pin on Dinner"><meta property="og:description" content="This Pin was discovered by Ann.">{"closeup_unified_description":"%s","grid_title":"Bean \\u0026 Rice Bowl","link":%s}'
     u = 'https://www.pinterest.com/pin/123456789012/'
     assert go(u, {u: pin % ('Ingredients:\\n1 cup rice\\n2 cans beans\\n1 tsp salt\\nInstructions:\\nCook the rice.\\nStir in the beans.', 'null')}) == ['Bean & Rice Bowl', u, 3, 2]
-    assert go(u, {u: pin % ('So good for a busy night!', '"https://ann.example.com/bean-bowl/"')}) == ['That pin leads to ann.example.com, but the recipe there could not be read.', 'https://ann.example.com/bean-bowl/', 'Bean & Rice Bowl', 'https://ann.example.com/bean-bowl/']
+    assert go(u, {u: pin % ('So good for a busy night!', '"https://ann.example.com/bean-bowl/"')}) == ['That pin leads to ann.example.com, but the recipe there could not be read.', u, 'Bean & Rice Bowl', 'https://ann.example.com/bean-bowl/']
     u = 'https://www.lemon8-app.com/@ann/77'
     assert go(u, {u: '<section id="article-content"><h1>Green Rice</h1><article><p>Ingredients</p><p>1 cup rice</p><p>1 lime</p><p>2 cups stock</p><p>Directions</p><p>Boil the rice in the stock.</p><p>Squeeze in the lime.</p></article></section>'}) == ['Green Rice', u, 3, 2]
 def test_words_after_the_directions_do_not_take_them_along(read):

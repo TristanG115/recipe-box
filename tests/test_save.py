@@ -124,3 +124,30 @@ def test_the_page_a_post_leads_to_says_no(page):
     # the message names the website that refused, and not the one with the post
     r, _, words = pressed(page, 'https://www.facebook.com/anna/posts/1', f'<title>Facebook</title>{NOISE}<div role=dialog style="position:fixed;top:20px;left:200px;width:800px;height:700px;background:#fff"><img style="width:200px;height:200px"><p>One of the best soups I ever made!</p><p>Recipe: <a href="{BLOG}">cook.example</a></p></div>', {BLOG: None})
     assert r is None and 'cook.example' in words and 'Facebook did not' not in words, words
+
+def test_the_button_hands_the_recipe_to_the_window(page):
+    """The app is a window of its own. What the button took in the browser is opened there, and the page in the browser says so."""
+    from urllib.parse import quote
+    o = {'web': 'https://postly.example/@anna/9', 'title': 'Pasta', 'text': CAP.replace('<br>', chr(10)), 'links': []}; c = page.context.browser.new_context(); kept = []
+    c.route('**/api/hand', lambda r: (kept.append(json.loads(r.request.post_data)['o']), r.fulfill(json={'here': False}))); c.route('**/api/handed', lambda r: r.fulfill(json={'o': kept.pop() if kept else None}))
+    g = c.new_page(); g.goto(URL + '#take=' + quote(json.dumps(o))); g.wait_for_selector('text=It is open in Recipe Box'); assert '#' not in g.url and not g.locator('#ings').count()
+    n = c.new_page(); n.goto(URL + '#taken'); n.wait_for_selector('#ings'); assert n.evaluate('cur.web') == o['web'] and '#' not in n.url
+    n.goto('about:blank'); n.goto(URL + '#taken'); n.wait_for_selector('#add'); c.close()
+
+def asked_for(page, link, sites):
+    """what the app shows when someone pastes a link, and these are the pages it can reach"""
+    c = page.context.browser.new_context(viewport={'width': 1300, 'height': 760}); g = c.new_page(); g.set_default_timeout(12000)
+    def answer(r): u = json.loads(r.request.post_data)['url']; r.fulfill(json={'html': sites[u], 'url': u}) if u in sites else r.fulfill(status=400, json={'error': 'That website said no.'})
+    c.route('**/api/web/page', answer); g.goto(URL); g.wait_for_selector('#add'); g.evaluate("keepOpt({toured:true,seen:set.version})"); g.reload(); g.wait_for_selector('#add'); g.evaluate('u=>{webView();webGet(u)}', link); g.wait_for_selector('#wl,#ings,.stage'); return c, g
+def test_a_link_is_kept_even_when_nothing_could_be_read(page):
+    post = 'https://www.instagram.com/p/keepme/'; c, g = asked_for(page, post, {})
+    assert g.locator('#ww button').first.get_attribute('id') == 'wl'; g.click('#wl'); g.wait_for_selector('.title'); assert g.input_value('.title') == 'Recipe from Instagram' and g.get_attribute('.src a', 'href') == post and 'Instagram' in g.inner_text('.src')
+    g.click('#se'); g.click('.r:has-text("Recipe from Instagram") .n'); assert g.get_attribute('.src a', 'href') == post; g.click('#se'); assert 'Only the link' in g.inner_text('.r:has-text("Recipe from Instagram")')
+    g.set_viewport_size({'width': 390, 'height': 800}); g.reload(); g.click('.r:has-text("Recipe from Instagram") .n'); g.wait_for_selector('.src a'); assert g.locator('.title').count() == 1          # there is nothing to follow along with yet
+    g.evaluate("api('recipes').then(L=>api('delete',{id:L.find(r=>r.title==='Recipe from Instagram').id}))"); c.close()
+def test_the_post_is_kept_beside_the_website_it_leads_to(page):
+    post = 'https://www.facebook.com/anna/posts/77'; blog = 'https://cook.example/pasta'; words = f'<meta property="og:title" content="Anna"><meta property="og:description" content="The best dinner ever, get it here: {blog}">'
+    c, g = asked_for(page, post, {post: words, blog: PAGES[blog]}); g.wait_for_selector('#ings'); assert g.evaluate('[cur.web,cur.seen]') == [blog, post]
+    assert [a.get_attribute('href') for a in g.locator('.src a').all()] == [post, blog]; g.evaluate('flush()'); g.wait_for_function('cur.id'); g.evaluate('cook()'); g.wait_for_selector('#cook .src a'); assert g.locator('#cook .src a').first.get_attribute('href') == post; g.evaluate("api('delete',{id:cur.id})"); c.close()
+    c, g = asked_for(page, post, {post: words}); g.click('#wl'); assert g.evaluate('[cur.web,cur.seen]') == [blog, post]; c.close()          # the website could not be read either
+    r, _, _ = pressed(page, 'https://www.facebook.com/anna/posts/1', f'<div role=dialog style="position:fixed;top:20px;left:200px;width:800px;height:700px;background:#fff"><img style="width:200px;height:200px"><p>The best garlic pasta I ever made. The recipe is on my website!</p><a href="{BLOG}">Pasta</a></div>', {BLOG: PAGES[blog]}); assert [r['web'], r['seen']] == [BLOG, 'https://www.facebook.com/anna/posts/1']

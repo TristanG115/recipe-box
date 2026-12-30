@@ -49,7 +49,11 @@ async function grab(base){
 const saver=()=>'javascript:'+encodeURIComponent(`void(${grab.toString().replace(/^\s*\/\/.*$/gm,'').replace(/\n\s*/g,'\n')})(${JSON.stringify(location.origin+(ONWEB?'/app/':'/'))})`);
 
 /* what the button sent */
-function taken(){const h=location.hash;if(h==='#button'){history.replaceState(null,'',location.pathname);buttonDialog();return true}if(!h.startsWith('#take='))return false;history.replaceState(null,'',location.pathname);let o;try{o=JSON.parse(decodeURIComponent(h.slice(6)))}catch{return false}
+function taken(){const h=location.hash;if(h==='#button'){history.replaceState(null,'',location.pathname);buttonDialog();return true}if(h==='#taken'){history.replaceState(null,'',location.pathname);guard(async()=>{const{o}=await api('handed');if(!o||!takeSafe(o))await home()})();return true}
+  if(!h.startsWith('#take='))return false;history.replaceState(null,'',location.pathname);let o;try{o=JSON.parse(decodeURIComponent(h.slice(6)))}catch{return false}if(ONWEB)return takeSafe(o);if(!/^https?:\/\//.test(o?.web))return false;
+  // on a computer the app has a window of its own, so the recipe goes there
+  guard(async()=>{if((await api('hand',{o})).here)return takeSafe(o);app.innerHTML=bar('Save to Recipe Box').replace(/<button.*?<\/button>/gs,'')+'<main style="max-width:640px"><div class="sheet"><h1>It is open in Recipe Box</h1><p style="margin-top:14px">Look at the Recipe Box window to check the recipe and save it. You can close this page.</p></div></main>';window.close()})();return true}
+function takeSafe(o){
   const s=(k,n)=>typeof o[k]==='string'?o[k].slice(0,n):'';if(!/^https?:\/\//.test(s('web',2000)))return false;guard(takeIn)({web:s('web',2000),title:s('title',300),text:s('text',15000),said:s('said',16000),about:s('about',7000),html:s('html',230000),data:Array.isArray(o.data)?o.data.filter(x=>typeof x==='string').slice(0,2):[],links:Array.isArray(o.links)?o.links.filter(x=>typeof x==='string'&&/^https?:\/\//.test(x)&&x.length<1500).slice(0,3):[]});return true}
 async function fromTaken(o){const app=Post.appOf(o.web),ok=r=>r&&r.ingredients.filter(i=>i.item).length>1?r:null,rd=h=>{try{return ok(Reader.read(h,o.web))}catch{return null}};
   const bad=t=>!t||Post.BADNAME.test(t);let r=o.data?.length?rd(o.data.map(t=>`<script type="application/ld+json">${t.replace(/<\/script/gi,'')}</script>`).join('')):null;if(!r&&!app&&o.html)r=rd(`<title>${esc(o.title)}</title>`+o.html);
@@ -67,7 +71,7 @@ async function fromTaken(o){const app=Post.appOf(o.web),ok=r=>r&&r.ingredients.f
   for(const u of go){r=ok(await Post.linked(u,u===go[0]?go.length:1));if(r)return r}
   return null}
 async function takeIn(o){webView(o.web);$('#wg').disabled=true;$('#ww').innerHTML='<p>Reading the recipe…</p><progress></progress>';const r=await fromTaken(o);if(view!=='website')return;if(!r)return webGet(o.web,Post.linked.no);
-  r.web=r.web||o.web;Txt.sortType(r,TYPES);use(r);touch();write();toast('Here it is. Look it over, then save.')}
+  r.web=r.web||o.web;if(r.web!==o.web)r.seen=o.web;Txt.sortType(r,TYPES);use(r);touch();write();toast('Here it is. Look it over, then save.')}
 
 /* how to get the button */
 const plainWindow=()=>!ONWEB&&!(window.locationbar?.visible??true);

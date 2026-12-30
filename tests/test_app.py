@@ -51,6 +51,16 @@ def test_opens_the_browser_people_chose(monkeypatch):
         with pytest.raises(ValueError): app.api('browse', {'url': 'file:///c:/x.exe'})
         run.clear(); app.api('browse', {'url': 'https://www.instagram.com/p/x/'}); assert run == [['webbrowser', 'https://www.instagram.com/p/x/']]
     finally: app._usual = None
+def test_it_is_a_window_of_its_own_unless_someone_wants_their_browser(monkeypatch):
+    got = []; monkeypatch.setattr(app, 'show_page', lambda u, own=False: got.append((u, own))); monkeypatch.delenv('RECIPEBOX_NOWINDOW'); monkeypatch.setattr(sys, 'argv', ['app.py'])
+    app.start(); app.option(opens=''); app.window(); app.option(opens='usual'); app.window(); app.option(opens='own'); app.window(); assert [o for _, o in got] == [True, False, True]
+def test_the_save_button_brings_the_recipe_to_the_window(monkeypatch):
+    got = []; monkeypatch.setattr(app, 'show_page', lambda u, own=False: got.append((u, own))); app.start(); app.option(opens=''); o = {'web': 'https://www.instagram.com/p/x/', 'text': 'Soup'}
+    assert app.api('hand', {'o': o}) == {'here': True} and not got          # no window to bring it to, as in the tests
+    monkeypatch.delenv('RECIPEBOX_NOWINDOW'); assert app.api('hand', {'o': o}) == {'here': False} and got == [(f'http://127.0.0.1:{app.PORT}/#taken', True)]
+    assert app.api('handed', {}) == {'o': o} and app.api('handed', {}) == {'o': None}
+    app.option(opens='usual'); assert app.api('hand', {'o': o}) == {'here': True} and len(got) == 1
+
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows only')
 def test_windows_says_which_browser():
     exe, name = app.usual(); assert os.path.exists(exe) and name, (exe, name)

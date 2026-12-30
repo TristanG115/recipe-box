@@ -115,3 +115,17 @@ def test_cookbooks_styles_and_timers_travel(browser, two, host):
     sub = {'endpoint': f"http://{FILES['outside']}/push/three", 'keys': {'p256dh': 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'auth': 'BTBZMqHH6r4Tts7J_aSIgg'}}
     g.evaluate("s=>{wakeMe=async()=>s;set.ring='push'}", sub); g.evaluate("startTimer(4,'Pie')"); g.wait_for_timeout(1000); g.goto('about:blank'); g.wait_for_timeout(6000); from test_family import heard; assert any(x[1] == '/push/three' for x in heard)
     ctx.close()
+
+IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1'
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_family_on_a_phone(browser, two, host):
+    a, b, fa, fb = two; a.write('pie0001', 'Pie', 'Bake it.'); a.sync(); new = lambda: browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, user_agent=IPHONE)
+    def on(f): c = new(); g = c.new_page(); g.set_default_timeout(10000); g.goto(f"{host}/app/#device={f.ask('/v2/devices', {})['code']}"); g.click('#i1'); g.wait_for_selector('.r'); return c, g
+    c, g = on(fa); wide = lambda g: g.evaluate('document.documentElement.scrollWidth') <= 391; assert 'Bakers' in g.inner_text('#fl') and wide(g); g.click('#fl button'); g.wait_for_selector('.where:has-text("Ann")'); assert g.locator('.where:has-text("Bob")').count() == 1 and wide(g)
+    g.click('#pv'); g.wait_for_selector('.qr svg'); link = __import__('re').search(r'https?://\S+/join/\S+', g.input_value('#il'))[0]; assert g.evaluate('l=>qrPath(l).d', link) == g.get_attribute('.qr path', 'd') and wide(g)
+    # someone scans it with a phone: the first button is the one that works there
+    k = new(); n = k.new_page(); n.set_default_timeout(10000); n.goto(link); assert n.locator('a').first.get_attribute('href').startswith('/app/#invite='); n.locator('a').first.click(); n.fill('#mn', 'Cat'); n.click('#i2'); n.wait_for_selector('#fl:has-text("Bakers")'); k.close(); assert 'Cat' in {p['name'] for p in fa.ask('/v2/people')['people']}
+    w = browser.new_page(); w.goto(invite(fa)); assert w.locator('a').first.get_attribute('href').startswith('recipebox://'); w.close()
+    # only the link of a post, kept on the phone, reaches the computer
+    g.click('#ix'); g.evaluate("webView('https://www.instagram.com/p/onlylink/')"); g.click('#wg'); g.click('#wl', timeout=30000); g.click('#se'); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting&&f.recipes.length===2)"); a.sync(); assert 'https://www.instagram.com/p/onlylink/' in {r['data']['web'] for r in fa.box['recipes'].values()}; c.close()
+    c, g = on(fb); g.click('#fl button'); g.wait_for_selector('.where:has-text("Ann")'); assert not g.locator('#pv').count() and 'Ann can invite' in g.inner_text('#dlg'); c.close()

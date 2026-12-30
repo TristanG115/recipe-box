@@ -167,6 +167,7 @@ header.bar .lookb{border-style:dashed}
 .bk.art .pn{left:50%;right:auto;transform:translateX(-50%);background:#fffdf8;border:1px solid #cbbfa8;border-radius:12px;padding:1px 10px;bottom:.3in}.bk.art .pn.when{left:auto;right:.55in;transform:none;border:0;padding:0 6px;bottom:.31in}
 .updl .where{padding:10px 0}
 .web .pc,.web .fbk,.web [data-way=find]{display:none!important}.web.canfb .fbk{display:inline-block!important}.web.canfb.phone .fbk:not(.here){display:none!important}.web .empty .ways{grid-template-columns:1fr;max-width:520px}
+.src{margin:10px 0 0}.src a{display:inline-block;margin:0 22px 4px 0;font-weight:700}#fl{margin-top:8px}
 .qr{display:grid;grid-template-columns:260px 1fr;gap:24px;align-items:center}.qr svg{width:100%;border:1px solid var(--line);border-radius:8px}
 /* ---- phones ---- */
 .phone body{font-size:18px}.phone main{padding:14px 12px 60px}.phone header.bar{padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));gap:8px}.phone header.bar .t{font-size:20px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}.phone header.bar{flex-wrap:nowrap}.phone header.bar button{padding:8px 12px;font-size:16px;white-space:nowrap}

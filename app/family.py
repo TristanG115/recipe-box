@@ -4,8 +4,8 @@ the other version is kept here as a separate recipe."""
 import os, re, json, hashlib, threading, time, urllib.request, urllib.error
 from version import VERSION
 from folderhost import Folder
-TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web')
-LATER = ('intro', 'sub', 'calories', 'cal', 'pics')               # fields added over time; empty ones do not count as a change
+TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web', 'seen')      # seen is the post that led to the page in web
+LATER = ('intro', 'sub', 'calories', 'cal', 'pics', 'seen')               # fields added over time; empty ones do not count as a change
 LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{12,200})/?', re.I)
 SERVER = 6                                                 # the newest server this app knows; older ones still work
 state = {'busy': False, 'again': False, 'last': 0}
@@ -16,7 +16,8 @@ def tidy(r):
     """Only known fields, in the right shape. Used on anything that came from someone else."""
     d = lambda v: [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
     o = {k: _s(r.get(k)) for k in TEXT}; o['title'] = o['title'][:200].strip() or 'Untitled recipe'
-    if not re.match(r'https?://', o['web']): o['web'] = ''
+    for k in ('web', 'seen'):
+        if not re.match(r'https?://', o[k]): o[k] = ''
     o['ingredients'] = [{k: _s(i.get(k), 500) for k in ('amount', 'unit', 'item')} for i in d(r.get('ingredients'))[:300]]
     o['steps'] = [_s(x) for x in r.get('steps')[:300]] if isinstance(r.get('steps'), list) else []
     o['editors'] = [{k: _s(e.get(k), 80) for k in ('name', 'date')} | ({'note': _s(e.get('note'), 500)} if e.get('note') else {}) for e in d(r.get('editors'))[:60]]
@@ -35,7 +36,7 @@ def shared(r):
     o = tidy(r); o['ingredients'] = [i for i in o['ingredients'] if i['item'] or i['amount']]
     o['steps'] = [x for x in o['steps'] if x.strip()]; o['editors'] = [e for e in o['editors'] if e['name']]; return o
 def mark(r): return hashlib.md5(json.dumps({k: v for k, v in shared(r).items() if v or k not in LATER}, sort_keys=True).encode()).hexdigest()
-def complete(r): c = shared(r); return c['title'] != 'Untitled recipe' and bool(c['ingredients'] or c['steps'])
+def complete(r): c = shared(r); return c['title'] != 'Untitled recipe' and bool(c['ingredients'] or c['steps'] or c['web'])
 def tidy_cook(c):
     st = c.get('stars'); d = _s(c.get('date'), 10)
     return {'date': d if re.fullmatch(r'\d{4}-\d\d-\d\d', d) else '', 'stars': st if isinstance(st, int) and 0 <= st <= 5 else 0, 'note': _s(c.get('note'), 2000), 'ver': _s(c.get('ver'), 40), 'deleted': bool(c.get('deleted'))}
