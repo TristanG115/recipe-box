@@ -401,7 +401,7 @@ async function handle(req, env) {
   if (post && p === '/v2/home') return errand(db, env, F, me.id, b.url);
   if (get && p === '/v2/home') return json({ errands: (await db.prepare('SELECT id, url, at, state, why FROM errands WHERE member = ?1 ORDER BY at LIMIT 100').bind(me.id).all()).results });
   if (get && p.startsWith('/v2/home/')) { const e = await db.prepare("SELECT url, final, page FROM errands WHERE id = ?1 AND member = ?2 AND state = 'done'").bind(p.slice(9), me.id).first(); return e ? json(e) : fail(404, 'Not found'); }
-  if (post && p === '/v2/home/clear') { await db.prepare("DELETE FROM errands WHERE id = ?1 AND member = ?2").bind(clean(b.id, 40), me.id).run(); return json({}); }
+  if (post && p === '/v2/home/clear') { const r = await db.prepare("DELETE FROM errands WHERE id = ?1 AND member = ?2").bind(clean(b.id, 40), me.id).run(); return json({ cleared: r.meta.changes }); }
   if (post && p === '/v2/share/new') { const k = secret(24); await db.batch([db.prepare('DELETE FROM sharers WHERE member = ?1 AND at <= (SELECT at FROM sharers WHERE member = ?1 ORDER BY at DESC LIMIT 1 OFFSET 4)').bind(me.id), db.prepare('INSERT INTO sharers (key, family, member, at) VALUES (?1, ?2, ?3, ?4)').bind(await print(k), F, me.id, now())]); return json({ key: k }); }
   if (p === '/v2/helpers' && (get || post)) {
     if (!owner) return fail(403, 'Only an owner can do that.');

@@ -82,7 +82,7 @@ Instagram, and sometimes other apps, do not show their posts to a server on the 
 1. In Recipe Box, open your family, then **More**, then **Read posts at home**, then **Show me how**.
 2. Paste the line it shows into a terminal on that computer.
 
-From then on, a link you save is kept right away, and the recipe fills itself in a few seconds later. On an iPhone you can also add **Save to Recipe Box** to the Share button, under **More**, so you do not even open the app.
+That is all: the helper stays on for good and starts by itself with the computer. From then on, a link that your phone or computer cannot read is kept right away, and the recipe fills itself in a few seconds later. Until then, the link still opens the post. On an iPhone you can also add **Save to Recipe Box** to the Share button, under **More**, so you do not even open the app.
 
 The [helper](family-server/home/recipebox-helper.py) is one small file. It asks your family server for links and opens nothing else: only posts on the apps in its list, never anything on your own network. It does not sign in anywhere and opens no ports. It reads one post at a time, and stops for half an hour if an app says no. It is meant for a family's own few links a day. The apps have their own rules about reading posts this way, so whether to use it is up to you.
 

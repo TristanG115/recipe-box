@@ -2,6 +2,9 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.23.0 - 2026-12-30
+- On a computer too, a link to a post that cannot be read is saved, and handed to your home computer that reads posts. The recipe fills itself in, and until then the link opens the post.
+
 ## 1.22.0 - 2026-12-30
 - The first screen on a computer has a Buy me a coffee button, beside Send feedback. Everything stays free.
 - Choosing any amount to print works again: the Other button was cut off beside Triple.
