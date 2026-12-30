@@ -1,5 +1,5 @@
 """Recipe Box: a small local app. Runs only on this computer (127.0.0.1)."""
-import os, sys, json, re, time, uuid, shutil, tempfile, threading, zipfile, subprocess, webbrowser, mimetypes, html, base64, io, hashlib, platform
+import os, sys, json, re, time, uuid, shutil, tempfile, threading, zipfile, subprocess, webbrowser, mimetypes, html, base64, io, hashlib, platform, zlib
 import urllib.request, urllib.error
 from datetime import date
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -405,6 +405,10 @@ def save(r, by_hand=False):
         r['changed'] = round(time.time(), 3); jsave(p, r)
     return {**r, 'noted': noted, 'logged': logged, 'clash': clash}
 
+def unpacked(page):
+    """A page that came packed from the family server. Never more than 20 MB, whatever it says."""
+    d = zlib.decompressobj(31); return d.decompress(base64.b64decode(page), 20_000_000).decode('utf-8', 'replace')
+
 def deleted():
     L = [(jload(os.path.join(DEL, f)), os.path.getmtime(os.path.join(DEL, f))) for f in os.listdir(DEL) if f.endswith('.json')]
     return [{'id': r['id'], 'title': r.get('title') or '', 'at': int(t)} for r, t in sorted((x for x in L if isinstance(x[0], dict) and x[0].get('id')), key=lambda x: -x[1])]
@@ -461,7 +465,7 @@ def family_status():
             if i in got: got[i]['fams'].append(f.id)
             else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
     return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
-            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai', 'person', 'people', 'asks')}, 'stale': stale(C1[f.id]), 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai', 'person', 'people', 'asks', 'home')}, 'stale': stale(C1[f.id]), 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
 def stale(c):
     """Whether the server of the person who runs it stopped getting new versions. It has three days for that."""
     n = U.news(); num = lambda v: [int(x) for x in re.findall(r'\d+', v or '0')]
@@ -671,6 +675,13 @@ def api(path, q):
     if path == 'history': return history(rid(q['id']))
     if path == 'import': return bring_in(base64.b64decode(q['data']), q.get('name', ''))
     if path == 'news': return U.news(None if q.get('all') else option().get('seen', '1.0.0'))
+    if path.startswith('home/'):                          # a post that did not open here: the computer at home that reads posts for the family can try
+        f = next((f for f in families if conf(f.id).get('home')), None)
+        if not f: raise ValueError('No computer at home is set up yet.')
+        if path == 'home/new': return f.ask('/v2/home', {'url': q['url']})
+        if path == 'home/list': return f.ask('/v2/home')
+        if path == 'home/clear': return f.ask('/v2/home/clear', {'id': q['id']})
+        if path == 'home/page': d = f.ask('/v2/home/' + rid(q['id'])); return {'url': d.get('final') or d['url'], 'html': unpacked(d['page'])}
     if path == 'web/page': url, page = W.fetch(q['url']); return {'url': url, 'html': page}
     if path == 'update':
         u = U.check(q.get('force')); o = option(); how = o.get('updates', 'ask')

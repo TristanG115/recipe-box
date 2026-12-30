@@ -93,3 +93,23 @@ def test_the_helper_keeps_its_key_to_itself(two, host, helper, tmp_path):
         if fa.ask('/v2/home')['errands'][0]['state'] == 'done': return
         time.sleep(.3)
     pytest.fail('it did not go on')
+
+def test_a_computer_hands_over_what_it_cannot_read(browser, iphone, two, host, helper, tmp_path):
+    """The computer tries first. When that fails, the link is kept, and the helper at home fills it in. Once, also with a phone of the same person open."""
+    a, b, fa, fb = two; helper(fa.ask('/v2/helpers', {})['code']); ready(fa); at = 'http://127.0.0.1:8794'
+    p = subprocess.Popen([sys.executable, os.path.join(ROOT, 'app', 'app.py')], env={**os.environ, 'RECIPEBOX_DATA': str(tmp_path / 'desk'), 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_PORT': '8794', 'RECIPEBOX_UPDATE_API': 'http://127.0.0.1:9/', 'RECIPEBOX_FOOD_API': 'http://127.0.0.1:9/', 'RECIPEBOX_CLOUDS': str(tmp_path)})
+    try:
+        call = lambda x, q={}: json.load(urllib.request.urlopen(urllib.request.Request(f'{at}/api/{x}', json.dumps(q).encode(), {'Content-Type': 'application/json'})))
+        for _ in range(60):
+            try: call('settings', {'toured': True, 'me': 'Ann'}); break
+            except OSError: time.sleep(.25)
+        call('family/link', {'code': fa.ask('/v2/devices', {'easy': True})['code'], 'host': host, 'all': True})
+        g = browser.new_page(); g.goto(at); g.wait_for_selector('#add'); g.evaluate('syncNow()'); until(g, 'homeAwake()')
+        g.evaluate("window.api0=api;api=async(p,q)=>{if(p==='web/page')throw Error('That page did not open.');return api0(p,q)};webView('https://www.instagram.com/reel/desk1/');0"); g.click('#wg')
+        g.wait_for_selector('.r:has-text("Recipe from Instagram")')                                               # kept at once, and the link works while waiting
+        until(iphone, 'homework().then(()=>true)')
+        until(g, "[...document.querySelectorAll('.r')].some(e=>e.innerText.includes('banana bread'))", 200)
+        until(iphone, "syncNow().then(()=>webApi('family')).then(f=>f.recipes.some(r=>r.title.includes('banana bread')))", 100)
+        n = iphone.evaluate("Promise.all([webApi('recipes'),webApi('family')]).then(([a,b])=>[...new Set([...a,...b.recipes].filter(r=>(r.web||'').includes('desk1')).map(r=>r.id))].length)"); assert n == 1
+        r = next(x for x in call('recipes') + call('family')['recipes'] if 'desk1' in x['web']); assert len(r['ingredients']) == 7 and len(r['steps']) == 3 and not call('home/list')['errands']; g.close()
+    finally: p.kill()

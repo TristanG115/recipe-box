@@ -287,7 +287,7 @@ const APPS=[['Instagram','instagram.com'],['Facebook','facebook.com','fb.watch',
 const appOf=u=>APPS.find(([,...h])=>is(u,...h))?.[0]||'';
 const J=s=>{try{return JSON.parse('"'+s+'"')}catch{return s}},meta=(d,...n)=>{for(const k of n){const v=d.querySelector(`meta[property="${k}"],meta[name="${k}"]`)?.content;if(v)return v.trim()}return''};
 class NoRecipe extends Error{}
-const page=u=>api('web/page',{url:u});
+const page=async u=>(typeof HOMEPAGES==='object'&&HOMEPAGES.get(u))||api('web/page',{url:u});
 /* the address of the recipe a pin or a post points to */
 function pinned(html,own){const t=html.replace(/\\u002F/gi,'/').replace(/\\u0026/gi,'&').replace(/\\\//g,'/');for(const m of t.matchAll(/"(?:link|canonical_url|url|tracked_?link|domain_url|website_?url)"\s*:\s*"(https?:\/\/[^"\\\s]{8,1500})"/gi)){const u=m[1];if(!appOf(u)&&!/pinimg|gstatic|googleapis|w3\.org|schema\.org|apple\.com|play\.google|\.(?:jpe?g|png|gif|webp|mp4|js|css)(?:\?|$)/i.test(u)&&host(u)!==host(own)&&new URL(u).pathname.length>1)return u}return''}
 /* closed captions, when the page of the video itself links to them. Some sites only hand them to their own player: then there are none, and the person can paste them. */
