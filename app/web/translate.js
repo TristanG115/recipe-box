@@ -105,8 +105,12 @@ return{LANGS,UNITS:UNITS_,name:nameOfLang,canon,unit,wrong,guess,foreign,rtl,who
 const TRKEY='recipe-box-language',DONE9=new Map,canServe=()=>!!(fam?.on&&fam.families.some(f=>f.translate)),canSelf=()=>typeof Translator!=='undefined'&&!!Translator?.availability;
 const langList=(L,on)=>L.map(l=>`<option value="${l[0]}"${l[0]===on?' selected':''}>${esc(l[1])}${l[1]===l[2]?'':` (${esc(l[2])})`}</option>`).join('');
 /* the browser's own translator: the words stay on this computer */
+let SLOW9=20000;          // without internet, Chrome never says that a language will not come
 async function selfAsk(from,to,say){let a='';try{a=await Translator.availability({sourceLanguage:from,targetLanguage:to})}catch{}if(!a||a==='unavailable')throw Error(`This computer cannot translate from ${Lang.name(from)} to ${Lang.name(to)} by itself. A family on a server can. You can start one under Family.`);
-  if(a!=='available')say('Getting the language ready. This happens only the first time.');const T=await Translator.create({sourceLanguage:from,targetLanguage:to});return async L=>{const o=[];for(const l of L)o.push(await T.translate(l.t).catch(()=>null));return o}}
+  const stop=new AbortController;let t,no;const quit=new Promise((_,f)=>no=f),wait=()=>{clearTimeout(t);t=setTimeout(()=>{no(Error('The language could not be downloaded. Try again later.'));stop.abort()},SLOW9)};
+  if(a!=='available'){if(!navigator.onLine)throw Error('offline');say('Getting the language ready. This happens only the first time.')}wait();
+  let T;try{T=await Promise.race([Translator.create({sourceLanguage:from,targetLanguage:to,signal:stop.signal,monitor:m=>m.addEventListener('downloadprogress',wait)}),quit])}finally{clearTimeout(t)}
+  return async L=>{const o=[];for(const l of L)o.push(await T.translate(l.t).catch(()=>null));return o}}
 function translateDialog(r,back){const words=Lang.allWords(r),was=Lang.guess(words),serve=canServe(),self=canSelf();if(!words.replace(r.title||'','').trim())return toast('Write the recipe first. Then it can be translated.');
   if(!serve&&!self){const D=dialog(`<h2>Translate this recipe</h2><p>${fam?.on&&fam.families.some(f=>f.ai)?'Your family’s server needs an update before it can translate.':'This needs a family on a server. The server does the translating, for free. You can start one under Family.'}</p>${foot('<button class="go big" id="tlx">Close</button>')}`);$('#tlx').onclick=()=>D.close();return}
   let last='';try{last=localStorage.getItem(TRKEY)||''}catch{}const mine=(navigator.language||'').slice(0,2),first=last&&last!==was?last:was!=='en'?'en':Lang.name(mine)&&mine!=='en'?mine:'es';

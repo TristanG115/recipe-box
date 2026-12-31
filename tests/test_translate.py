@@ -132,8 +132,8 @@ def test_back_to_the_first_one(iphone):
 @need
 def test_what_it_says_when_it_cannot(iphone):
     g = iphone; saved(g); speaks(SV); say = lambda: until(g, "!!document.querySelector('#de')?.textContent") or g.inner_text('#de')
-    start(g); g.context.set_offline(True); g.click('#tlk'); assert 'no internet' in say(); g.context.set_offline(False)
-    g.evaluate("window.api9=api;api=async(p,q)=>{if(p==='post/translate')throw Error('That is all for today. It works again tomorrow.');return api9(p,q)};0"); g.click('#tlk'); until(g, "/all for today/.test(document.querySelector('#de').textContent)"); g.evaluate('api=api9;0')
+    start(g); g.evaluate(STUCK); g.context.set_offline(True); g.click('#tlk'); assert 'no internet' in say(); g.context.set_offline(False)
+    g.evaluate("SLOW9=500;window.api9=api;api=async(p,q)=>{if(p==='post/translate')throw Error('That is all for today. It works again tomorrow.');return api9(p,q)};0"); g.click('#tlk'); until(g, "/all for today/.test(document.querySelector('#de').textContent)"); g.evaluate('api=api9;0')
     g.click('#tlx'); assert g.is_visible('.read'); g.evaluate("fam.families.forEach(f=>f.translate=false);delete window.Translator;window.Translator=undefined;0"); g.click('#rm'); g.click('#menu button:has-text("Translate")'); g.wait_for_selector('#dlg h2'); assert 'needs an update' in g.inner_text('#dlg') and not g.locator('#tlk').count()
 @need
 def test_a_line_that_did_not_match_is_shown(iphone):
@@ -183,6 +183,16 @@ def test_a_long_step_is_not_split_on_a_computer(pc):
     g.click('#tr0'); g.wait_for_selector('#tl2'); g.select_option('#tl2', 'en'); g.select_option('#tl1', 'sv'); g.click('#tlk'); g.wait_for_selector('.trs h1:has-text("Stor gryta")'); assert [g.locator('.trs').nth(i).locator('.rol li').count() for i in (0, 1)] == [3, 3]
     g.click('#tr2'); g.wait_for_selector('#ings'); assert g.input_value('.title') == 'Stor gryta' and g.locator('.step').count() == 3; new = g.evaluate('cur.id'); g.fill('[data-f=servings]', '4') if g.locator('[data-f=servings]').count() else g.fill('.title', 'Stor gryta'); g.evaluate('flush()')
     L = {r['id']: r for r in g.evaluate("api('recipes')")}; same_steps(L[new]); assert L[id]['steps'] == LONG['steps'] and L[id]['notes'] == LONG['notes']
+# what Chrome does without internet: it says the language can be downloaded, and then never answers
+STUCK = "window.gone=0;window.Translator={availability:async()=>'downloadable',create:o=>new Promise((_,no)=>{window.bar=o.monitor;o.signal?.addEventListener('abort',()=>{gone++;no(o.signal.reason)})})};0"
+def test_a_language_that_cannot_be_downloaded(pc):
+    """It never waits for something that will not come."""
+    g = pc; write(g, {**CAKE, 'title': 'Plum Tart'}); g.evaluate(STUCK); g.click('#tr0'); g.wait_for_selector('#tl2'); g.select_option('#tl1', 'sv'); g.context.set_offline(True)
+    try: g.click('#tlk'); until(g, "/no internet right now/.test(document.querySelector('#de').textContent)", 20); assert g.is_enabled('#tlk') and not g.inner_text('#tl3')
+    finally: g.context.set_offline(False)
+    g.evaluate('SLOW9=700;0'); g.click('#tlk'); until(g, "/could not be downloaded/.test(document.querySelector('#de').textContent)", 20); assert g.evaluate('gone') == 1 and g.is_enabled('#tlk')
+    # a slow one that does move is waited for
+    g.evaluate("window.Translator.create=async o=>{const m=new EventTarget;o.monitor(m);for(let i=1;i<6;i++){await new Promise(y=>setTimeout(y,300));m.dispatchEvent(new Event('downloadprogress'))}return{translate:async t=>({flour:'mjöl'})[t]??t,destroy(){}}};0"); g.click('#tlk'); g.wait_for_selector('.trs.on'); assert 'mjöl' in g.inner_text('.trs.on'); g.evaluate('SLOW9=20000;0'); g.click('#tr1'); g.wait_for_selector('#ings')
 def printed(g, r): return g.evaluate("r=>{const x=ready({...fresh(),...structuredClone(r)}),k={...defLook(),style:'cookbook'};window.L9=sheets(x,k,false);const d=document.createElement('div');d.id='p9';d.style.cssText='position:absolute;left:0;top:0;z-index:99';document.querySelector('#p9')?.remove();d.innerHTML=L9.sheets[0];document.body.append(d);return L9.sheets.length}", r)
 def test_printing(pc):
     g = pc; AI = [{**i, 'item': AR.get(i['item'], i['item']), 'unit': {'cup': 'أكواب', 'tablespoon': 'ملعقة كبيرة'}.get(i['unit'], '')} for i in CAKE['ingredients']]; arab = {**CAKE, 'title': AR['Plum Cake'], 'intro': '', 'notes': '', 'servings': '8 شرائح', 'time': '45 دقيقة', 'ingredients': AI, 'steps': [AR[s] for s in CAKE['steps']]}
