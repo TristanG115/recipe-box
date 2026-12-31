@@ -266,9 +266,13 @@ The built-in types and kinds are in `app/web/types.json`. A type someone makes i
 
 ## Release an update
 
-1. Raise `VERSION` in `app/version.py`.
-2. Add a section for it at the top of `CHANGELOG.md`. The app shows these lines after it updates.
-3. Push to `main`.
+Finished work collects on `main` and goes out together, as one version. Each piece of work has a note in `work/` that says who is changing what, and what people will notice.
+
+1. See what is waiting: `python tools/work.py`
+2. On a new branch from `main`: `python tools/work.py release`. It picks the next version and moves the notes into `CHANGELOG.md`. The app shows these lines after it updates.
+3. Merge that branch into `main`.
+
+[`AGENTS.md`](AGENTS.md) has the rules for everyone who changes this project, people and AI agents alike.
 
 If you changed anything in `app/web`, run `python tools/web.py` first. It rebuilds the web version, and the tests fail if it is old.
 
@@ -297,6 +301,7 @@ Press **Send feedback** on any screen. It goes to the person who makes this app.
 | `app/web/kit.js` | Timers, the shopping list, sharing styles, and book files |
 | `app/web/reader.js`, `tools/check_reader.py` | Takes the recipe out of a web page, and tries that on over a thousand real ones |
 | `app/web/online.js`, `text.js`, `tools/web.py` | The web version |
+| `tools/work.py`, `work/` | Who is working on what, and making a release from it |
 | `app/folderhost.py` | Families kept in a shared folder |
 | `app/family.py`, `family-server/` | Sharing: the app's side and the server's side |
 | `app/rparser.py`, `app/readers.py` | Turn text and old files into recipes |
