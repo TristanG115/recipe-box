@@ -16,7 +16,7 @@ async function syncNow(){await api('family/sync',{open:cur?.id||''});for(let n=0
 function syncSoon(now){clearTimeout(syncT);syncT=setTimeout(async()=>{try{const news=await syncNow();famLine();if(atHome()&&news)await freshList()}catch{}},now?50:60000)}
 /* new recipes from the family appear by themselves, but never under someone's finger: not while a menu or window is open, a search is typed, or another screen has been opened */
 /* a button that is replaced while it is held down never gets its click, so the list waits until it is let go */
-let pressing=false;addEventListener('pointerdown',()=>{pressing=true},true);for(const k of['pointerup','pointercancel','dragend','blur'])addEventListener(k,()=>{pressing=false},true);
+let pressing=false;addEventListener('pointerdown',()=>{pressing=true},true);for(const k of['pointerup','pointercancel','dragend'])addEventListener(k,()=>{pressing=false},true);addEventListener('blur',e=>{if(e.target===window)pressing=false});
 const handsOn=()=>!atHome()||pressing||dirty||$('#menu')||$('#dlg').open||$('#q')?.value;
 async function freshList(){if(!atHome())return;if(handsOn())return void setTimeout(()=>freshList().catch(()=>{}),2500);await homeQuiet()}
 let quiet=false;async function homeQuiet(){if(quiet)return;quiet=true;const y=scrollY,p=paneY(),l=$('.lft')?.scrollTop;try{await home();clearTimeout(syncT);if(atHome()){scrollTo(0,y);paneY(p);if(l&&$('.lft'))$('.lft').scrollTop=l}}finally{quiet=false}}
