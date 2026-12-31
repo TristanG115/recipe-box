@@ -241,6 +241,8 @@ Feedback goes to one person: whoever makes this app. Anyone who uses it can pres
 
 4. Put the address of that server, such as `https://name.account.workers.dev`, in [`feedback.json`](feedback.json) in this project. Every copy of the app looks there, so nothing else has to change.
 
+**Links that did not work** come in by themselves. When Recipe Box cannot make a recipe from a link, it tells that same server: the link, what went wrong and the words it could read there, never who it was. The server keeps each link once and sends one email a day at most, with everything new since the last one, at least an hour after a link came in. A link that still fails in a newer version is listed again. Anyone can turn this off under **Settings and help**, **Links that do not work**. It needs no extra setup.
+
 Keep the key and the email address out of the code, because the copy of the server in your GitHub account may be public. If the first email is missing, look in the spam folder. Or, for a private Discord channel, add the secret `FEEDBACK_WEBHOOK` with its webhook link. The picture and the details come only by email. To keep junk away, one internet connection can send 12 a day without a family, one person in a family 20, and everyone without a family together 80.
 
 **Look after every family on your server**
