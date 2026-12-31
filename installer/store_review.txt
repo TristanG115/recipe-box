@@ -8,6 +8,6 @@ Generative AI: when a user has joined a family on a server, that server uses an 
 
 Photos: when the user presses Look for photos, the name of the dish is sent to Wikimedia Commons, and the free photos found there are shown with who took them. Nothing is looked up until the user presses it.
 
-"Buy me a coffee" in Settings, Help is an optional tip on the Ko-fi website. Nothing in the app is sold or unlocked by it.
+The "Buy me a coffee" button, at the top right of the main pages and in Settings under Help, opens the Ko-fi website for an optional tip. Nothing in the app is sold or unlocked by it.
 
 Sharing with a family is optional and invitation-only. There is no public content. This copy does not update itself; the Store does that.
