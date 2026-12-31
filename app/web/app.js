@@ -2,7 +2,7 @@ const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelecto
 const UNITS=['','each','teaspoon','tablespoon','cup','fluid ounce','ounce','pound','pint','quart','gallon','gram','kilogram','milliliter','liter','pinch','dash','clove','can','package','stick','slice','jar','bunch','head','stalk','envelope','box'];
 const DEF={scale:1,listWho:true,listChanged:true,listMakes:true,listTime:true,extras:[],printHistory:true,track:true,calories:true,lookup:true,missed:true,listScore:true,listCal:false,listPic:true,updates:'auto',papers:[],opens:'own',show:'both',me:'',useShop:true,useBooks:true,tabsAt:'top',homeAs:'side'};
 /* a phone starts with the short list. The full details are a setting there. */
-const opt=k=>set[k]??(k==='listWho'&&small()?false:DEF[k]),keepOpt=async o=>{set=await api('settings',o);return set};
+const opt=k=>set[k]??(k==='listWho'&&small()?false:DEF[k]),keepOpt=o=>{const p=opting.catch(()=>{}).then(async()=>set=await api('settings',o));opting=p;return p};let opting=Promise.resolve();      // one after the other, so an older answer never replaces a newer one
 let log=[],fam={on:false,recipes:[],families:[]},all=[],cur=null,set={},dirty=null,view='home';
 const ONWEB=typeof webApi==='function';
 async function api(p,b={}){if(ONWEB)try{return await webApi(p,b)}catch(e){if(e instanceof Error)e.asked??=p;throw e}let r;try{r=await fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})}catch{throw Error('Recipe Box has closed. Close this window and open it again from the desktop.')}

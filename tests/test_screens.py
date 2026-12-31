@@ -303,7 +303,7 @@ def test_the_list_says_who_made_it_and_when(page):
         look(g, listChanged=False); assert said() == ['By Rose, Written down by Ann, 1962']
         look(g, listWho=False, listChanged=True); assert said() == [last]
         look(g, listChanged=False); assert said() == []
-    group(g, 'screen'); g.check('[data-opt=listWho]'); g.check('[data-opt=listChanged]'); home(g); g.wait_for_selector(row); assert said()[1] == last
+    group(g, 'screen'); g.check('[data-opt=listWho]'); g.check('[data-opt=listChanged]'); g.wait_for_function("opt('listWho')&&opt('listChanged')"); home(g); g.wait_for_selector(row); assert said()[1] == last
     look(g, homeAs='side', listWho=True); api('delete', {'id': i}); look(g)
 
 def test_types_to_press(page):
