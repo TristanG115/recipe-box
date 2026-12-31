@@ -6,6 +6,7 @@ HERE = os.path.join(os.path.dirname(__file__), '..', 'family-server')
 WR = os.environ.get('WRANGLER') or os.path.join(HERE, 'node_modules', '.bin', 'wrangler')
 pytestmark = pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 CODE = 'test-start-code-1234567890'; PHONE = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+HELPER = 'a-made-up-key-for-the-helper-1234567890'
 
 asked = []                                                 # what the food database was asked
 def listing(id, name, kcal, measures=(), **n): return {'fdcId': id, 'dataType': 'SR Legacy', 'description': name, 'foodNutrients': [{'nutrientNumber': k, 'nutrientName': 'Energy' if k == '208' else 'x', 'unitName': 'KCAL' if k == '208' else 'G', 'value': v} for k, v in {'208': kcal, **{k[1:]: v for k, v in n.items()}}.items()], 'foodMeasures': [{'disseminationText': t, 'gramWeight': g} for t, g in measures]}
@@ -38,7 +39,7 @@ def bare(tmp_path): yield from serve(tmp_path / 'server', 'TEST_MAKER="{ME}"\nFE
 def serve(d, extra):
     d.mkdir(exist_ok=True); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copytree(os.path.join(HERE, 'public'), d / 'public'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
     web = HTTPServer(('127.0.0.1', 0), Outside); threading.Thread(target=web.serve_forever, daemon=True).start(); OUT = f'127.0.0.1:{web.server_port}'
-    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nCOUNT_ALL="1"\nTEST_MAIL="http://{OUT}/mail"\nTEST_AI="http://{OUT}/ai"\nTEST_USDA="http://{OUT}/usda"\nFOOD_KEY="usda-secret"\n')
+    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nHELPER_KEY="{HELPER}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nCOUNT_ALL="1"\nTEST_MAIL="http://{OUT}/mail"\nTEST_AI="http://{OUT}/ai"\nTEST_USDA="http://{OUT}/usda"\nFOOD_KEY="usda-secret"\n')
     s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close(); v = d / '.dev.vars'; v.write_text(v.read_text() + extra.replace('{OUT}', OUT).replace('{ME}', f'http://127.0.0.1:{port}'))
     p = subprocess.Popen([os.path.abspath(WR), 'dev', '--port', str(port), '--ip', '127.0.0.1', '--local'], cwd=d, stdout=open(d / 'log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false'}, start_new_session=True)
     for _ in range(60):

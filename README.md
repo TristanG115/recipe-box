@@ -81,16 +81,21 @@ The server keeps its own count of the free AI use and stops at 9,000 of the 10,0
 
 On Android, install the phone version and it appears in the Share list. On an iPhone, a Shortcut does the same. The steps are in **Settings and help**.
 
-### Read posts at home
+### Posts that do not open
 
-Instagram, and sometimes other apps, do not show their posts to a server on the internet, so a phone cannot read them through your family server. They do show them to a home. If you have a Linux computer that is always on, it can open them for your family:
+Instagram, and sometimes other apps, do not show every post to Recipe Box. Then the link is kept right away, a helper reads the post, and the recipe fills itself in a few seconds later. Until then, the link still opens the post. There is nothing to set up. The screen for a link shows if posts can be read right now. Without contact with the server, or without a signal, the link is saved all the same, and the recipe fills itself in when there is contact again. On an iPhone you can also add **Save to Recipe Box** to the Share button, under **More**, so you do not even open the app.
 
-1. In Recipe Box, open your family, then **More**, then **Read posts at home**, then **Show me how**.
-2. Paste the line it shows into a terminal on that computer.
+**If you run your own server**, the helper is one small program for a Linux computer that is always on. Without it, everything else works.
 
-That is all: the helper stays on for good and starts by itself with the computer. From then on, a link that your phone or computer cannot read is kept right away, and the recipe fills itself in a few seconds later. Until then, the link still opens the post. On an iPhone you can also add **Save to Recipe Box** to the Share button, under **More**, so you do not even open the app.
+1. On that computer, see if it can read posts, and then set it up:
+   ```
+   curl -fsSLO https://your-server/app/recipebox-helper.py
+   python3 recipebox-helper.py test
+   python3 recipebox-helper.py install https://your-server
+   ```
+2. It shows a key. In Cloudflare, add it as a **Secret** named `HELPER_KEY`, and deploy.
 
-The [helper](family-server/home/recipebox-helper.py) is one small file. It asks your family server for links and opens nothing else: only posts on the apps in its list, never anything on your own network. It does not sign in anywhere and opens no ports. It reads one post at a time, and stops for half an hour if an app says no. It is meant for a family's own few links a day. The apps have their own rules about reading posts this way, so whether to use it is up to you.
+The [helper](family-server/home/recipebox-helper.py) asks your server for links and opens nothing else: only posts on the apps in its list, never anything on your own network. It does not sign in anywhere and opens no ports. It reads one post at a time, and stops for half an hour if an app says no. The apps have their own rules about reading posts this way, so whether to use it is up to you.
 
 ## Timers
 
@@ -272,7 +277,7 @@ Without any setup, the app writes the email for you to send from your own addres
 ```
 pip install -r requirements.txt pytest
 python app/app.py
-python -m pytest
+python tools/work.py test
 ```
 
 The family tests also need `npm install` in `family-server`.
@@ -283,13 +288,17 @@ The built-in types and kinds are in `app/web/types.json`. A type someone makes i
 
 ## Release an update
 
-1. Raise `VERSION` in `app/version.py`.
-2. Add a section for it at the top of `CHANGELOG.md`. The app shows these lines after it updates.
-3. Push to `main`.
+Finished work collects on `main` and goes out together, as one version. Each piece of work has a note in `work/` that says who is changing what, and what people will notice.
+
+1. See what is waiting: `python tools/work.py`
+2. On a new branch from `main`: `python tools/work.py release`. It picks the next version and moves the notes into `CHANGELOG.md`. The app shows these lines after it updates.
+3. Merge that branch into `main`.
+
+[`AGENTS.md`](AGENTS.md) has the rules for everyone who changes this project, people and AI agents alike.
 
 If you changed anything in `app/web`, run `python tools/web.py` first. It rebuilds the web version, and the tests fail if it is old.
 
-GitHub Actions then does the rest, and stops if any step fails:
+GitHub Actions then does the rest, all parts at the same time, and publishes nothing if any of them fails:
 
 - tests sharing against the real server code
 - clicks through every screen in Edge on Windows
@@ -315,6 +324,7 @@ Press **Send feedback** on any screen. It goes to the person who makes this app.
 | `app/web/kit.js` | Timers, the shopping list, sharing styles, and book files |
 | `app/web/reader.js`, `tools/check_reader.py` | Takes the recipe out of a web page, and tries that on over a thousand real ones |
 | `app/web/online.js`, `text.js`, `tools/web.py` | The web version |
+| `tools/work.py`, `work/` | Who is working on what, and making a release from it |
 | `app/folderhost.py` | Families kept in a shared folder |
 | `app/family.py`, `family-server/` | Sharing: the app's side and the server's side |
 | `app/rparser.py`, `app/readers.py` | Turn text and old files into recipes |
@@ -328,7 +338,7 @@ Press **Send feedback** on any screen. It goes to the person who makes this app.
 | `app/calories.py`, `app/foods.txt` | Estimates calories |
 | `app/updater.py`, `app/feedback.py` | Updates and feedback |
 | `app/web/page.js` | Print styles, sizes, fitting, numbers, half and double |
-| `app/web/home.js`, `family-server/home` | Posts that a computer at home reads |
+| `app/web/home.js`, `family-server/home` | Posts that the helper of a server reads |
 | `app/web/sizes.js` | Any other size, or as much as there is of one thing |
 | `app/web/app.js`, `more.js`, `family.js`, `book.js` | The screens |
 

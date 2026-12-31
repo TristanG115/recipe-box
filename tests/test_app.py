@@ -22,6 +22,7 @@ def test_fetching_a_page(site):
     u, page = W.fetch(site + '/r'); assert u.endswith('/r') and page == '<h1>café</h1>' and app.api('web/page', {'url': site + '/r'})['html'] == page
     with pytest.raises(ValueError, match='would not let'): W.fetch(site + '/blocked')
     with pytest.raises(ValueError, match='web address'): W.fetch('apple pie')
+    assert W.says('https://www.instagram.com/reel/x/')['User-Agent'].startswith('RecipeBox/') and W.says('https://www.threads.com/@a/post/b')['User-Agent'].startswith('RecipeBox/') and all(W.says(u)['User-Agent'] == W.UA for u in ('https://example.com/instagram.com/', 'https://instagram.com.evil.example/'))
 
 def test_a_readable_copy_in_another_language():
     """It runs the right way, and a foreign measure does not get an s."""
