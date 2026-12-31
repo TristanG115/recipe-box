@@ -23,7 +23,7 @@ def main(folder, most):
     with concurrent.futures.ThreadPoolExecutor(12) as pool: pages = [x for x in pool.map(get, L) if x]
     with sync_playwright() as p:
         g = p.chromium.launch(channel=os.environ.get('BROWSER') or None).new_page(); g.route('**/*', lambda r: r.fulfill(content_type='text/html', body='<p>')); g.goto('http://localhost/'); g.expose_function('ask', api)
-        g.evaluate("window.api=async(p,q)=>{const r=await ask(p,q);if(r.no)throw Error(r.no);return r}")
+        g.evaluate("()=>{window.api=async(p,q)=>{const r=await ask(p,q);if(r.no)throw Error(r.no);return r}}")
         for f in ('text.js', 'reader.js', 'post.js', 'pictures.js'): g.add_script_tag(path=os.path.join(C.ROOT, f))
         good = 0
         for t in DISHES:
