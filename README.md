@@ -1,36 +1,47 @@
-<img src="docs/icon.png" width="72" alt="">
+![Recipe Box: your family's recipes, in one simple place](docs/banner.webp)
 
 # Recipe Box
 
-A very simple recipe app for Windows, with a web version for phones and everything else. Write a recipe, get one from a website, or find old ones on the computer. Print them on a full page, a recipe card or in a cookbook, and share them with your family. It is free.
+A very simple recipe app for Windows, with a web version for phones and everything else. Write a recipe, get one from a website, or find old ones on the computer. Print them on a full page, a recipe card or in a cookbook, and share them with your family. It is free, with no ads and no accounts.
+
+**[Get it for Windows](../../releases/latest)** · [Use it on a phone](#use-it-on-a-phone) · [Share with family](#share-recipes-with-family) · [Print a cookbook](#make-a-cookbook) · [Privacy](PRIVACY.md)
 
 <a href="https://ko-fi.com/tristang115"><img src="docs/coffee.svg" height="44" alt="Buy me a coffee"></a>
 
-![Your recipes](docs/home.webp)
+## What it looks like
 
-| Or as picture cards, with the tabs on the left | Follow along while you cook |
+Your recipes on the left, and the open one beside them.
+
+![Your recipes, with honey walnut pancakes open](docs/home.webp)
+
+| Or as picture cards | Follow along while you cook |
 |---|---|
-| ![Recipes as picture cards](docs/cards.webp) | ![Following a recipe](docs/cook.webp) |
+| ![Recipes as picture cards](docs/cards.webp) | ![Following a recipe, step by step](docs/cook.webp) |
 
-| Write | Print |
+| Write a recipe | Choose how it prints |
 |---|---|
 | ![Writing a recipe](docs/write.webp) | ![Choosing how it prints](docs/print.webp) |
+
+**On a phone**
+
+![On a phone: the list, a recipe, and following along](docs/phone.webp)
+
+**Printed, in the homemade styles**
+
+![Six recipes in the homemade styles](docs/styles.webp)
+
+<details>
+<summary><b>More screens:</b> families, history, old recipes and settings</summary>
 
 | Families | History and scores |
 |---|---|
 | ![A family](docs/families.webp) | ![Every time it was made](docs/history.webp) |
 
-| Settings | Find old recipes |
+| Find old recipes | Settings |
 |---|---|
-| ![The settings](docs/settings.webp) | ![Recipes found on the computer](docs/find.webp) |
+| ![Recipes found on the computer](docs/find.webp) | ![The settings](docs/settings.webp) |
 
-**On a phone**
-
-![On a phone](docs/phone.webp)
-
-**Printed, in the homemade styles**
-
-![Homemade styles](docs/styles.webp)
+</details>
 
 A short tour starts the first time you open it.
 
@@ -118,7 +129,7 @@ On any recipe, press **Add to shopping list**. The same thing from two recipes i
 
 ## Make a cookbook
 
-![A cookbook](docs/cookbook.webp)
+![Two pages of a cookbook](docs/cookbook.webp)
 
 Choose **Cookbooks** on the first screen. Pick the recipes, what to show with them, and a style, then print it for a binder.
 
@@ -373,7 +384,7 @@ Releases are not signed yet, so Windows may warn that the publisher is unknown. 
 
     gh attestation verify RecipeBoxSetup.exe --repo TristanG115/recipe-box
 
-The same build makes `RecipeBoxStore.msix`, the package for the Microsoft Store, with `installer/store.py`. The Store signs it. Its name and publisher are in `installer/store.json`.
+The same build makes `RecipeBoxStore.msix`, the package for the Microsoft Store, with `installer/store.py`. The Store signs it. Its name and publisher are in `installer/store.json`. `tools/pictures.py store` takes the pictures for its page there.
 
 Only GitHub Actions builds the releases, from the code in this repository. Privacy: [PRIVACY.md](PRIVACY.md).
 
