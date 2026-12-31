@@ -96,7 +96,7 @@ try:
             g.set_viewport_size({'width': 1280, 'height': 800}); home(); g.click('[data-go=fam]'); g.click('[data-do=phone]'); g.wait_for_selector('.qr'); link = g.input_value('#il')
             h = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True, user_agent=IPHONE).new_page(); h.set_default_timeout(15000); h.on('pageerror', lambda e: print('ERR', e)); P = []
             def ph(): h.wait_for_timeout(1200); P.append(rounded(Image.open(io.BytesIO(h.screenshot())), 70))
-            h.goto(link); h.click('#i1'); h.wait_for_selector('.r .th'); h.wait_for_timeout(2500); ph()
+            h.goto(link); h.click('#i1'); h.wait_for_selector('.r .th'); h.click('text=Hide this'); h.wait_for_timeout(2500); ph()
             h.click('.r >> text=Pancakes'); h.wait_for_selector('#rf'); ph()
             h.click('#rf'); h.wait_for_selector('#cg'); h.click('#cg'); h.click('.st >> nth=0', position={'x': 20, 'y': 20}); ph()
             i = Image.new('RGB', (3 * 780 + 4 * 60, 1688 + 120), '#c9d6c3')
