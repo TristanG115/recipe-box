@@ -15,7 +15,7 @@ def page(tmp_path_factory):
     errors = []
     with pw.sync_playwright() as w:
         b = w.firefox.launch() if os.environ.get('RECIPEBOX_TEST_IN') == 'firefox' else w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); g = b.new_page(viewport={'width': 1440, 'height': 900}); g.set_default_timeout(15000)
-        g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann'})")
+        g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL); g.wait_for_selector('#ap2, .tip'); g.evaluate("$('#ap2')?.click()"); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann'})")
         yield g
         g.wait_for_timeout(300); seen = list(errors); b.close()      # Firefox also reports what was still loading when the window closes
     p.kill(); assert not seen, seen

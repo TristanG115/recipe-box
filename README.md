@@ -197,6 +197,10 @@ There is a web version for phones, tablets, Macs and anything else with a browse
 
 From another phone, choose **Family**, **Add a person or a phone**, then **Me, on another phone or computer**. You stay one person.
 
+**On the phone first, then on a computer:** on the phone, press **More**, then **Use it on a computer**. It shows a code. A new Recipe Box on a computer asks if you already have it on your phone. Press **Yes** and type the code. Later, it is in **Settings**, **On your phone**. If your recipes were only on the phone, it makes a private place for them first, when the server has room.
+
+**Someone who is not family:** press **More**, then **Share Recipe Box**. The square there only opens the app. Whoever scans it does not join your family and cannot see your recipes, and can start a family of their own when the server has room.
+
 **On a Windows computer,** or without a camera: press **Show a code** there. In Recipe Box on the other computer, open **Join a family** and type it, such as `K7M2-PQ4X`. A code for someone else works once within a day. A code for yourself works once within an hour, and your name, recipes, cookbooks, styles and shopping list are there right away. There is no account and no password.
 
 **Without a family:** open the web version, type your name and press **Start**. The recipes are kept on that phone only, so save a copy now and then. On an iPhone, add it to the Home Screen first and start from the new icon, because Safari and the icon keep their things apart. You can join a family later, and choose whether your recipes come along.
