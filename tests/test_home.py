@@ -150,10 +150,11 @@ def test_a_computer_hands_over_what_it_cannot_read(browser, iphone, two, host, h
 
 def test_who_a_recipe_is_from_and_coffee_on_the_main_pages(iphone, two, host):
     a, b, fa, fb = two; g = iphone; fb.ask('/v2/recipes/olderone0001', {'base': 0, 'data': {'title': 'Older Bread', 'web': 'https://www.example.com/bread', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Bake.']}}, 'PUT')
-    g.evaluate('syncNow().then(()=>home())'); until(g, "[...document.querySelectorAll('.r')].some(e=>e.innerText.includes('Older Bread')&&e.innerText.includes('From example.com, Added by Bob'))")
+    g.evaluate('keepOpt({listWho:true}).then(syncNow).then(()=>home())'); until(g, "[...document.querySelectorAll('.r')].some(e=>e.innerText.includes('Older Bread')&&e.innerText.includes('From example.com, Added by Bob'))")
     g.wait_for_timeout(400); assert g.locator('.r .who').first.is_visible()
     for tab in ('Shopping', 'Family', 'More', 'Recipes'):
-        g.click(f'#tabs >> text={tab}'); c = g.locator('header .cof'); c.wait_for(); x = c.bounding_box(); assert c.count() == 1 and x['x'] + x['width'] <= 390 and x['x'] > 150 and x['y'] < 80 and c.get_attribute('href') == 'https://ko-fi.com/tristang115', tab
+        g.click(f'#tabs >> text={tab}'); g.wait_for_timeout(300); c = g.locator('.cof'); assert c.count() == (1 if tab == 'More' else 0), tab          # thanks are asked for in one place
+        if tab == 'More': assert c.is_visible() and c.get_attribute('href') == 'https://ko-fi.com/tristang115'
         t = g.locator('header .t').bounding_box(); assert g.evaluate("(()=>{const t=document.querySelector('header .t');return t.scrollWidth<=t.clientWidth+1})()"), tab
         if os.environ.get('SHOTS'): g.wait_for_timeout(400); g.screenshot(path=f"{os.environ['SHOTS']}/{tab}.png")
     g.click('.r:has-text("Older Bread") .n'); g.wait_for_selector('#rf'); assert not g.locator('.cof').count(); g.click('#rb'); g.wait_for_selector('.r')
