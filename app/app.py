@@ -483,7 +483,7 @@ def family_status():
             if i in got: got[i]['fams'].append(f.id)
             else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
     return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
-            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai', 'person', 'people', 'asks', 'home')}, 'stale': stale(C1[f.id]), 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai', 'person', 'people', 'asks', 'home', 'server')}, 'stale': stale(C1[f.id]), 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
 def stale(c):
     """Whether the server of the person who runs it stopped getting new versions. It has three days for that."""
     n = U.news(); num = lambda v: [int(x) for x in re.findall(r'\d+', v or '0')]
@@ -728,9 +728,10 @@ def api(path, q):
     if path == 'handed': return {'o': handed.pop() if handed else None}
     if path == 'feedback':
         if not q.get('text', '').strip(): raise ValueError('Type a few words first.')
-        d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''), str(q.get('info') or ''))
+        d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''), str(q.get('info') or ''), q)
         left = send_notes()
         return {'sent': left == 0, 'can': bool(F._to[1] or by_family()), 'folder': d, 'offline': F.offline, 'why': F.why if 'email service' in F.why or 'cannot send feedback' in F.why else ''}
+    if path == 'about': return {'text': F.about(DATA, os.path.join(APP, 'problem.txt'), len(recipes()), DATA != FIRST, Y.state['last'])}
     if path == 'line': return P.parse_line(q['text'])
     if path == 'parse':
         got = P.parse_any(q['text']) if not q.get('title') else []
@@ -823,6 +824,7 @@ class H(BaseHTTPRequestHandler):
             q = json.loads(s.rfile.read(int(s.headers.get('Content-Length', 0))) or b'{}')
             s.out(200, json.dumps(api(s.path[5:], q)).encode())
         except Exception as e:
+            F.slip(s.path[5:], e)
             msg = str(e) if isinstance(e, ValueError) else f'The folder with your recipes cannot be reached: {DATA}. Is the drive plugged in?' if isinstance(e, OSError) and not lost and not os.path.isdir(REC) else f'Something went wrong ({type(e).__name__}: {e})'
             s.out(400, json.dumps({'error': msg, **({'same': True} if isinstance(e, Y.Same) else {})}).encode())
         finally: active -= 1

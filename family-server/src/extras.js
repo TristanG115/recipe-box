@@ -165,12 +165,16 @@ export async function makerAt(env) {
   return maker.to;
 }
 export async function passOn(to, note) { try { const r = await fetch(to + '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(note), signal: AbortSignal.timeout(20000) }); return r.ok; } catch { return false; } }
-export async function sendNote(env, { text, info, image, who, family }) {
+const KINDS = new Map([['wrong', 'problem'], ['idea', 'idea'], ['other', 'feedback']]);
+const fileOf = s => { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i += 8192) o += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(o); };
+/** What can come with a note: what kind it is, its number, where to answer, and details that go along as a file. */
+export const extraOf = b => ({ kind: KINDS.has(b.kind) ? b.kind : '', no: /^[A-Z0-9]{4,8}$/.test(b.no || '') ? b.no : '', reply: typeof b.reply === 'string' && b.reply.length < 200 && /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(b.reply) ? b.reply : '', details: String(b.details || '').slice(0, 60_000) });
+export async function sendNote(env, { text, info, image, who, family, kind = '', no = '', reply = '', details = '' }) {
   const post = (u, h, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify(b), signal: AbortSignal.timeout(20000) }).catch(() => null);
-  const all = `${text}\n\n${info ? info + '\n' : ''}From: ${who}, ${family}`; let ok = false, why = '';
+  const all = `${text}\n\n${info ? info + '\n' : ''}From: ${who}, ${family}${reply ? '\nAnswer to: ' + reply : ''}${no ? '\nReport: ' + no : ''}`, files = [image && { filename: /^iVBOR/.test(image) ? 'screen.png' : 'screen.jpg', content: image }, details && { filename: `details${no && '-' + no}.txt`, content: fileOf(details) }].filter(Boolean); let ok = false, why = '';
   if (canEmail(env)) {
     // without a domain name of your own, Resend delivers only to the address of your Resend account, which is all this needs
-    const r = await post(env.TEST_HOSTS && env.TEST_MAIL || 'https://api.resend.com/emails', { Authorization: 'Bearer ' + keyOf(env) }, { from: env.MAIL_FROM || 'Recipe Box <onboarding@resend.dev>', to: [env.FEEDBACK_EMAIL.trim()], subject: `Recipe Box, ${who}: ${text.replace(/\s+/g, ' ').slice(0, 70)}`, text: all, ...(image ? { attachments: [{ filename: /^iVBOR/.test(image) ? 'screen.png' : 'screen.jpg', content: image }] } : {}) });
+    const r = await post(env.TEST_HOSTS && env.TEST_MAIL || 'https://api.resend.com/emails', { Authorization: 'Bearer ' + keyOf(env) }, { from: env.MAIL_FROM || 'Recipe Box <onboarding@resend.dev>', to: [env.FEEDBACK_EMAIL.trim()], subject: `Recipe Box${kind && ' ' + KINDS.get(kind)}${no && ' ' + no}, ${who}: ${text.replace(/\s+/g, ' ').slice(0, 70)}`, text: all, ...(reply ? { reply_to: reply } : {}), ...(files.length ? { attachments: files } : {}) });
     ok = !!r?.ok; if (!ok) why = r ? String((await r.json().catch(() => ({}))).message || r.status).slice(0, 200) : 'no answer';
   }
   if (canHook(env)) { const r = await post(env.FEEDBACK_WEBHOOK, {}, { content: ('**Recipe Box feedback**\n' + all).slice(0, 1900), allowed_mentions: { parse: [] } }); ok = ok || !!r?.ok; }

@@ -5,7 +5,7 @@
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
 import { VERSION } from './version.js';
-import { KitchenTimer, getPage, pushKeys, pushHost, food, nutrition, canNote, needs, sendNote, makerAt, passOn, canAI, readPost, listen, readPhotos, purse } from './extras.js';
+import { KitchenTimer, getPage, pushKeys, pushHost, food, nutrition, canNote, needs, sendNote, extraOf, makerAt, passOn, canAI, readPost, listen, readPhotos, purse } from './extras.js';
 export { KitchenTimer };
 const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 7;
 const PIC_SIZE = 900_000, PICS_PER_RECIPE = 30, PICS_PER_FAMILY = 800;      // the free database holds 500 MB
@@ -287,7 +287,7 @@ async function handle(req, env) {
       await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run();
       if (!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes) return fail(429, 'Thank you. That is enough for one day.');
     }
-    const r = await sendNote(env, { text: String(n.text).trim().slice(0, 6000), info: String(n.info || '').slice(0, 3000), image: String(n.image || ''), who: clean(n.who, 60) || 'Someone', family: clean(n.family, 60) || 'no family' });
+    const r = await sendNote(env, { text: String(n.text).trim().slice(0, 6000), info: String(n.info || '').slice(0, 3000), image: String(n.image || ''), who: clean(n.who, 60) || 'Someone', family: clean(n.family, 60) || 'no family', ...extraOf(n) });
     return r.ok ? json({ sent: true }) : fail(502, 'That could not be sent. Try again later.');
   }
   if (!p.startsWith('/v2/')) return fail(404, 'Not found');
@@ -455,7 +455,7 @@ async function handle(req, env) {
   if (post && p === '/v2/feedback') {
     const info = [b.info, b.screen && 'Screen: ' + clean(b.screen, 200)].filter(Boolean).join('\n').slice(0, 3000), bad = noteProblem(b), to = await makerAt(env);      // "screen" is from version 1.9 and 1.10 on a phone
     if (!to && !canNote(env)) return fail(404, 'Feedback is not set up on this server.'); if (bad) return fail(400, bad); if (!await spare('note', 20)) return fail(429, 'Thank you. That is enough for one day.');
-    const note = { text: String(b.text).trim().slice(0, 6000), info, image: String(b.image || ''), who: me.name, family: me.family_name };
+    const note = { text: String(b.text).trim().slice(0, 6000), info, image: String(b.image || ''), who: me.name, family: me.family_name, ...extraOf(b) };
     if (to && to !== url.origin && await passOn(to, note)) return json({ sent: true });
     const r = canNote(env) ? await sendNote(env, note) : { ok: false }, lacks = me.admin && to === url.origin && needs(env);
     return r.ok ? json({ sent: true }) : fail(502, lacks ? `Your server cannot send feedback yet: ${lacks}. In Cloudflare, open your server, then Settings, then Variables and Secrets.` : 'That could not be sent. Try again later.' + (me.admin && r.why ? ' The email service said: ' + r.why : ''));

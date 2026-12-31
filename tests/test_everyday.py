@@ -81,7 +81,7 @@ def test_largest_text_fits(g):
     g.click('[data-go=book]'); g.click('#bn1'); g.wait_for_selector('#kp'); assert g.evaluate(inside, '#kp') and g.evaluate('document.documentElement.scrollWidth<=innerWidth')
 
 def test_feedback_can_be_sent_without_scrolling(g):
-    show(g); g.click('.fbk'); g.wait_for_selector('#fi2'); g.wait_for_timeout(200); b = g.locator('#fg').bounding_box(); d = g.locator('#dlg').bounding_box(); assert b['y'] + b['height'] <= d['y'] + d['height']; g.click('#fc2')
+    show(g); g.click('.fbk'); g.wait_for_selector('#fi2'); g.wait_for_timeout(200); b = g.locator('#fg').bounding_box(); d = g.locator('#dlg').bounding_box(); assert b['y'] + b['height'] <= d['y'] + d['height']; c = g.locator('#fi2').bounding_box(); f = g.locator('.fbf').bounding_box(); assert c['y'] + c['height'] <= f['y']; g.click('#fc2')
 
 @pytest.mark.parametrize('size', [(1211, 908), (1366, 768)])
 def test_the_tour_does_not_hide_what_it_shows(g, size):

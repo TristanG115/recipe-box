@@ -19,6 +19,8 @@ Plain words, one line each. The app shows these after an update.
 - Recipes you accepted earlier can be filled in as well. Look again, and Recipe Box shows you which ones.
 - Lists without a heading, one amount for several things, and directions on separate lines are read better.
 - Fixed: Send feedback said it was waiting for the internet when something else was wrong. Your note is still kept and sent later.
+- Send feedback asks what happened and what should have happened, and sends what helps to fix it: the last buttons you pressed, where the error was, and the open recipe if you leave that checked. You see all of it first.
+- You can type your email address with your feedback to get an answer.
 - If you run a server and it cannot send feedback yet, Recipe Box tells you which setting is missing.
 - Updating a server no longer removes settings typed in Cloudflare.
 

@@ -37,9 +37,20 @@ def test_feedback(site, monkeypatch):
     for bad in ('http://evil.example', 'https://a.example/path', 'file:///x'): got['to'] = bad; F._to[:] = 0, ''; assert F.maker() == ''
     got['to'] = site; F._to[:] = 0, ''; assert send(text='Second') ['sent'] is True and got['path'] == '/feedback'      # and sends the one that was waiting
     q = json.loads(got['post']); assert q['text'].startswith('Second') and set(q) == {'text', 'who', 'family'}
+    # the details go along, and the end of them is dropped before a server would refuse the note
+    send(text='More', kind='wrong', reply='a@b.co', no='AB23CD', details='Report AB23CD'); q = json.loads(got['post']); assert (q['kind'], q['reply'], q['no'], q['details']) == ('wrong', 'a@b.co', 'AB23CD', 'Report AB23CD')
+    d = F.keep(app.NOTES, 'Big', 'data:image/jpeg;base64,/9j/' + 'A' * 860_000, 'Home', '', {'details': 'START' + 'é' * 59_000}); q = F.pack(d); assert q['image'] and q['details'].startswith('START') and len(json.dumps(q)) <= 900_000; os.remove(os.path.join(d, 'not sent yet'))
     got['code'] = 500; r = send(text='Third'); assert r['sent'] is False and r['can'] is True and r['offline'] is False          # the server did answer, so it is not the internet
     F._to[1] = 'http://127.0.0.1:9'; r = send(text='Fourth'); assert r['sent'] is False and r['offline'] is True; F._to[1] = site
     got['code'] = 204; assert app.send_notes() == 0 and app.api('settings', {})['canSend'] is True
+
+def test_what_this_computer_says_about_itself(tmp_path, monkeypatch):
+    """Where the program went wrong, without the name of the person's Windows account and without what is behind a link."""
+    home = str(tmp_path / 'Aunt Bea'); monkeypatch.setattr(F.os.path, 'expanduser', lambda p: home if p == '~' else p); p = tmp_path / 'problem.txt'; p.write_text('Traceback ' + home + ' the end', encoding='utf-8'); F.slips.clear()
+    try: raise ValueError(f'No {home}/x from https://a.example/p?key=SECRET')
+    except ValueError as e: F.slip('open', e)
+    t = F.about(str(tmp_path), str(p), 3, False, 0); F.slips.clear(); assert 'Recipes: 3 files' in t and 'open: ValueError: No ~/x from https://a.example/p' in t and 'test_app.py:' in t and 'Traceback ~ the end' in t and 'Bea' not in t and 'SECRET' not in t
+    os.utime(p, (1, 1)); assert 'Traceback' not in F.about(str(tmp_path), str(p), 3, False, 0)
 
 def test_opens_the_browser_people_chose(monkeypatch):
     run = []; monkeypatch.setattr(app.subprocess, 'Popen', lambda a: run.append(a)); monkeypatch.setattr(app.webbrowser, 'open', lambda u: run.append(['webbrowser', u])); url = 'http://127.0.0.1:8737/'

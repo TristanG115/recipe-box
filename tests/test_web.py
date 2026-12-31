@@ -41,6 +41,14 @@ def test_same_answers_as_windows(browser):
     g.close()
 
 @pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_feedback_without_a_family(browser, host):
+    """Someone who uses the web version by themselves can write as well."""
+    from test_family import heard
+    c = browser.new_context(viewport={'width': 390, 'height': 844}); g = c.new_page(); g.goto(host + '/app/'); until(g, 'typeof webApi==="function"&&typeof set==="object"&&!!set.version')
+    assert g.evaluate("webApi('feedback',{text:'By myself',info:'Version: 9',kind:'idea',no:'AB23CD',reply:'',details:'Report AB23CD'})") == {'sent': True}
+    m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert m['subject'] == 'Recipe Box idea AB23CD, Someone: By myself' and m['attachments'][0]['filename'] == 'details-AB23CD.txt'; c.close()
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 def test_a_phone(browser, two, host):
     a, b, fa, fb = two; a.write('pie0001', 'Pie “à la mode”', 'Bake the flour.', servings='8 slices', category='Dessert'); a.sync()
     link = f"{host}/app/#device={fa.ask('/v2/devices', {})['code']}"; ctx = browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1'); g = ctx.new_page(); errors = []

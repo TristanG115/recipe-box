@@ -295,6 +295,10 @@ def test_a_timer_reaches_a_closed_phone(two, host, tmp_path):
     pic = '/9j/' + 'A' * 800_000; assert fa.ask('/v2/feedback', {'text': 'Too\nsmall', 'info': 'Version: 9', 'image': pic, 'to': 'someone@else.com'})['sent']
     m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert m['to'] == ['owner@example.com'] and m['subject'].endswith(': Too small') and 'Version: 9' in m['text'] and 'From: Ann, ' in m['text'] and m['attachments'][0] == {'filename': 'screen.jpg', 'content': pic}
     with pytest.raises(ValueError, match='picture'): fa.ask('/v2/feedback', {'text': 'x', 'image': '<svg>'})
+    # the details are a file, and an answer goes to the person who wrote. Anything else in those places is left out.
+    mail = lambda: json.loads([x for x in heard if x[1] == '/mail'][-1][3]); fa.ask('/v2/feedback', {'text': 'Broken', 'image': 'iVBORw0KGgo=', 'kind': 'wrong', 'no': 'AB23CD', 'reply': 'ann@example.com', 'details': 'Pie “à la mode” ' * 2000}); m = mail()
+    assert m['subject'] == 'Recipe Box problem AB23CD, Ann: Broken' and m['reply_to'] == 'ann@example.com' and [x['filename'] for x in m['attachments']] == ['screen.png', 'details-AB23CD.txt'] and base64.b64decode(m['attachments'][1]['content']).decode() == 'Pie “à la mode” ' * 2000 and m['to'] == ['owner@example.com']
+    fa.ask('/v2/feedback', {'text': 'Odd', 'kind': 'constructor', 'no': '../x', 'reply': 'a@b.co, c@d.co', 'details': ''}); m = mail(); assert m['subject'] == 'Recipe Box, Ann: Odd' and 'reply_to' not in m and 'attachments' not in m
     # and from the computer, with a note that was waiting
     import feedback as F; F.keep(str(tmp_path / 'n'), 'From the computer', 'data:image/png;base64,iVBORw0KGgo=', 'Home', 'Screen: Home, Pie'); assert F.send_waiting(str(tmp_path / 'n')) == 1 and F.send_waiting(str(tmp_path / 'n'), None, lambda q: fa.ask('/v2/feedback', q)) == 0
     m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert 'Screen: Home, Pie' in m['text'] and m['attachments'][0]['filename'] == 'screen.png'
@@ -306,7 +310,7 @@ def test_feedback_from_anyone(host, two):
         try: return urllib.request.urlopen(r, timeout=20).status
         except urllib.error.HTTPError as e: return e.code
     assert post({'text': 'A friend here', 'who': 'Bo', 'to': 'other@example.com', 'info': 'Version: 9'}) == 200
-    m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert m['to'] == ['owner@example.com'] and 'A friend here' in m['text'] and 'From: Bo, no family' in m['text']
+    m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert m['to'] == ['owner@example.com'] and 'A friend here' in m['text'] and 'From: Bo, no family' in m['text'] and 'reply_to' not in m
     assert post({'text': ' '}) == 400 and post({'text': 'x', 'image': '<svg>'}) == 400 and post([]) == 400
     n = len(heard); codes = [post({'text': f'again {k}'}) for k in range(14)]; assert codes.count(200) == 11 and codes[-1] == 429 and len([x for x in heard[n:] if x[1] == '/mail']) == 11
 

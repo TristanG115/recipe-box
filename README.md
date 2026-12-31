@@ -226,7 +226,7 @@ A server updates itself, with the web version, once the file [`update.yml`](fami
 
 **Hear what people think, from phones too**
 
-Feedback goes to one person: whoever makes this app. Anyone who uses it can press **Send feedback**, on a computer or a phone, with or without a family, and on any family's server. The maker gets it by email with the picture. This part is only for the maker, or for someone running their own version of the app. You do not need a domain name.
+Feedback goes to one person: whoever makes this app. Anyone who uses it can press **Send feedback**, on a computer or a phone, with or without a family, and on any family's server. The maker gets it by email, with the picture and a file of details that help to find a problem. If the person typed an email address, pressing Reply answers them. This part is only for the maker, or for someone running their own version of the app. You do not need a domain name.
 
 1. Make a free account at [Resend](https://resend.com) **with the email address that should get the feedback**. Without a domain, Resend delivers only to that address.
 2. In Resend, open **API Keys**, choose **Create API Key**, and copy it.
@@ -234,7 +234,7 @@ Feedback goes to one person: whoever makes this app. Anyone who uses it can pres
 
 4. Put the address of that server, such as `https://name.account.workers.dev`, in [`feedback.json`](feedback.json) in this project. Every copy of the app looks there, so nothing else has to change.
 
-Keep the key and the email address out of the code, because the copy of the server in your GitHub account may be public. If the first email is missing, look in the spam folder. Or, for a private Discord channel, add the secret `FEEDBACK_WEBHOOK` with its webhook link. To keep junk away, one internet connection can send 12 a day without a family, one person in a family 20, and everyone without a family together 80.
+Keep the key and the email address out of the code, because the copy of the server in your GitHub account may be public. If the first email is missing, look in the spam folder. Or, for a private Discord channel, add the secret `FEEDBACK_WEBHOOK` with its webhook link. The picture and the details come only by email. To keep junk away, one internet connection can send 12 a day without a family, one person in a family 20, and everyone without a family together 80.
 
 **Look after every family on your server**
 
