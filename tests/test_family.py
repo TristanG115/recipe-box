@@ -15,6 +15,7 @@ USDA = {'butter': [listing(1, 'Butter, light', 499, n203=3), listing(2, 'Peanut 
         'tofu': [listing(7, 'Tofu yogurt', 94, n203=3.5, n204=1.8, n205=16), listing(8, 'Tofu, fried', 270, n203=19), listing(9, 'Tofu, raw, firm', 144, n203=17)],
         'zorkfruit': [listing(6, 'Zorkfruit, raw', 60, [('1 cup', 200)], n203=1, n401=50)]}
 heard = []                                                 # what other websites were sent
+SHOWN = {}                                                 # pages and pictures a test adds to that website
 class Outside(BaseHTTPRequestHandler):
     """Stands in for a recipe website, a phone maker's message service, and a feedback channel."""
     def log_message(s, *a): pass
@@ -22,6 +23,7 @@ class Outside(BaseHTTPRequestHandler):
         if s.path.startswith('/usda?'):
             q = urllib.parse.parse_qs(s.path[6:]); asked.append(q); w = q['query'][0]; b = json.dumps({'foods': USDA.get(w, [])}).encode(); s.send_response(429 if w == 'busy' else 200); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b); return
         if s.path == '/clip': s.send_response(200); s.send_header('Content-Type', 'video/mp4'); s.send_header('Content-Length', '5'); s.end_headers(); s.wfile.write(b'VIDEO'); return
+        if s.path in SHOWN: kind, b = SHOWN[s.path]; s.send_response(200); s.send_header('Content-Type', kind); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b); return
         if s.path == '/away': s.send_response(302); s.send_header('Location', '/recipe'); s.end_headers(); return
         if s.path == '/inside': s.send_response(302); s.send_header('Location', 'http://169.254.169.254/secret'); s.end_headers(); return
         ok = s.path == '/recipe'; b = '<html lang="de"><h1>Apfelkuchen</h1><h2>Zutaten</h2><ul><li>200 g Mehl</li><li>2 EL Zucker</li><li>3 Äpfel</li></ul><h2>Zubereitung</h2><ol><li>Alles gut mischen.</li><li>45 Minuten backen.</li></ol></html>'.encode('latin-1')

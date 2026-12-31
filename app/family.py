@@ -5,7 +5,8 @@ import os, re, json, hashlib, threading, time, urllib.request, urllib.error
 from version import VERSION
 from folderhost import Folder
 TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web', 'seen', 'wrote', 'wid')      # wrote and wid are the person who wrote it down, by name and by number; seen is the post that led to the page in web
-LATER = ('intro', 'sub', 'calories', 'cal', 'pics', 'seen', 'wrote', 'wid')               # fields added over time; empty ones do not count as a change
+LATER = ('intro', 'sub', 'calories', 'cal', 'pics', 'seen', 'wrote', 'wid', 'orig')       # fields added over time; empty ones do not count as a change
+PIC = re.compile(r'[0-9a-f]{32}')
 ID = re.compile(r'[0-9a-f]{16}')                           # the number of a person
 LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{8,200})/?', re.I)
 SERVER = 7                                                 # the newest server this app knows; older ones still work
@@ -23,7 +24,11 @@ def tidy(r):
     o['steps'] = [_s(x) for x in r.get('steps')[:300]] if isinstance(r.get('steps'), list) else []
     o['wrote'] = o['wrote'][:60]; o['wid'] = o['wid'] if ID.fullmatch(o['wid']) else ''
     o['editors'] = [{k: _s(e.get(k), 80) for k in ('name', 'date')} | ({'id': e['id']} if ID.fullmatch(str(e.get('id') or '')) else {}) | ({'note': _s(e.get('note'), 500)} if e.get('note') else {}) for e in d(r.get('editors'))[:60]]
-    o['pics'] = [{'id': p['id'], 'print': p.get('print') is not False} for p in d(r.get('pics'))[:12] if re.fullmatch(r'[0-9a-f]{32}', str(p.get('id')))]
+    # by and web: who made a photo that came from a free collection, and where it is
+    o['pics'] = [{'id': p['id'], 'print': p.get('print') is not False} | ({'by': _s(p['by'], 200)} if _s(p.get('by')) else {}) | ({'web': _s(p['web'], 500)} if re.match(r'https://', _s(p.get('web'))) else {}) for p in d(r.get('pics'))[:12] if PIC.fullmatch(str(p.get('id')))]
+    # orig: what the recipe was copied from. Its pictures, or its words. The file itself stays on the computer it was found on
+    g = r.get('orig') if isinstance(r.get('orig'), dict) else {}; g = {'name': _s(g.get('name'), 120), 'pics': [x for x in g['pics'][:8] if PIC.fullmatch(str(x))] if isinstance(g.get('pics'), list) else [], 'text': _s(g.get('text'), 8000)}
+    o['orig'] = g if g['pics'] or g['text'] else {}
     c = r.get('cal'); o['cal'] = {_s(k, 600): v for k, v in list(c.items())[:300] if isinstance(v, (int, float)) and 0 <= v < 1e6} if isinstance(c, dict) else {}
     return o
 
@@ -38,10 +43,13 @@ def shared(r):
     o = tidy(r); o['ingredients'] = [i for i in o['ingredients'] if i['item'] or i['amount']]
     o['steps'] = [x for x in o['steps'] if x.strip()]; o['editors'] = [e for e in o['editors'] if e['name']]; return o
 def mark(r): return hashlib.md5(json.dumps({k: v for k, v in shared(r).items() if v or k not in LATER}, sort_keys=True).encode()).hexdigest()
+def pic_ids(r): r = tidy(r); return list(dict.fromkeys([p['id'] for p in r['pics']] + (r['orig'].get('pics') or [])))
 def complete(r): c = shared(r); return c['title'] != 'Untitled recipe' and bool(c['ingredients'] or c['steps'] or c['web'])
 def tidy_cook(c):
     st = c.get('stars'); d = _s(c.get('date'), 10)
-    return {'date': d if re.fullmatch(r'\d{4}-\d\d-\d\d', d) else '', 'stars': st if isinstance(st, int) and 0 <= st <= 5 else 0, 'note': _s(c.get('note'), 2000), 'ver': _s(c.get('ver'), 40), 'deleted': bool(c.get('deleted'))}
+    p = [x for x in c['pics'] if PIC.fullmatch(str(x))][:6] if isinstance(c.get('pics'), list) else []      # only there when there are any, so an entry without pictures is what it always was
+    return {'date': d if re.fullmatch(r'\d{4}-\d\d-\d\d', d) else '', 'stars': st if isinstance(st, int) and 0 <= st <= 5 else 0, 'note': _s(c.get('note'), 2000), 'ver': _s(c.get('ver'), 40), 'deleted': bool(c.get('deleted'))} | ({'pics': p} if p else {})
+def cook_mark(c): return mark({'title': json.dumps(tidy_cook(c), sort_keys=True)})
 
 BIN = threading.Lock()
 class Gone(ValueError): pass
@@ -122,23 +130,25 @@ class Family:
                 if mine != f['hash']:
                     s.env.save({**r, 'id': s.env.new_id(), 'title': r['title'] + ' (my version)', 'families': {}, 'to': [],
                                 'unsure': [f"{c['by']} changed this recipe at the same time as you. This is your version. Copy anything you want to keep into the other one."]})
-                s.env.save(s.linked({**r, **c['data']}, c['rev'], theirs))
+                # an older app does not know about the original and leaves it out. It is kept here, and goes back with the next change
+                s.env.save(s.linked({**r, **c['data'], **({'orig': r['orig']} if r.get('orig') and not c['data']['orig'] else {})}, c['rev'], theirs))
     def pictures(s, up):
         """up: send this person's pictures. Otherwise fetch the ones this computer does not have."""
         have = s.box.setdefault('pics', {}); off = s.off(); no = ''
-        L = [r for r in s.env.load() if s.wants(r) and complete(r)] if up else [{'id': i, **c['data']} for i, c in s.box['recipes'].items()]
-        for r in L:
-            if r['id'] in off: continue
-            for p in tidy(r)['pics']:
-                w = f"/v2/recipes/{r['id']}/pictures/{p['id']}"; there = p['id'] in have.get(r['id'], [])
+        L = [(r['id'], pic_ids(r)) for r in s.env.load() if s.wants(r) and complete(r)] if up else [(i, pic_ids(c['data'])) for i, c in s.box['recipes'].items()]
+        L += [(c['recipe'], tidy_cook(c).get('pics') or []) for c in s.env.cooks() if c['recipe'] in s.box['recipes'] and not c.get('deleted') and (not up or c.get('mine'))]      # pictures of the times it was made
+        for i, P in L:
+            if i in off: continue
+            for p in P:
+                w = f'/v2/recipes/{i}/pictures/{p}'; there = p in have.get(i, [])
                 try:
                     if up and not there:
-                        t = s.env.picture(p['id'])
+                        t = s.env.picture(p)
                         if not t: continue
                         s.ask(w, t, 'PUT')
-                    elif not up and not s.env.picture(p['id']): s.env.add_picture(s.ask(w), p['id'])
+                    elif not up and not s.env.picture(p): s.env.add_picture(s.ask(w), p)
                     elif not up: continue
-                    if not there: have.setdefault(r['id'], []).append(p['id'])
+                    if not there: have.setdefault(i, []).append(p)
                 except Gone: raise
                 except ValueError as e: no = no or (str(e) if up else '')      # recipes still go through
         s.keep(); return no
@@ -156,14 +166,15 @@ class Family:
         while True:
             d = s.ask(f"/v2/cooks?after={s.box.get('cooks', 0)}"); L = {c['id']: c for c in s.env.cooks()}
             for c in d['cooks']:
-                if re.fullmatch(r'[a-z0-9]{6,40}', c['id']) and not (L.get(c['id']) or {}).get('mine'):
-                    L[c['id']] = {'id': c['id'], 'recipe': str(c['recipe'])[:40], 'by': str(c['by'])[:60], 'mine': bool(c.get('you')), 'sent': {s.id: ''}, **tidy_cook(c['data'])}
+                was = L.get(c['id']) or {}; new = tidy_cook(c['data'])      # one's own entry, changed on another device, such as a photo that was added on the phone. What was changed here since stays
+                if re.fullmatch(r'[a-z0-9]{6,40}', c['id']) and (not was.get('mine') or c.get('you') and (was.get('sent') or {}).get(s.id) == cook_mark(was)):
+                    L[c['id']] = {'id': c['id'], 'recipe': str(c['recipe'])[:40], 'by': str(c['by'])[:60], 'mine': bool(c.get('you')), 'sent': {**(was.get('sent') or {}), s.id: cook_mark(new)}, **new}
                 s.box['cooks'] = max(s.box.get('cooks', 0), c['seq'])
             s.env.save_cooks(list(L.values())); s.keep()
             if not d.get('more'): break
         R = {r['id'] for r in s.env.load() if s.wants(r)} | set(s.box['recipes'])
         for c in s.env.cooks():
-            h = mark({'title': json.dumps(tidy_cook(c), sort_keys=True)})
+            h = cook_mark(c)
             if not c.get('mine') or c['recipe'] not in R or c['recipe'] not in s.box['recipes'] or (c.get('sent') or {}).get(s.id) == h: continue
             if c['deleted'] and s.id not in (c.get('sent') or {}): continue             # never shared, so nothing to take back
             s.ask('/v2/cooks/' + c['id'], {'recipe': c['recipe'], 'data': tidy_cook(c)}, 'PUT')
@@ -219,8 +230,9 @@ class Family:
             s.pull()
             if (d.get('server') or 2) >= 3: s.bin()
             s.settle(skip); pics = (d.get('server') or 2) >= 4; no = s.pictures(True) if pics else ''
-            s.push(); s.settle(skip); s.cooks(); s.error = no
-            if pics: s.pictures(False)
+            s.push(); s.settle(skip); s.cooks()
+            if pics: no = s.pictures(True) or no; s.pictures(False)
+            s.error = no
             if (d.get('server') or 2) >= 6: s.shelf()
         except ValueError as e: s.error = str(e)
         except Exception as e: s.error = f'The family recipes had a problem ({type(e).__name__}).'

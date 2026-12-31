@@ -3,7 +3,7 @@ name: Real websites
 on:
   workflow_dispatch:
   push:
-    paths: ['app/webimport.py', 'app/web/reader.js', 'app/web/text.js', 'app/web/post.js', 'tools/live_posts.py', 'family-server/home/recipebox-helper.py', 'tools/check_reader.py', 'tools/live_sites.py', '.github/workflows/websites.yml']
+    paths: ['app/webimport.py', 'app/web/reader.js', 'app/web/text.js', 'app/web/post.js', 'app/web/pictures.js', 'tools/live_photos.py', 'tools/live_posts.py', 'family-server/home/recipebox-helper.py', 'tools/check_reader.py', 'tools/live_sites.py', '.github/workflows/websites.yml']
 permissions: { contents: read }
 jobs:
   try:
@@ -21,6 +21,9 @@ jobs:
         env: { BROWSER: chrome }
       - name: Links, opened now
         run: python tools/live_sites.py pages 260
+        env: { BROWSER: chrome }
+      - name: Photos, looked up now
+        run: python tools/live_photos.py pages 40
         env: { BROWSER: chrome }
       - name: Posts, opened now
         run: python tools/live_posts.py

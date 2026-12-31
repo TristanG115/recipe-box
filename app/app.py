@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, 'lib')]
 import rparser as P, scan as S
 
-import webimport as W, updater as U, feedback as F, family as Y, calories as C, folderhost as G, alarm as A, store
+import webimport as W, again as K, updater as U, feedback as F, family as Y, calories as C, folderhost as G, alarm as A, store
 from version import VERSION
 
 PORT = int(os.environ.get('RECIPEBOX_PORT', 8737))
@@ -42,9 +42,9 @@ PLACE = FIRST + '.place' if os.environ.get('RECIPEBOX_DATA') else os.path.join(o
 PROGRAM = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(HERE)
 def place(d):
     """Points everything at the folder the recipes live in."""
-    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS, BOOKS, THEMES, LISTS, SHELF, FACTS
+    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, ORIG, FOUND, SET, REJ, COOKS, FOODS, BOOKS, THEMES, LISTS, SHELF, FACTS
     DATA = d; MINE, APP = os.path.join(d, 'My Recipes'), os.path.join(d, 'App data')         # one to look in, one to leave alone
-    REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback', 'history', 'pictures'))
+    REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, ORIG = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback', 'history', 'pictures', 'originals'))
     FOUND, SET, REJ, COOKS, FOODS = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json', 'times made.json', 'foods looked up.json'))
     BOOKS, THEMES = os.path.join(APP, 'cookbooks.json'), os.path.join(APP, 'themes.json'); LISTS, SHELF = os.path.join(APP, 'shopping.json'), os.path.join(APP, 'shelf.json'); FACTS = os.path.join(APP, 'nutrition looked up.json')
 def chosen():
@@ -123,7 +123,7 @@ def setup():
         for n in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'search results.json', 'settings.json', 'rejected.json'):
             if os.path.exists(os.path.join(DATA, n)): os.replace(os.path.join(DATA, n), os.path.join(APP, n))
     first = not os.path.isdir(REC)
-    for d in (REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, MINE): os.makedirs(d, exist_ok=True)
+    for d in (REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, ORIG, MINE): os.makedirs(d, exist_ok=True)
     if first: option(seen=VERSION)                         # a new install has nothing to catch up on
     backup()
 
@@ -152,7 +152,7 @@ def backup():
     if to and os.path.exists(b):
         try:
             d = os.path.join(to, 'Recipe Box backups'); os.makedirs(d, exist_ok=True); shutil.copy2(b, os.path.join(d, n)); trim(d)
-            if os.listdir(PICS): everything(os.path.join(d, 'Everything, with pictures.zip'))
+            if os.listdir(PICS) or os.listdir(ORIG): everything(os.path.join(d, 'Everything, with pictures.zip'))
             option(backupError='', backupLast=int(time.time()))
         except OSError: option(backupError='The second backup could not be saved. Is that drive plugged in?')
 def everything(to):
@@ -163,6 +163,8 @@ def everything(to):
                 if f.endswith('.json'): z.write(os.path.join(d, f), k + f)
         for f in os.listdir(PICS):
             if f.endswith('.jpg'): z.write(os.path.join(PICS, f), 'pictures/' + f, zipfile.ZIP_STORED)
+        for f in os.listdir(ORIG):
+            if not f.endswith('.tmp'): z.write(os.path.join(ORIG, f), 'originals/' + f)
         if os.path.exists(COOKS): z.write(COOKS, 'log/times made.json')
         if os.path.exists(BOOKS): z.write(BOOKS, 'books/cookbooks.json')
         if os.path.exists(THEMES): z.write(THEMES, 'themes/themes.json')
@@ -436,6 +438,7 @@ def save(r, by_hand=False):
         if old:                                            # keep one earlier copy per day
             o = os.path.join(OLD, f"{r['id']} {date.today()}.json")
             if not os.path.exists(o): shutil.copy2(p, o)
+        if old and old.get('orig') and not r.get('orig'): r['orig'] = old['orig']      # it may have been added while this recipe was open
         r['file'] = (old or {}).get('file', ''); readable(r)
         r['changed'] = round(time.time(), 3); jsave(p, r)
     return {**r, 'noted': noted, 'logged': logged, 'clash': clash}
@@ -557,7 +560,7 @@ def cook(q):
     with lock:
         L = cooks(); id = q.get('id') or uuid.uuid4().hex[:12]; was = next((c for c in L if c['id'] == id), None)
         if was and not was.get('mine'): raise ValueError('Only the person who wrote that can change it.')
-        d = Y.tidy_cook({**(was or {}), **{k: q[k] for k in ('date', 'stars', 'note', 'deleted') if k in q}}); r = jload(os.path.join(REC, rid(q['recipe']) + '.json')) or online(q['recipe'])
+        d = Y.tidy_cook({**(was or {}), **{k: q[k] for k in ('date', 'stars', 'note', 'deleted', 'pics') if k in q}}); r = jload(os.path.join(REC, rid(q['recipe']) + '.json')) or online(q['recipe'])
         if not was and r: d['ver'] = Y.body_mark(r)
         new = {'id': id, 'recipe': q['recipe'], 'by': option().get('me') or '', 'mine': True, 'sent': (was or {}).get('sent') or {}, **d}
         save_cooks([c for c in L if c['id'] != id] + [new]); return new
@@ -566,13 +569,18 @@ def calories(q):
 
 def bring_in(raw, name):
     """Recipes from a file this app saved, or from one of its backups."""
-    got = []; past = {}
+    got = []; past = {}; kept = {}
     try:
         if raw[:2] == b'PK':
             with zipfile.ZipFile(io.BytesIO(raw)) as z:
                 for i in z.infolist()[:20000]:
                     if re.fullmatch(r'pictures/[0-9a-f]{32}\.jpg', i.filename) and i.file_size < 700_000:
                         add_picture(base64.b64encode(z.read(i)).decode(), i.filename[9:-4]); continue
+                    if i.filename.startswith('originals/'):
+                        if i.filename == 'originals/list.json': kept = json.loads(z.read(i))
+                        elif KEPT_NAME.fullmatch(i.filename[10:]) and i.file_size <= ORIGINAL and not os.path.exists(os.path.join(ORIG, i.filename[10:])):
+                            with open(os.path.join(ORIG, i.filename[10:]), 'wb') as g: g.write(z.read(i))
+                        continue
                     if not i.filename.endswith('.json') or i.file_size > 5_000_000: continue
                     if i.filename.startswith('books/'):
                         for b in json.loads(z.read(i)):
@@ -595,18 +603,130 @@ def bring_in(raw, name):
         r = {**Y.tidy(g), 'created': int(time.time()), 'to': default_to()}
         if isinstance(g.get('unsure'), list): r['unsure'] = [str(u)[:500] for u in g['unsure'][:20]]
         if re.fullmatch(r'[a-z0-9]{6,40}', str(g.get('id') or '')) and g['id'] not in ids: r['id'] = g['id']; r['families'] = {f.id: f.base(r['id']) for f in families if f.base(r['id'])}
-        save(r); n += 1; h = past.get(r.get('id'))
+        i = save(r)['id']; n += 1; h = past.get(r.get('id')); k = kept.get(str(g.get('id'))) if isinstance(kept, dict) else None
+        if isinstance(k, dict) and KEPT_NAME.fullmatch(str(k.get('file'))): remember(i, {'file': k['file'], 'name': str(k.get('name') or '')[:200], 'pics': int(k.get('pics') or 0)})
         if isinstance(h, list) and not log(r['id']):
             h = [{**{k: str(e.get(k) or '')[:1000] for k in ('at', 'by', 'why')}, 'data': Y.body(e['data'])} for e in h if isinstance(e, dict) and isinstance(e.get('data'), dict)]
             jsave(os.path.join(HIST, r['id'] + '.json'), h)
     return {'added': n, 'same': len(got) - n}
 
-def decide(n, status, recipe=None):
+# ---- the file an old recipe was copied from. A copy of it stays with the recipe, exactly as it was, so anyone can look back at it.
+ORIGINAL = 40_000_000; KEPT_NAME = re.compile(r'[0-9a-f]{32}(?:\.[a-z0-9]{1,8})?')
+def originals(): return jload(os.path.join(ORIG, 'list.json'), {}) or {}
+def remember(id, x):
+    with lock: jsave(os.path.join(ORIG, 'list.json'), {**originals(), id: x})
+def keep_original(id, name, b, pics=0, **more):
+    """The same file is kept once, however many recipes came from it."""
+    if not b or len(b) > ORIGINAL: return
+    ext = os.path.splitext(name)[1].lower(); f = hashlib.sha256(b).hexdigest()[:32] + (ext if re.fullmatch(r'\.[a-z0-9]{1,8}', ext) else ''); p = os.path.join(ORIG, f)
+    if not os.path.exists(p):
+        with open(p + '.tmp', 'wb') as g: g.write(b)
+        os.replace(p + '.tmp', p)
+    remember(id, {'file': f, 'name': name[:200], 'pics': pics, **more})
+def tuck(id, f): keep_original(id, *S.Scan.file(f), f.get('pics', 0) if f.get('type') == 'picture' else 0)
+def words_of(f):
+    """What the file says about this one recipe."""
+    try: o = S.Scan.saved([]).original(f); return '\n'.join(o['text'].split('\n')[o['from']:o['to']]).strip()
+    except (ValueError, OSError): return ''                # the drive it was on is not here now, or the file was changed since
+def base(f): return os.path.basename((f.get('inner') or f['path']).replace('\\', '/').replace('|', '/'))
+def attach(L):
+    """Puts the original with recipes that are already here: pairs of a recipe and the file it came from. Nothing else in those recipes changes, not even their date."""
+    n = 0; L = sorted(L, key=lambda x: (x[1]['path'], x[1].get('inner') or '')); was = file = None
+    for id, f in L:
+        have = originals().get(id)
+        if have:
+            if f.get('hash') and f['hash'] not in have.get('also', []): remember(id, {**have, 'also': [*have.get('also', []), f['hash']]})      # known by this from now on
+            continue
+        try:
+            if was != (f['path'], f.get('inner')): was = f['path'], f.get('inner'); file = None; file = S.Scan.file(f) if os.path.getsize(f['path']) <= 10 * ORIGINAL else None
+        except (ValueError, OSError): pass
+        if not file or not 0 < len(file[1]) <= ORIGINAL: continue
+        text = words_of(f) if f.get('type') == 'recipe' and sum(x[1]['path'] == f['path'] for x in L) <= 30 else ''
+        keep_original(id, *file, f.get('pics', 0) if f.get('type') == 'picture' else 0, new=True, also=[f['hash']] if f.get('hash') else []); n += 1
+        with lock:
+            p = os.path.join(REC, id + '.json'); r = jload(p)
+            if r and not r.get('orig'): r['orig'] = {'name': base(f)[:120], 'pics': [], 'text': text[:8000]}; jsave(p, r)
+    return n
+def tuck_older():
+    """Recipes that were accepted before the original was kept. If their file is still there, it is copied now."""
+    have = originals(); F = {f['hash']: f for f in job.found} if job else {}; L = []
+    for r in recipes():
+        p = r.get('source')
+        if not p or r['id'] in have: continue
+        pic = os.path.splitext(p)[1].lower() in S.PICS; f = F.get(r.get('found')) or ({'path': p, 'type': 'picture' if pic else 'recipe', 'pics': int(pic), 'hash': r.get('found') or ''} if not S.U.zipped(p) else None)
+        if f: L.append((r['id'], f))
+    attach(L)
+def known_files():
+    """The files of the recipes that are here: which recipe each of them belongs to."""
+    out = {}; also = originals()
+    for r in recipes():
+        for h in {r.get('found'), *also.get(r['id'], {}).get('also', [])} - {None, ''}: out.setdefault(h, []).append(r['id'])
+    return out
+def recognizer():
+    """Made when the first recipe is found, so that the search starts right away."""
+    box = []
+    def same(r, path):
+        if not box:
+            R = recipes(); mine = {x['id'] for x in R}
+            box.append(K.Known([(x['id'], [x] + [e['data'] for e in log(x['id']) if isinstance(e.get('data'), dict)], x.get('source'), True) for x in R]
+                               + [(x['id'], [x], '', False) for x in family_status()['recipes'] if x['id'] not in mine]))
+        return box[0].find(r, path)
+    return same
+def found_again(again):
+    """After a search: the files of recipes that were already accepted. A picture can hold more than one of them."""
+    ids = known_files(); R = {r['id']: r for r in recipes()}; L = []
+    for h, f in again.items():
+        for i in f.get('ids') or ids.get(h, []):
+            if i in R: L.append((i, f)); L += [(r['id'], {**f, 'hash': r.get('found') or ''}) for r in R.values() if f.get('type') == 'picture' and r['id'] != i and r.get('source') and r['source'] == R[i].get('source')]
+    attach(L)
+def same_one(f, undo=False):
+    """Someone says that what was found is a recipe they already have."""
+    i = f.get('maybe'); x = originals().get(i or '')
+    if undo:
+        if f['status'] != 'same': return {}
+        if x and x.get('also') == [f['hash']]:
+            with lock: L = originals(); L.pop(i, None); jsave(os.path.join(ORIG, 'list.json'), L); r = jload(os.path.join(REC, i + '.json'))
+            if r and (r.get('orig') or {}).get('name') == base(f)[:120]: del r['orig']; jsave(os.path.join(REC, i + '.json'), r)
+        elif x: remember(i, {**x, 'also': [h for h in x.get('also', []) if h != f['hash']]})
+        f['status'] = 'new'
+    else:
+        if not i or not (os.path.exists(os.path.join(REC, i + '.json')) or online(i)): raise ValueError('That recipe is not here any more.')
+        S.Scan.file(f); attach([(i, f)]); f['status'] = 'same'; x = originals().get(i)
+        if x and x.pop('new', None): remember(i, x)        # they just did this themselves
+    with lock: jsave(FOUND, job.found)
+    return {'title': (jload(os.path.join(REC, i + '.json')) or online(i) or {}).get('title', '')}
+def originals_here():
+    """Which recipes have one, which got one without anybody asking, and which pictures still have to be made small for the other devices."""
+    O = originals(); out = {'ids': list(O), 'fresh': [], 'need': []}
+    for i, x in O.items():
+        if not x.get('new') and not x.get('pics'): continue
+        r = jload(os.path.join(REC, i + '.json')); t = r or online(i)
+        if t and x.get('new'): out['fresh'].append({'id': i, 'title': t['title']})
+        if r and x.get('pics') and not (r.get('orig') or {}).get('pics'): out['need'].append({'id': i, 'pics': min(int(x['pics']), 8)})
+    out['fresh'].sort(key=lambda x: x['title'].lower()); return out
+def original(id):
+    x = originals().get(id)
+    if not x or not KEPT_NAME.fullmatch(str(x.get('file'))) or not os.path.exists(os.path.join(ORIG, x['file'])): raise ValueError('The original of this recipe was not kept.')
+    return x, os.path.join(ORIG, x['file'])
+def original_page(id, k=None):
+    """What it looks like: one of its pictures, or the page."""
+    x, p = original(id)
+    with open(p, 'rb') as g: b = g.read()
+    if k is not None: return S.R.picture(x['name'], b, k)
+    r = jload(os.path.join(REC, id + '.json')) or online(id) or {}; h = S.G.page(x['name'], b) if not S.O.is_part(x['name']) else None
+    return 'text/html; charset=utf-8', (h or S.G.plain((Y.tidy(r)['orig'].get('text') or S.P.as_text(r)))).encode('utf-8', 'replace')
+
+def decide(n, status, recipe=None, photos=()):
     f = job.found[int(n)]; no = set(jload(REJ, []))
     if recipe: f['recipe'] = recipe; f['title'] = recipe.get('title') or f['title']; f['poor'] = False
     if status == 'accepted' and f['status'] != 'accepted':
         if not f.get('recipe'): raise ValueError('Preview this one first so it can be read.')
-        f['recipeId'] = save({**f['recipe'], 'found': f['hash'], 'source': f['path'], 'created': int(time.time()), 'to': default_to()})['id']
+        ids = [p for p in photos if Y.PIC.fullmatch(str(p))][:8]; text = ''
+        if not ids and sum(x['path'] == f['path'] for x in job.found) <= 30: text = words_of(f)      # a cookbook file with hundreds of recipes would have to be read again for each of them
+        orig = {'name': base(f), 'pics': ids, 'text': text}
+        f['recipeId'] = save({**f['recipe'], **({'pics': [{'id': ids[0], 'print': False}]} if ids and not f['recipe'].get('pics') else {}), 'orig': orig, 'found': f['hash'], 'source': f['path'], 'created': int(time.time()), 'to': default_to()})['id']
+        try: tuck(f['recipeId'], f)
+        except (ValueError, OSError): pass
     if status != 'accepted' and f.get('recipeId'):
         p = f.pop('recipeId') + '.json'
         if os.path.exists(os.path.join(REC, p)): gone(jload(os.path.join(REC, p))); os.replace(os.path.join(REC, p), os.path.join(DEL, p))
@@ -716,6 +836,7 @@ def api(path, q):
         if path == 'home/clear': return f.ask('/v2/home/clear', {'id': q['id']})
         if path == 'home/page': d = f.ask('/v2/home/' + rid(q['id'])); return {'url': d.get('final') or d['url'], 'html': unpacked(d['page'])}
     if path == 'web/video': return {'data': base64.b64encode(W.video(str(q['url']))).decode()}
+    if path == 'web/picture': return {'data': base64.b64encode(W.picture(str(q['url'])[:3000])).decode()}
     if path == 'web/page': url, page = W.fetch(q['url']); return {'url': url, 'html': page}
     if path == 'update':
         u = U.check(q.get('force')); o = option(); how = o.get('updates', 'auto')
@@ -763,8 +884,7 @@ def api(path, q):
         roots = [r for r in q['roots'] if os.path.isdir(r)]
         if not roots: raise ValueError('That folder was not found. Check the spelling.')
         if job: job.stop = True
-        known = {r['found'] for r in recipes() if r.get('found')}; no = jload(REJ, [])
-        job = S.Scan(roots, [DATA, os.path.dirname(HERE)], known, no, lambda f: jsave(FOUND, f)); return {}
+        job = S.Scan(roots, [DATA, os.path.dirname(HERE)], known_files(), jload(REJ, []), lambda f: jsave(FOUND, f), recognizer(), found_again); return {}
     if path == 'scan/stop':
         if job: job.stop = True
         return {}
@@ -788,11 +908,24 @@ def api(path, q):
                 r = next((r for r in recipes() if r['id'] == x['id']), None) if x['id'] in q['ids'] else None
                 if r: save({**r, **{k: x[k] for k in ('author', 'made') if k in x}}); n += 1
         return {'done': n}
-    if path == 'decide': return decide(q['id'], q['status'], q.get('recipe'))
+    if path == 'scan/same': return same_one(job.found[int(q['id'])], bool(q.get('undo')))
+    if path == 'decide': return decide(q['id'], q['status'], q.get('recipe'), q.get('photos') or ())
+    if path == 'original': x, _ = original(rid(q['id'])); return {'name': x['name'], 'pics': x.get('pics', 0)}
+    if path == 'originals': return originals_here()
+    if path == 'originals/seen':
+        with lock: jsave(os.path.join(ORIG, 'list.json'), {i: {k: v for k, v in x.items() if k != 'new'} for i, x in originals().items()})
+        return {}
+    if path == 'original/pics':                            # its pictures, made small
+        with lock:
+            p = os.path.join(REC, rid(q['id']) + '.json'); r = jload(p); L = [x for x in q['pics'] if Y.PIC.fullmatch(str(x))][:8]
+            if r and L and not (r.get('orig') or {}).get('pics'): r['orig'] = {'name': '', 'text': '', **(r.get('orig') or {}), 'pics': L}; jsave(p, r)
+        return {}
+    if path == 'original/keep': keep_original(rid(q['id']), os.path.basename(str(q['name'])), base64.b64decode(q['data'])); return {}
     if path == 'show':                                     # point to the original in File Explorer
         what = q.get('what'); pick = None                  # pick: the file to highlight inside its folder
         if what == 'recipe':
             f = os.path.join(MINE, os.path.basename((jload(os.path.join(REC, rid(q['id']) + '.json'), {}) or {}).get('file') or '?')); pick = f if os.path.isfile(f) else None
+        elif what == 'original': pick = original(rid(q['id']))[1]
         elif 'id' in q: pick = job.found[int(q['id'])]['path']
         elif what == 'closed': pick = job.closed[int(q['n'])]
         t = pick or {'printed': os.path.join(os.path.dirname(MINE), 'Books to print'), 'program': PROGRAM, 'feedback': NOTES, 'family': conf(q.get('family', '')).get('folder') or MINE}.get(what, MINE)
@@ -820,7 +953,7 @@ class H(BaseHTTPRequestHandler):
         if u == '/': return s.file(WEB, 'index.html')
         if u == '/export':
             if lost: return s.out(404, b'{}')
-            if os.listdir(PICS): z = io.BytesIO(); everything(z); b = z.getvalue(); kind = 'zip'
+            if os.listdir(PICS) or os.listdir(ORIG): z = io.BytesIO(); everything(z); b = z.getvalue(); kind = 'zip'
             else: b = json.dumps([{**Y.tidy(r), 'id': r['id']} for r in recipes()], indent=1, ensure_ascii=False).encode(); kind = 'json'
             s.send_response(200); s.send_header('Content-Type', 'application/' + kind); s.send_header('Content-Disposition', f'attachment; filename="My recipes {date.today()}.{kind}"')
             s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b); return
@@ -836,6 +969,10 @@ class H(BaseHTTPRequestHandler):
         m = re.fullmatch(r'/found/(\d+)(?:/(\d+))?', u)
         if m:
             try: kind, b = job.picture(job.found[int(m[1])], int(m[2] or 0)); return s.out(200, b, kind)
+            except Exception: return s.out(404, b'{}')
+        m = re.fullmatch(r'/originals/([a-z0-9]{6,40})/(page|\d+)', u)
+        if m:
+            try: kind, b = original_page(m[1], None if m[2] == 'page' else int(m[2])); return s.out(200, b, kind, S.G.LOCK if m[2] == 'page' else '')
             except Exception: return s.out(404, b'{}')
         s.file(WEB, u.lstrip('/'))
     def do_POST(s):
@@ -935,7 +1072,7 @@ def start():
     if z: after_update(z)
     if option().get('ran') != VERSION: option(ran=VERSION)
     open_families()
-    if os.path.exists(FOUND) and not job: job = S.Scan.saved(jload(FOUND, []))
+    if os.path.exists(FOUND) and not job: job = S.Scan.saved(jload(FOUND, [])); job.same = recognizer()
 
 class Server(ThreadingHTTPServer): request_queue_size = 128   # a page asks for about 20 files at once, and Windows refuses those that do not fit in the line
 def main():
@@ -947,6 +1084,7 @@ def main():
     srv = Server(('127.0.0.1', PORT), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     threading.Thread(target=lambda: lost or send_notes(), daemon=True).start()
+    threading.Thread(target=lambda: lost or tuck_older(), daemon=True).start()
     if '--updated' not in sys.argv: window()                # after an update the open window reconnects by itself
     while idle < 20 or (job and job.running) or Y.state['busy']: time.sleep(30); idle += 1   # quits about 10 minutes after the window closes
 

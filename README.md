@@ -75,6 +75,16 @@ After reading a post, choose **Check it against the video**. Paste the transcrip
 
 Press **Add a recipe**, then **Take or choose a photo**. A recipe card, a page of a cookbook or a screenshot will do, and up to 4 photos of one recipe can go together. On a computer you can also drag photos in. Your phone or computer reads printed words by itself. Handwriting, and photos that are hard to read, are read by your family's server, if you are in a family on one. The photo stays beside the recipe while you check it.
 
+**Photos of a recipe**
+
+When a recipe comes from a link, Recipe Box shows the photos of that page, and you pick one or more. The first one shows in your list. For a recipe without a photo, press **Add a photo**: take your own, or look for free photos of similar dishes on Wikimedia Commons. Those show who took them, and are not printed unless you want that. **Fit or fix it** moves, turns, enlarges or lightens a photo, and cuts it to the same shape as the others.
+
+When you press **I made this**, you can add up to 6 photos of how it came out. The recipe shows them with everyone's scores and notes, over the years. Photos are made small first, about 100 to 200 KB each, so there is room for a few thousand on a free server. When a server is almost full it takes no more photos, and recipes still go through.
+
+**The original of an old recipe**
+
+When you accept an old recipe, a copy of its file stays with it. Press **See the original** to compare at any time. A small page beside a name in the list shows which recipes have one. Nothing you change in the recipe or its photo changes the original. If you look for old recipes again, Recipe Box recognizes the ones you already have, adds their originals if those are missing, and tells you which ones. When it is not sure, it asks you.
+
 **The second reading**
 
 If you are in a family on a server, the server reads each post a second time with an open AI model that Cloudflare runs. Recipe Box then checks every ingredient and number in that answer against the words of the post. Something that is not in the post is left out or marked for you to check. Hearing a saved video uses the server too. Both stay inside what Cloudflare gives for free each day. When that is used up, Recipe Box goes on with its own reading.
@@ -327,7 +337,8 @@ Press **Send feedback** in **Settings**, under **Help**, or at the top while you
 |---|---|
 | `app/app.py` | Local server, storage, backups |
 | `app/web/nutrition.js` | Protein, vitamins and the rest. `app/web/nutrients.json` holds the common foods, written by `tools/nutrients.py` |
-| `app/web/kitchen.js` | Scores, calories, pictures, choosing and moving folders |
+| `app/web/pictures.js`, `tools/live_photos.py` | Picking and cutting photos, free photos of a dish, and the original of an old recipe |
+| `app/web/kitchen.js` | Scores, calories, choosing and moving folders |
 | `app/web/art.js`, `theme.js` | The homemade styles, and making your own |
 | `app/web/kit.js` | Timers, the shopping list, sharing styles, and book files |
 | `app/web/reader.js`, `tools/check_reader.py` | Takes the recipe out of a web page, and tries that on over a thousand real ones |
@@ -340,7 +351,7 @@ Press **Send feedback** in **Settings**, under **Help**, or at the top while you
 | `app/web/links.js` | The screens for that, and hearing a saved video |
 | `app/alarm.py` | Hands timers to Windows |
 | `app/web/translate.js` | A recipe in another language, and the check of its numbers |
-| `app/scan.py` | Searches drives, read-only |
+| `app/scan.py`, `app/again.py` | Searches drives, read-only, and recognizes what is already there |
 | `app/oldprogram.py` | Reads the cookbooks of The Recipe Processor |
 | `app/webimport.py` | Fetches a web page |
 | `app/calories.py`, `app/foods.txt` | Estimates calories |

@@ -23,7 +23,7 @@ async function readPhotos(files,say){let here=null,no='';try{here=await readHere
 const photoSays=o=>[LOOKOVER,...(o.weak?['The photo was hard to read, so parts may be wrong or missing.'+(canRead()?'':' Handwriting can only be read by a family’s server.')]:[]),...(o.r?.unsure||[]).filter(x=>x!==LOOKOVER&&!/^This came from a post/.test(x)).map(x=>x.replace(/^The post did/,'The photo did').replace(' They may only be in the video.',''))];
 /* the recipe opens with the photo beside it */
 async function openRead(files,o,keepThem){const r=Post.plain({...fresh(),...(o.r||{}),unsure:o.r?photoSays(o):['The words in this photo could not be read. You can type the recipe while you look at it.'],...(o.text?{original:o.text}:{})});Txt.sortType(r,TYPES);
-  if(keepThem)for(const f of files){const{id}=await api('picture',{data:await shrink(f)});if(!r.pics.some(p=>p.id===id))r.pics.push({id,print:false})}
+  if(keepThem){for(const f of files){const id=await keepPic(f,'card');if(!r.pics.some(p=>p.id===id))r.pics.push({id,print:false})}r.orig={name:'',pics:r.pics.map(p=>p.id),text:''}}
   BESIDE.set(r,{files,how:o.how,urls:files.map(f=>URL.createObjectURL(f))});photoFiles=[];use(r);if(o.r||keepThem)touch();write();scrollTo(0,0)}
 
 function photoView(files=[]){view='photo';photoFiles=[];const cam=isPhone();
