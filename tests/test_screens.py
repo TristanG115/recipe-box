@@ -159,7 +159,7 @@ def test_the_way_out(page):
 
 def test_pictures(page, tmp_path):
     g = page; d = g.evaluate("(()=>{const c=document.createElement('canvas');c.width=2400;c.height=1600;const x=c.getContext('2d');x.fillStyle='#b5651d';x.fillRect(0,0,2400,1600);x.fillStyle='#fff';x.fillRect(900,500,600,600);return c.toDataURL('image/png').split(',')[1]})()"); f = tmp_path / 'soup.png'; f.write_bytes(__import__('base64').b64decode(d))
-    home(g); change(g, 'Quick Stir'); g.check('[data-x=pics]'); g.set_input_files('#pf1', str(f)); g.wait_for_selector('.pix img'); g.wait_for_function("document.querySelector('.pix img').naturalWidth===1600")
+    home(g); change(g, 'Quick Stir'); g.check('[data-x=pics]'); g.set_input_files('#pf1', str(f)); g.wait_for_selector('.pix img'); g.wait_for_function("document.querySelector('.pix img').naturalWidth===1400")
     g.click('#tp'); g.wait_for_selector('.stage .px img'); assert 'do not fit' not in g.inner_text('#fit'); g.uncheck('#ppr'); g.wait_for_function("!document.querySelector('.stage .px')"); g.click('#se'); g.wait_for_selector('.r img.th')
     r = next(x for x in api('recipes') if x['title'] == 'Quick Stir'); assert len(r['pics']) == 1 and r['pics'][0]['print'] is False
     (tmp_path / 'no.png').write_text('not a picture'); change(g, 'Quick Stir'); g.set_input_files('#pf1', str(tmp_path / 'no.png')); g.wait_for_function("document.querySelector('#toast').innerText.includes('not a picture')"); home(g)

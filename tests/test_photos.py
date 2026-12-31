@@ -60,11 +60,13 @@ def test_photos_of_similar_dishes(g):
     def commons(route):
         q = route.request.post_data_json
         if 'commons.wikimedia.org' not in q['url']: return route.continue_()
-        asked.append(q['url']); route.fulfill(json={'url': q['url'], 'html': json.dumps({'query': {'pages': [info('File:Pie.jpg', 'CC BY-SA 4.0'), info('File:Shut pie.jpg', 'Fair use'), info('File:Pie factory sign.jpg', 'CC0'), info('File:Other pie.jpg', 'CC BY-NC 2.0'), info('File:My good pie.jpg', 'CC0')]}})})
+        asked.append(q['url'])
+        if len(asked) < 3: return route.fulfill(json={'url': q['url'], 'html': '{"error":{"code":"cirrussearch-too-busy-error"}}'})      # as it really answers at times
+        route.fulfill(json={'url': q['url'], 'html': json.dumps({'query': {'pages': [info('File:Pie.jpg', 'CC BY-SA 4.0'), info('File:Shut pie.jpg', 'Fair use'), info('File:Pie factory sign.jpg', 'CC0'), info('File:Other pie.jpg', 'CC BY-NC 2.0'), info('File:My good pie.jpg', 'CC0')]}})})
     g.route('**/api/web/page', commons); g.evaluate("async()=>{const r=await api('save',{...BLANK(),title:'Grandma’s Best Apple Pie',ingredients:[{amount:'3',unit:'',item:'apples'}],steps:['Bake.'],notes:'private words'});await home()}")
     g.locator('.r:has-text("Apple Pie") .n').click(); g.click('[data-addpic]'); g.wait_for_selector('#pkq'); assert g.input_value('#pkq') == 'Apple Pie' and not asked
     g.click('#pkf'); g.wait_for_function("(L=>L.length===2&&L.every(b=>!b.hidden))([...document.querySelectorAll('#pkg2 button')])"); L = g.locator('#pkg2 button:visible'); assert L.count() == 2 and 'Jo Baker, CC BY-SA 4.0' in L.nth(0).get_attribute('title')
-    assert asked and all('Apple%20Pie' in u or 'filetype' in u for u in asked) and not any('randma' in u or 'private' in u for u in asked)
+    assert asked and len(asked) == 3 and all('Apple%20Pie' in u for u in asked[:2]) and 'gaiprefix=Apple%20pie' in asked[2] and not any('randma' in u or 'private' in u for u in asked)
     L.nth(0).click(); g.click('#pky'); g.wait_for_selector('#dlg', state='hidden'); saved(g); p, = rec('Grandma’s Best Apple Pie')['pics']; assert not p['print'] and p['by'] == 'Jo Baker, CC BY-SA 4.0, from Wikimedia Commons' and p['web'].startswith('https://commons.wikimedia.org/wiki/File:Pie')
     assert 'Jo Baker' in g.inner_text('.phby'); g.unroute('**/api/web/page'); home(g)
 
