@@ -94,6 +94,16 @@ After reading a post, choose **Check it against the video**. Paste the transcrip
 
 Press **Add a recipe**, then **Take or choose a photo**. A recipe card, a page of a cookbook or a screenshot will do, and up to 4 photos of one recipe can go together. On a computer you can also drag photos in. Your phone or computer reads printed words by itself. Handwriting, and photos that are hard to read, are read by your family's server, if you are in a family on one. The photo stays beside the recipe while you check it.
 
+**Photos of a recipe**
+
+When a recipe comes from a link, Recipe Box shows the photos of that page, and you pick one or more. The first one shows in your list. For a recipe without a photo, press **Add a photo**: take your own, or look for free photos of similar dishes on Wikimedia Commons. Those show who took them, and are not printed unless you want that. **Fit or fix it** moves, turns, enlarges or lightens a photo, and cuts it to the same shape as the others.
+
+When you press **I made this**, you can add up to 6 photos of how it came out. The recipe shows them with everyone's scores and notes, over the years. Photos are made small first, about 100 to 200 KB each, so there is room for a few thousand on a free server. When a server is almost full it takes no more photos, and recipes still go through.
+
+**The original of an old recipe**
+
+When you accept an old recipe, a copy of its file stays with it. Press **See the original** to compare at any time. A small page beside a name in the list shows which recipes have one. Nothing you change in the recipe or its photo changes the original. If you look for old recipes again, Recipe Box recognizes the ones you already have, adds their originals if those are missing, and tells you which ones. When it is not sure, it asks you.
+
 **The second reading**
 
 If you are in a family on a server, the server reads each post a second time with an open AI model that Cloudflare runs. Recipe Box then checks every ingredient and number in that answer against the words of the post. Something that is not in the post is left out or marked for you to check. Hearing a saved video uses the server too. Both stay inside what Cloudflare gives for free each day. When that is used up, Recipe Box goes on with its own reading.
@@ -186,6 +196,10 @@ There is a web version for phones, tablets, Macs and anything else with a browse
 3. Add it to the home screen. The steps for an iPhone and for Android are beside the square.
 
 From another phone, choose **Family**, **Add a person or a phone**, then **Me, on another phone or computer**. You stay one person.
+
+**On the phone first, then on a computer:** on the phone, press **More**, then **Use it on a computer**. It shows a code. A new Recipe Box on a computer asks if you already have it on your phone. Press **Yes** and type the code. Later, it is in **Settings**, **On your phone**. If your recipes were only on the phone, it makes a private place for them first, when the server has room.
+
+**Someone who is not family:** press **More**, then **Share Recipe Box**. The square there only opens the app. Whoever scans it does not join your family and cannot see your recipes, and can start a family of their own when the server has room.
 
 **On a Windows computer,** or without a camera: press **Show a code** there. In Recipe Box on the other computer, open **Join a family** and type it, such as `K7M2-PQ4X`. A code for someone else works once within a day. A code for yourself works once within an hour, and your name, recipes, cookbooks, styles and shopping list are there right away. There is no account and no password.
 
@@ -289,7 +303,7 @@ Keep the key and the email address out of the code, because the copy of the serv
 
 In the family you started with your start code, choose **More**, then **Manage all families on this server**. It needs both that computer and a 6-digit code from your phone, and the app shows how to set that up. You can see each family's name, people and number of recipes, pause it, invite someone to take charge of it, or delete it after 30 days. You cannot see recipes there. No more than 3 families can be deleted in a day, and each family can see what you did.
 
-It is off until you add the `ADMIN_TOTP` secret. Turn on two-step sign-in for your Cloudflare and GitHub accounts too, because whoever gets into those controls the server.
+It is off until you add the `ADMIN_TOTP` secret. The app shows a square for your authenticator app and the key to give your server. If your phone has no code for Recipe Box, or you have a new phone, press **My phone has no code for Recipe Box** where it asks for the code. Turn on two-step sign-in for your Cloudflare and GitHub accounts too, because whoever gets into those controls the server.
 
 If the person in charge loses their computer, that invitation is how they get back in. If it was you, and you lost the computer you manage the server from, open a terminal:
 
@@ -352,7 +366,8 @@ Press **Send feedback** in **Settings**, under **Help**, or at the top while you
 |---|---|
 | `app/app.py` | Local server, storage, backups |
 | `app/web/nutrition.js` | Protein, vitamins and the rest. `app/web/nutrients.json` holds the common foods, written by `tools/nutrients.py` |
-| `app/web/kitchen.js` | Scores, calories, pictures, choosing and moving folders |
+| `app/web/pictures.js`, `tools/live_photos.py` | Picking and cutting photos, free photos of a dish, and the original of an old recipe |
+| `app/web/kitchen.js` | Scores, calories, choosing and moving folders |
 | `app/web/art.js`, `theme.js` | The homemade styles, and making your own |
 | `app/web/kit.js` | Timers, the shopping list, sharing styles, and book files |
 | `app/web/reader.js`, `tools/check_reader.py` | Takes the recipe out of a web page, and tries that on over a thousand real ones |
@@ -365,7 +380,7 @@ Press **Send feedback** in **Settings**, under **Help**, or at the top while you
 | `app/web/links.js` | The screens for that, and hearing a saved video |
 | `app/alarm.py` | Hands timers to Windows |
 | `app/web/translate.js` | A recipe in another language, and the check of its numbers |
-| `app/scan.py` | Searches drives, read-only |
+| `app/scan.py`, `app/again.py` | Searches drives, read-only, and recognizes what is already there |
 | `app/oldprogram.py` | Reads the cookbooks of The Recipe Processor |
 | `app/webimport.py` | Fetches a web page |
 | `app/calories.py`, `app/foods.txt` | Estimates calories |

@@ -3,7 +3,7 @@ name: Real websites
 on:
   workflow_dispatch:
   push:
-    paths: ['app/webimport.py', 'app/web/reader.js', 'app/web/text.js', 'app/web/post.js', 'tools/live_posts.py', 'family-server/home/recipebox-helper.py', 'tools/check_reader.py', 'tools/live_sites.py', '.github/workflows/websites.yml']
+    paths: ['app/webimport.py', 'app/web/reader.js', 'app/web/text.js', 'app/web/post.js', 'app/web/pictures.js', 'tools/live_photos.py', 'tools/live_posts.py', 'family-server/home/recipebox-helper.py', 'tools/check_reader.py', 'tools/live_sites.py', '.github/workflows/websites.yml']
 permissions: { contents: read }
 jobs:
   try:
@@ -16,6 +16,9 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install playwright
+      - name: Photos, looked up now
+        run: python tools/live_photos.py pages 40
+        env: { BROWSER: chrome }
       - name: Saved pages
         run: python tools/check_reader.py pages --show 40 --floor 85
         env: { BROWSER: chrome }

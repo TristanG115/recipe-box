@@ -338,3 +338,37 @@ def test_settings_in_groups_and_everything_in_reach(iphone, two):
     # a time in a step starts a timer by itself, and any other timer is always in the bar below
     a.write('bake0011', 'Timed Loaf', 'Bake 50 minutes.', ingredients=[]); a.sync(); g.evaluate("keepOpt({show:'both'}).then(syncNow).then(()=>home())"); g.click('.r:has-text("Timed Loaf") .n'); g.click('#rf'); g.click('.ctabs >> text=Directions') if g.locator('.ctabs').count() else None
     assert low('.cf #ctm'); g.click('.tb:has-text("50 minutes")'); until(g, "timers.length===1&&timers[0].end-Date.now()>49*60000"); g.evaluate('timers.length=0'); g.click('#cx')
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_sharing_the_app_and_a_phone_first(browser, bare, tmp_path):
+    """The square for others lets nobody in. Someone who began alone on a phone opens the same recipes on a new computer, which asks for it."""
+    import socket, subprocess, threading, urllib.request; from http.server import BaseHTTPRequestHandler, HTTPServer; pic = os.environ.get('RECIPEBOX_TEST_PICTURES')
+    class Where(BaseHTTPRequestHandler):
+        def log_message(s, *x): pass
+        def do_GET(s): t = json.dumps({'to': bare}).encode(); s.send_response(200); s.send_header('Content-Length', str(len(t))); s.end_headers(); s.wfile.write(t)
+    w = HTTPServer(('127.0.0.1', 0), Where); threading.Thread(target=w.serve_forever, daemon=True).start(); s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close(); url = f'http://127.0.0.1:{port}/'
+    P = subprocess.Popen([sys.executable, os.path.join(ROOT, 'app', 'app.py')], env={**os.environ, 'RECIPEBOX_DATA': str(tmp_path / 'pc'), 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_PORT': str(port), 'RECIPEBOX_CLOUDS': str(tmp_path), 'RECIPEBOX_UPDATE_API': 'http://127.0.0.1:1/', 'RECIPEBOX_FEEDBACK_AT': f'http://127.0.0.1:{w.server_port}/'})
+    api = lambda p, q={}: json.load(urllib.request.urlopen(urllib.request.Request(url + 'api/' + p, json.dumps(q).encode(), {'Content-Type': 'application/json'})))
+    new = lambda: browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, user_agent=IPHONE, device_scale_factor=2 if pic else 1); bad = []
+    def page(c): g = c.new_page(); g.set_default_timeout(12000); g.on('pageerror', lambda e: bad.append(str(e))); return g
+    def shot(g, n):
+        if pic: g.wait_for_timeout(400); g.screenshot(path=os.path.join(pic, n + '.png'))
+    try:
+        c1, c2 = new(), new(); g, n = page(c1), page(c2); g.goto(bare + '/app/'); g.fill('#mn', 'Rosa'); g.click('#i4'); g.wait_for_selector('#tabs'); g.evaluate("webApi('save',{title:'Plum Cake',ingredients:[],steps:['Bake.'],to:[]})")
+        # no room on the server: it says so, and makes nothing
+        g.click('#tabs >> text=More'); shot(g, 'more'); g.click('#pc1'); g.wait_for_selector('#pj'); assert 'not taking new families' in g.inner_text('#dlg'); g.click('#px')
+        o = PC(tmp_path, 'Owner').join(f'{bare}/start/{CODE}', 'Mine'); o.ask('/v2/admin/open', {'most': 5}, more={'X-Admin-Session': o.ask('/v2/admin/login', {'code': phone(int(time.time() // 30))})['session']})
+        # the square is the plain address of the app
+        g.click('#tel1'); g.wait_for_selector('.qr svg'); link = bare + '/app/'; assert g.evaluate('l=>qrPath(l).d', link) == g.get_attribute('.qr path', 'd') and g.input_value('#tl').endswith(link) and g.evaluate('document.documentElement.scrollWidth') <= 391; shot(g, 'share'); g.click('#tx')
+        n.goto(link); n.fill('#mn', 'Sam'); assert '${' not in n.inner_text('main') and 'Add to Home Screen' in n.inner_text('main'); shot(n, 'first'); n.click('#i4'); n.wait_for_selector('#tabs'); assert n.evaluate("webApi('family').then(f=>f.families.length+f.recipes.length)") == 0
+        n.click('#tabs >> text=Family'); n.click('#fc'); n.click('[data-k=open]'); n.fill('#fn1', 'The Lees'); n.click('#cg'); until(n, "webApi('family').then(f=>f.families.map(x=>x.name).join()==='The Lees')"); assert len(o.ask('/v2/people')['people']) == 1
+        # the phone makes a private place, and shows a code
+        g.click('#pc1'); g.click('#pg'); g.wait_for_selector('.code'); shot(g, 'code'); code = g.inner_text('.code'); assert g.evaluate('document.documentElement.scrollWidth') <= 391
+        # closing the question is not an answer
+        c = browser.new_context(viewport={'width': 1280, 'height': 800}, device_scale_factor=2 if pic else 1); p = page(c); p.goto(url); p.wait_for_selector('#ap1'); shot(p, 'ask'); p.keyboard.press('Escape'); p.click('#tk'); p.wait_for_selector('#tour', state='hidden'); p.reload(); p.click('#ap1')
+        p.fill('#cf1', 'hello'); p.click('#cf2'); p.wait_for_selector('#de:has-text("8 letters")'); p.fill('#cf1', 'ZZZZ-ZZZZ'); p.click('#cf2'); p.wait_for_selector('#de:has-text("not right")'); p.fill('#cf1', code); shot(p, 'type'); p.click('#cf2'); p.wait_for_selector('.r:has-text("Plum Cake")', timeout=30000); shot(p, 'in')
+        st = api('settings'); assert st['me'] == 'Rosa' and st['pid'] == g.evaluate('set.pid') and st['toured'] and st['onPhone'] is True; g.wait_for_selector('#pst.ok:has-text("is connected")')
+        p.reload(); p.wait_for_selector('.r'); p.wait_for_timeout(600); assert not p.locator('#dlg[open]').count() and p.locator('#tour').is_hidden()
+        for x in (c, c1, c2): x.close()
+        assert not bad, bad
+    finally: P.kill(); w.shutdown()

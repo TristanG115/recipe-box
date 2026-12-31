@@ -25,7 +25,7 @@ async function sendLater(){const L=Object.entries(later());if(sendingLater||!L.l
     catch(e){if(noContact(e))break;missed(url,e);setHomed(id,e.message);setLater(id);news++}finally{sending--;sent++}}}
   catch{}finally{sendingLater=false}if(news){if(atHome()&&!$('#dlg').open&&!$('#menu'))await homeQuiet();if(fam.on)syncSoon(true);watchHome()}}
 /* puts what was read in the place of the link. A name that someone typed stays. */
-async function fillIn(r,got,url){if(got.post){got.original=got.post;delete got.post}Txt.sortType(got,TYPES);const{by,at,rev,fams,online,lastBy,families,...keep}=r,id=r.id,title=r.title!==linkRecipe(id,url).title?r.title:got.title;await api('save',Post.plain({...keep,...got,id,title,web:got.web||r.web,wrote:r.wrote,wid:r.wid}));setHomed(id,2);
+async function fillIn(r,got,url){if(!r.pics?.length&&!got.pics?.length)got.pics=await firstPhoto(got,url).catch(()=>[]);if(got.post){got.original=got.post;delete got.post}Txt.sortType(got,TYPES);const{by,at,rev,fams,online,lastBy,families,...keep}=r,id=r.id,title=r.title!==linkRecipe(id,url).title?r.title:got.title;await api('save',Post.plain({...keep,...got,id,title,web:got.web||r.web,wrote:r.wrote,wid:r.wid}));setHomed(id,2);
   toast(`${title} is ready.`,'Open it',()=>{Promise.all([api('recipes'),api('family')]).then(([L,q])=>{const x=[...L,...q.recipes].find(y=>y.id===id);if(x){const{by,at,rev,fams,online,lastBy,...y}=x;use(y);readView()}})})}
 /* what the screen for a link says about it, looked up again while that screen is open */
 async function linkState(){const e=$('#wst');if(!e)return;let on=navigator.onLine?null:'away';if(!on&&homeFam())try{homeTold(await api('home/list'));on=homeAwake()?'on':'off'}catch(x){on=noContact(x)?'away':null}
