@@ -21,6 +21,7 @@ class Outside(BaseHTTPRequestHandler):
     def do_GET(s):
         if s.path.startswith('/usda?'):
             q = urllib.parse.parse_qs(s.path[6:]); asked.append(q); w = q['query'][0]; b = json.dumps({'foods': USDA.get(w, [])}).encode(); s.send_response(429 if w == 'busy' else 200); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b); return
+        if s.path == '/clip': s.send_response(200); s.send_header('Content-Type', 'video/mp4'); s.send_header('Content-Length', '5'); s.end_headers(); s.wfile.write(b'VIDEO'); return
         if s.path == '/away': s.send_response(302); s.send_header('Location', '/recipe'); s.end_headers(); return
         if s.path == '/inside': s.send_response(302); s.send_header('Location', 'http://169.254.169.254/secret'); s.end_headers(); return
         ok = s.path == '/recipe'; b = '<html lang="de"><h1>Apfelkuchen</h1><h2>Zutaten</h2><ul><li>200 g Mehl</li><li>2 EL Zucker</li><li>3 Äpfel</li></ul><h2>Zubereitung</h2><ol><li>Alles gut mischen.</li><li>45 Minuten backen.</li></ol></html>'.encode('latin-1')
@@ -327,6 +328,30 @@ def test_feedback_from_anyone(host, two):
     m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert m['to'] == ['owner@example.com'] and 'A friend here' in m['text'] and 'From: Bo, no family' in m['text'] and 'reply_to' not in m
     assert post({'text': ' '}) == 400 and post({'text': 'x', 'image': '<svg>'}) == 400 and post([]) == 400
     n = len(heard); codes = [post({'text': f'again {k}'}) for k in range(14)]; assert codes.count(200) == 11 and codes[-1] == 429 and len([x for x in heard[n:] if x[1] == '/mail']) == 11
+
+def test_links_that_did_not_work(host, two):
+    """They come in without a name, each is kept once, and the maker of the app gets one list a day."""
+    def post(q):
+        r = urllib.request.Request(host + '/missed', json.dumps(q).encode(), {'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/1'})
+        try:
+            with urllib.request.urlopen(r, timeout=20) as f: return json.load(f)
+        except urllib.error.HTTPError as e: return e.code
+    mails = lambda: [json.loads(x[3]) for x in heard if x[1] == '/mail']; n = len(mails()); one = {'link': 'https://www.food.example/r/1', 'why': 'No recipe was found.', 'words': 'Look at\nthis', 'ver': '1.30.0', 'how': 'web app', 'who': 'Ann', 'family': 'Smith'}
+    assert post(one) == {} and post(one) == {} and len(mails()) == n
+    for bad in ({}, [], {'link': 'javascript:1'}, {'link': 'https://ann:pw@x.example/'}, {'link': 'https://x.example/' + 'a' * 2000}): assert post(bad) == 400
+    assert post({'link': 'https://b.example/2', 'why': 'Refused', 'now': True}) == {'mailed': True}; m = mails()[-1]; assert len(mails()) == n + 1 and m['to'] == ['owner@example.com'] and '2 links did not become a recipe' in m['subject']
+    assert 'https://www.food.example/r/1' in m['text'] and 'Tried 2 times' in m['text'] and 'https://b.example/2' in m['text'] and 'Ann' not in m['text'] + m['subject'] and 'Smith' not in m['text']; d = base64.b64decode(m['attachments'][0]['content']).decode(); assert 'Look at\nthis' in d and '1.30.0' in d
+    assert post({'link': 'https://c.example/3', 'now': True}) == {'mailed': False} and len(mails()) == n + 1      # no second one on the same day
+
+def test_the_video_of_a_post(two, host):
+    a, b, fa, fb = two; key = lambda f: f.conf()['key'] if callable(getattr(f, 'conf', None)) else a.c[f.id]['key']
+    def get(u, k):
+        r = urllib.request.Request(host + '/v2/video', json.dumps({'url': u}).encode(), {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + k, 'User-Agent': 'RecipeBox/1'})
+        try:
+            with urllib.request.urlopen(r, timeout=20) as f: return f.read()
+        except urllib.error.HTTPError as e: return e.code
+    o = 'http://' + FILES['outside']; assert get(o + '/clip', key(fa)) == b'VIDEO' and get(o + '/clip', 'nobody') in (401, 403)
+    for bad in (o + '/recipe', o + '/away', 'https://www.example.com/a.mp4', 'https://fbcdn.net.evil.example/a.mp4', 'http://x.fbcdn.net/a.mp4', 'nonsense'): assert get(bad, key(fa)) == 502
 
 def test_a_second_reading(two, host):
     a, b, fa, fb = two; assert fa.ask('/v2/me')['ai'] is True

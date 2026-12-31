@@ -22,7 +22,7 @@ async function sendLater(){const L=Object.entries(later());if(sendingLater||!L.l
   const mine=async id=>(await everyRecipe()).get(id),hand=async(id,url)=>{const x=homeTold(await api('home/new',{url,id}));setHomed(x.id,1);HOMEWAIT.add(x.id);if(x.id!==id){if(await mine(x.id))setHomed(id,'You saved this link twice. The recipe is in the other one.');else{await api('save',Post.plain(linkRecipe(x.id,url)));await api('delete',{id})}}setLater(id)};      // the server already had this link, or is an older one that gives out the numbers itself
   try{for(const[id,url]of L){const r=await mine(id);if(!r||!onlyLink(r)){setLater(id);continue}
     const app=Post.appOf(url);sending++;try{if(ONWEB&&homeFam()&&BLOCKS.test(app))await hand(id,url);else{let got;try{got=await Post.open(url)}catch(e){if(noContact(e))break;if(!homeFam()||!app)throw e;await hand(id,url)}if(got){const now=await mine(id);if(now&&onlyLink(now))await fillIn(now,got,url);setLater(id)}}news++}
-    catch(e){if(noContact(e))break;setHomed(id,e.message);setLater(id);news++}finally{sending--;sent++}}}
+    catch(e){if(noContact(e))break;missed(url,e);setHomed(id,e.message);setLater(id);news++}finally{sending--;sent++}}}
   catch{}finally{sendingLater=false}if(news){if(view==='home'&&!$('#dlg').open&&!$('#menu'))await homeQuiet();if(fam.on)syncSoon(true);watchHome()}}
 /* puts what was read in the place of the link. A name that someone typed stays. */
 async function fillIn(r,got,url){if(got.post){got.original=got.post;delete got.post}Txt.sortType(got,TYPES);const{by,at,rev,fams,online,lastBy,families,...keep}=r,id=r.id,title=r.title!==linkRecipe(id,url).title?r.title:got.title;await api('save',Post.plain({...keep,...got,id,title,web:got.web||r.web,wrote:r.wrote,wid:r.wid}));setHomed(id,2);
@@ -36,11 +36,11 @@ async function homework(){if(homeBusy||!homeFam()||!navigator.onLine)return 0;ho
     for(const e of errands){let r=here(e.id);if(!r&&(sending||sent!==s0))continue;const known=homed()[e.id];if(!r&&!known){if(!ONWEB)continue;if(!asked){asked=true;await syncNow();r=here(e.id)}}      // saved on another device: it may be on its way here
       if(!r&&known){await api('home/clear',{id:e.id});continue}                     // it was deleted here
       if(!r){r=await api('save',Post.plain(linkRecipe(e.id,e.url)));setHomed(e.id,1);news++}
-      if(e.state==='no'){setHomed(e.id,e.why||'It could not be read.');await api('home/clear',{id:e.id});news++;continue}
+      if(e.state==='no'){missed(e.url,{message:e.why||'It could not be read.'});setHomed(e.id,e.why||'It could not be read.');await api('home/clear',{id:e.id});news++;continue}
       if(e.state!=='done'||!onlyLink(r)){if(e.state==='done')await api('home/clear',{id:e.id});continue}
       try{const p=await api('home/page',{id:e.id});HOMEPAGES.set(e.url,p);let got;try{got=await Post.open(e.url)}finally{HOMEPAGES.delete(e.url)}
         if((await api('home/clear',{id:e.id})).cleared===0)continue;await fillIn(r,got,e.url);news++}
-      catch(x){if(/offline/i.test(x.message))throw x;setHomed(e.id,x.message);news++}
+      catch(x){if(/offline/i.test(x.message))throw x;missed(e.url,x);setHomed(e.id,x.message);news++}
       await api('home/clear',{id:e.id})}}catch{}finally{homeBusy=false}
   if(news){if(view==='home'&&!$('#dlg').open&&!$('#menu'))await homeQuiet();if(fam.on)syncSoon(true)}      // after the list, which puts off the next look
   return HOMEWAIT.size}
