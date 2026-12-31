@@ -25,6 +25,10 @@ def test_fetching_a_page(site):
     first = lambda u: W.names(u)[0]['User-Agent']; meta = ('https://www.instagram.com/reel/x/', 'https://www.threads.com/@a/post/b', 'https://www.facebook.com/share/r/x/', 'https://m.facebook.com/a')
     assert all('RecipeBox/' in h['User-Agent'] and 'Chrome' not in h['User-Agent'] for u in meta for h in W.names(u)) and all(first(u) == W.UA and len(W.names(u)) == 3 for u in ('https://example.com/facebook.com/', 'https://instagram.com.evil.example/'))
 
+def test_a_readable_copy_in_another_language():
+    """It runs the right way, and a foreign measure does not get an s."""
+    app.start(); r = app.save({'title': 'كعكة', 'ingredients': [{'amount': '2', 'unit': u, 'item': i} for u, i in (('أكواب', 'طحين'), ('koppar', 'mjöl'), ('msk', 'socker'), ('cup', 'flour'), ('scoop', 'ice'))], 'steps': ['اخبز.'], 'notes': ''}); t = open(os.path.join(app.MINE, r['file']), encoding='utf-8').read()
+    assert '<ul dir="auto">' in t and '<li>2 أكواب طحين</li><li>2 koppar mjöl</li><li>2 msk socker</li><li>2 cups flour</li><li>2 scoops ice</li>' in t; app.api('delete', {'id': r['id']})
 def test_saving_keeps_a_readable_copy():
     app.start(); mine = lambda: sorted(os.listdir(app.MINE))
     r = app.save({'title': 'Soup: "best"?', 'ingredients': [{'amount': '2', 'unit': 'cup', 'item': 'water'}], 'steps': ['Boil.'], 'notes': ''}); assert 'Soup best.html' in mine()

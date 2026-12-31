@@ -12,6 +12,23 @@ from version import VERSION
 
 PORT = int(os.environ.get('RECIPEBOX_PORT', 8737))
 WEB = os.path.join(HERE, 'web')
+# measures of other languages, as in app/web/translate.js. They never get an English s.
+ABROAD = set(('ask|askar|barattoli|barattolo|barra|barras|blik|blikje|blikjes|blikken|bocal|bocaux|boks|bokser|bosje|bosjes|botte|bottes|branche|branches|brev|breve|bund|bundt|bundter|bunt|bunter|burk|'
+              'burkar|bustina|bustine|cabeza|cabezas|caixa|caixas|caja|cajas|cartons|cda|cdas|cdita|cditas|cdta|cdtas|chili|chilo|chorrito|chorritos|colher de sopa|colheres de sopa|confezione|confezioni|'
+              'cucchiai|cucchiaini|cucchiaino|cucchiaio|cucharada|cucharadas|cucharadita|cucharaditas|dente|dentes|diente|dientes|doos|dosen|dozen|eetlepel|eetlepels|el|eske|esker|fatia|fatias|fed|fedd|'
+              'fetta|fette|fl oz|frasco|frascos|funt|funta|funty|g|gallone|gallonen|galloni|gallons|galon|galona|galones|galony|gambi|gambo|glas|glasburk|glasburkar|gousse|gousses|gr|grama|gramas|gramm|'
+              'grammes|grammi|grammo|gramo|gramos|hode|hoder|hoved|hoveder|huvud|huvuden|kg|kilos|klyfta|klyftor|klype|klyper|knippa|knippor|knivspids|kop|kopf|kopje|kopjes|kopp|koppar|koppen|kopper|kostek|'
+              'kostka|kostki|krm|krop|kroppen|krukke|krukker|kwart|kwarta|kwarty|l|lata|latas|lattina|lattine|libbra|libbre|libra|libras|litres|litri|litro|litros|livre|livres|lon|manojo|manojos|matsked|'
+              'matskedar|mazzetti|mazzetto|mazzi|mazzo|messerspitze|ml|msk|msp|nypa|nypor|odrobin|odrobina|odrobiny|once|once liquide|onces|onces liquides|oncia|oncia liquida|onza|onzas|opakowania|'
+              'opakowanie|pacchetti|pacchetto|packung|packungen|pacote|pacotes|pak|paket|pakete|pakje|pakjes|pakke|pakken|pakker|panetti|panetto|paquet|paquete|paquetes|paquets|pezzi|pezzo|pfund|pinta|'
+              'pintas|pinte|pints|pinty|pitada|pitadas|pizca|pizcas|pizzichi|pizzico|plak|plakje|plakjes|plakken|plaster|plastra|plastry|pond|pose|poser|pote|potes|potten|prise|prisen|pund|puszek|puszka|'
+              'puszki|quarti di gallone|quarto di gallone|quarts|quilo|quilos|rebanada|rebanadas|respingo|respingos|sachets|scatola|scatole|schachtel|schachteln|scheibe|scheiben|scheutje|scheutjes|skiva|'
+              'skive|skiver|skivor|skvett|snufje|snufjes|sobre|sobres|spicchi|spicchio|spiseske|spiseskeer|spiseskefuld|spiseskje|spiseskjeer|spritzer|spruzzi|spruzzo|spsk|ss|st|staafje|staafjes|stang|'
+              'stange|stangen|stengel|stengels|stenger|stilk|stilke|stilker|stk|stuk|stuks|stycken|szczypt|szczypta|szczypty|szklanek|szklanka|szklanki|szt|tablete|tabletes|tallo|tallos|talo|talos|tasse|'
+              'tassen|tasses|taza|tazas|tazza|tazze|tbsp|teen|teentje|teentjes|tenen|teske|tesked|teskedar|teskeer|teskefuld|teskje|teskjeer|testa|teste|theelepel|theelepels|tl|torebek|torebka|torebki|'
+              'trait|traits|tranche|tranches|ts|tsk|tsp|uncja|uncje|uncji|unidad|unidade|unidades|uns|unse|unser|unze|unzen|zakje|zakjes|zehe|zehen').split('|'))
+foreign = lambda u: bool(u) and (not u.isascii() or u.endswith('.') or u.lower() in ABROAD)
+
 def documents():
     """The real Documents folder, even when OneDrive has moved it."""
     if sys.platform == 'win32':
@@ -250,15 +267,15 @@ def readable(r):
     if re.fullmatch(r'(?i)con|prn|aux|nul|com\d|lpt\d', base): base += ' recipe'
     gone(r); n, k = base + '.html', 2
     while os.path.exists(os.path.join(MINE, n)): n = f'{base} ({k}).html'; k += 1
-    li = lambda x: ' '.join(v for v in (x.get('amount'), P.plural(x.get('unit'), x.get('amount')), x.get('item')) if v)
+    li = lambda x: ' '.join(v for v in (x.get('amount'), x.get('unit') if foreign(x.get('unit')) else P.plural(x.get('unit'), x.get('amount')), x.get('item')) if v)
     body = ''.join(f'<li>{e(li(x))}</li>' for x in r.get('ingredients', []) if x.get('item'))
     off = r.get('hide') or {}; get = lambda k, o=None: '' if off.get(o or k) else (r.get(k) or '')
-    top = ''.join(f'<p style="white-space:pre-wrap">{e(x)}</p>' for x in ('. '.join(v for v in (get('servings') and 'Makes ' + get('servings'), get('time') and 'Takes ' + get('time')) if v), get('intro')) if x)
-    steps = ''.join(f'<p>{e(x)}</p>' for x in r.get('steps', []) if x.strip())
+    top = ''.join(f'<p dir="auto" style="white-space:pre-wrap">{e(x)}</p>' for x in ('. '.join(v for v in (get('servings') and 'Makes ' + get('servings'), get('time') and 'Takes ' + get('time')) if v), get('intro')) if x)
+    steps = ''.join(f'<p dir="auto">{e(x)}</p>' for x in r.get('steps', []) if x.strip())
     pics = '' if off.get('pics') else ''.join(f'<img src="data:image/jpeg;base64,{t}" style="max-width:100%;max-height:420px;display:block;margin:12px 0">' for t in (picture(p['id']) for p in Y.tidy(r)['pics']) if t)
     with open(os.path.join(MINE, n), 'w', encoding='utf-8') as f:
         f.write(f'<!doctype html><meta charset="utf-8"><title>{e(r.get("title") or "")}</title><style>body{{font:18px/1.5 Arial,sans-serif;max-width:800px;margin:40px auto;padding:0 20px}}h1{{color:#3f5a1f}}ul{{color:#3f5a1f;font:italic 20px/1.5 Garamond,Georgia,serif;padding-left:20px}}</style>'
-                f'<h1>{e(r.get("title") or "")}</h1>{pics}{top}<ul>{body}</ul>{steps}<p style="white-space:pre-wrap">{e(get("notes"))}</p>')
+                f'<h1 dir="auto">{e(r.get("title") or "")}</h1>{pics}{top}<ul dir="auto">{body}</ul>{steps}<p dir="auto" style="white-space:pre-wrap">{e(get("notes"))}</p>')
     r['file'] = n
 def recipes():
     out = [jload(os.path.join(REC, f)) for f in os.listdir(REC) if f.endswith('.json')]
@@ -483,7 +500,7 @@ def family_status():
             if i in got: got[i]['fams'].append(f.id)
             else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
     return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
-            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai', 'person', 'people', 'asks', 'home', 'server')}, 'stale': stale(C1[f.id]), 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai', 'translate', 'person', 'people', 'asks', 'home', 'server')}, 'stale': stale(C1[f.id]), 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
 def stale(c):
     """Whether the server of the person who runs it stopped getting new versions. It has three days for that."""
     n = U.news(); num = lambda v: [int(x) for x in re.findall(r'\d+', v or '0')]
@@ -715,6 +732,10 @@ def api(path, q):
         do = by_family('ai', '/v2/' + path[5:])
         if not do: raise ValueError('Your family\u2019s server cannot do that yet.')
         return do({k: q[k] for k in ('written', 'spoken', 'audio', 'images') if q.get(k)})
+    if path == 'post/translate':
+        do = by_family('translate', '/v2/translate')
+        if not do: raise ValueError('Your family\u2019s server cannot do that yet.')
+        return do({'to': q['to'], 'lines': q['lines']})
     if path == 'browse':                                  # a link pressed in the window without tabs opens where the person is signed in
         if not re.match(r'https?://[^\s]+$', q['url']) or len(q['url']) > 3000: raise ValueError('That link cannot be opened.')
         webbrowser.open(q['url']); return {}

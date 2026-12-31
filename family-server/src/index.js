@@ -5,7 +5,7 @@
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
 import { VERSION } from './version.js';
-import { KitchenTimer, getPage, getVideo, pushKeys, pushHost, food, nutrition, canNote, needs, sendNote, extraOf, makerAt, passOn, missedOf, keepMissed, mailMissed, canAI, readPost, listen, readPhotos, purse } from './extras.js';
+import { KitchenTimer, getPage, getVideo, pushKeys, pushHost, food, nutrition, canNote, needs, sendNote, extraOf, makerAt, passOn, missedOf, keepMissed, mailMissed, canAI, readPost, listen, readPhotos, translate, TONGUES, LINES, purse } from './extras.js';
 export { KitchenTimer };
 const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 7;
 const PIC_SIZE = 900_000, PICS_PER_RECIPE = 30, PICS_PER_FAMILY = 800;      // the free database holds 500 MB
@@ -444,7 +444,7 @@ async function handle(req, env) {
     await finishClosing(db); const c = await db.prepare('SELECT until FROM closing WHERE family = ?1').bind(F).first();
     const all = (await db.prepare('SELECT COALESCE(p.person, m.id) AS id, m.name FROM members m LEFT JOIN persons p ON p.member = m.id WHERE m.family = ?1 ORDER BY m.gone IS NULL, m.at').bind(F).all()).results;
     const asks = (await db.prepare("SELECT id, name, at FROM asks WHERE member = ?1 AND answer = '' AND until > ?2").bind(me.id, now()).all()).results;
-    return json({ person: await personOf(db, me.id), people: Object.fromEntries(all.map(x => [x.id, x.name])), asks, family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, boss: !!(me.admin || me.boss), creator, server: SERVER, version: VERSION, mail: canMail(env), lock: !!(me.admin || me.boss) && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) || await makerAt(env) ? 2 : 0, ai: canAI(env), home: await homeOf(db, env) });
+    return json({ person: await personOf(db, me.id), people: Object.fromEntries(all.map(x => [x.id, x.name])), asks, family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, boss: !!(me.admin || me.boss), creator, server: SERVER, version: VERSION, mail: canMail(env), lock: !!(me.admin || me.boss) && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) || await makerAt(env) ? 2 : 0, ai: canAI(env), translate: canAI(env), home: await homeOf(db, env) });
   }
   // a few things are limited to so many a day for each person, so a stolen key could not be used to bother anyone else
   const spare = async (what, max) => { const id = `${what}:${me.id}${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
@@ -460,6 +460,12 @@ async function handle(req, env) {
     if (!await spare(eye ? 'eye' : ear ? 'ear' : 'read', eye ? 25 : 40) || !await shared(eye ? 'eye' : ear ? 'ear' : 'read', eye ? 80 : ear ? 100 : 220)) return fail(429, used);
     const pay = purse(db, now().slice(0, 10), inDays(2)), r = eye ? await readPhotos(env, pay, b.images) : ear ? await listen(env, pay, b.audio) : await readPost(env, pay, String(b.written || '').slice(0, 7000), String(b.spoken || '').slice(0, 12000));
     return r.text != null ? json({ text: r.text }) : fail(r.full ? 429 : 502, r.full ? used : 'That did not work this time.');
+  }
+  if (post && p === '/v2/translate') {
+    if (!canAI(env)) return fail(404, 'This server cannot do that yet.'); const used = 'That is all for today. It works again tomorrow.', L = Array.isArray(b.lines) ? b.lines.slice(0, 101).map(l => ({ k: l?.k, t: typeof l?.t === 'string' ? l.t.replace(/\s+/g, ' ').trim() : '' })) : [];
+    if (!Object.hasOwn(TONGUES, String(b.to)) || !L.length || L.length > 100 || !L.every(l => LINES.includes(l.k) && l.t) || L.reduce((n, l) => n + l.t.length, 0) > 7000) return fail(400, 'There is nothing to translate.');
+    if (!await spare('tongue', 80) || !await shared('tongue', 250)) return fail(429, used);
+    const r = await translate(env, purse(db, now().slice(0, 10), inDays(2)), b.to, L); return r.lines ? json({ lines: r.lines }) : fail(r.full ? 429 : 502, r.full ? used : 'That did not work this time. Try again.');
   }
   if (post && p === '/v2/feedback') {
     const info = [b.info, b.screen && 'Screen: ' + clean(b.screen, 200)].filter(Boolean).join('\n').slice(0, 3000), bad = noteProblem(b), to = await makerAt(env);      // "screen" is from version 1.9 and 1.10 on a phone

@@ -23,7 +23,7 @@ const SIZES={letter:{name:'Full page',w:8.5,h:11,m:.75,base:12.5,min:9},half:{na
 const PL={each:'each',pinch:'pinches',dash:'dashes',bunch:'bunches',box:'boxes'};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function num(a){let m=String(a).split('-').pop().trim().match(/^(?:(\d+)\s+)?(\d+)\/(\d+)$/);return m?(+m[1]||0)+m[2]/m[3]:parseFloat(a)||0}
-function unitText(u,a){return !u?'':!UNITS.includes(u)&&(/[^\x00-\x7f]|\.$/.test(u)||typeof Reader==='object'&&Reader.FSET.has(u.toLowerCase()))?u:num(a)>1?(PL[u]||(/s$/.test(u)?u:u+'s')):u}
+function unitText(u,a){return !u?'':!UNITS.includes(u)&&(/[^\x00-\x7f]|\.$/.test(u)||Lang.knows(u)||typeof Reader==='object'&&Reader.FSET.has(u.toLowerCase()))?u:num(a)>1?(PL[u]||(/s$/.test(u)?u:u+'s')):u}
 const qty=i=>[i.amount,unitText(i.unit,i.amount)].filter(Boolean).join(' ');
 const ingText=i=>[qty(i),i.item].filter(Boolean).join(' ');
 
@@ -45,12 +45,13 @@ const FLUFF=new Set('a an of the and or with cold hot warm cool large small medi
 const stem=w=>w.toLowerCase().replace(/ies$/,'y').replace(/([^s])s$/,'$1').replace(/(tomato|potato)e$/,'$1');
 /* "Frosting:" is a heading in the list, not something to buy or measure */
 const isHead=i=>!i.amount&&!i.unit&&/:\s*$/.test(i.item||''),numOf=(L,n)=>L.slice(0,n+1).filter(x=>!isHead(x)).length,nameOf=i=>i.item.replace(/^\s*\([^)]*\)\s*/,'').replace(/\s*\(.*/,'')||i.item;
+const LETTER='[\\w\\u00c0-\\u024f\\u0400-\\u04ff]';
 function phrases(items){
   const out=[],heads={};let part=0;
   items.forEach((it,n)=>{
     if(isHead(it))return void part++;const at=part;
     const s=(it.item||'').toLowerCase().replace(/\(.*?\)|\(.*$/g,' ').split(/,| -- | - /)[0].replace(/\d+[:\d]*/g,' ').trim();if(!s)return;
-    const w=s.split(/[^a-zé'’\/-]+/).filter(Boolean),core=w.filter(x=>!FLUFF.has(x));if(!core.length)core.push(...w);if(!core.length)return;
+    const w=s.split(/[^\p{L}\p{M}'’\/-]+/u).filter(Boolean),core=w.filter(x=>!FLUFF.has(x));if(!core.length)core.push(...w);if(!core.length)return;
     const set=new Set([w.join(' '),core.join(' ')]);
     if(core.length>2)set.add(core.slice(-2).join(' '));
     const h=core.at(-1).split('/');h.forEach(x=>set.add(x));
@@ -60,7 +61,7 @@ function phrases(items){
 function find(text,ph){
   const hits=[];
   for(const {p,n} of ph){
-    const re=new RegExp('(?<![\\w])'+p.split(' ').map((w,i,a)=>i<a.length-1?w.replace(/[/\-]/g,'\\$&'):stem(w).replace(/[/\-]/g,'\\$&').replace(/y$/,'(?:y|ies)')+'(?:es|s)?').join('\\s+')+'(?![\\w])','gi');
+    const re=new RegExp('(?<!'+LETTER+')'+p.split(' ').map((w,i,a)=>i<a.length-1?w.replace(/[/\-]/g,'\\$&'):stem(w).replace(/[/\-]/g,'\\$&').replace(/y$/,'(?:y|ies)')+'(?:es|s)?').join('\\s+')+'(?!'+LETTER+')','gi');
     for(const m of text.matchAll(re)){const a=m.index,b=a+m[0].length;if(!hits.some(h=>a<h.b&&b>h.a))hits.push({a,b,n,p})}}
   // the same thing in two parts of a recipe: the part the rest of the step is about
   const same=h=>ph.filter(o=>stem(o.p)===stem(h.p)),votes={};for(const h of hits){const s=same(h);if(s.length===1)votes[s[0].part]=(votes[s[0].part]||0)+1}
@@ -81,7 +82,7 @@ function css(k,pt){const s=STYLES[k.style]||STYLES.classic,z=dims(k),v={},m=k.ma
   for(const [p,a] of [['t','t'],['i','i'],['d','d']]){const c={...s[p],...k[p]};
     let f=(c.size||1)*(k[p].scale||1);if(p==='t'&&small)f=1+(f-1)*.62;
     v[`--${a}f`]=FONTS[c.font]||FONTS.Arial;v[`--${a}s`]=f+'em';v[`--${a}c`]=c.color;v[`--${a}w`]=c.bold?700:400;v[`--${a}i`]=c.italic?'italic':'normal'}
-  v['--ta']=k.t.align||s.t.align;v['--mc']=k.mark||s.mark;v['--ig']=(k.space??1)*s.ig*(small?.5:1)+'em';v['--sg']=(k.space??1)*(small?.55:1)+'em';v['--cg']=s.gap*(small?.7:1)*1.6+'em';v['--bg']=k.bg||'#fff';
+  v['--ta']=k.t.align||s.t.align;if(v['--ta']==='left')v['--tr']='right';v['--mc']=k.mark||s.mark;v['--ig']=(k.space??1)*s.ig*(small?.5:1)+'em';v['--sg']=(k.space??1)*(small?.55:1)+'em';v['--cg']=s.gap*(small?.7:1)*1.6+'em';v['--bg']=k.bg||'#fff';
   if(s.art){v['--side']=(s.side||0)*Math.min(1,q)+'in';v['--head']=(s.head||0)*Math.min(1,q)+'in';if(k.bg)v['--bg']=k.bg}
   return{pad,style:Object.entries(v).map(([a,b])=>`${a}:${b.replace?b.replace(/"/g,"'"):b}`).join(';')+`;width:${z.w}in;height:${z.h}in;font-size:${pt}pt`,m,top:(s.top||0)}}
 /* part: {ing:[from,to], steps:[from,to], last:bool, first:bool} */
@@ -90,14 +91,14 @@ function pageHTML(r,k,pt,part,ctx){
   const ings=r.ingredients.slice(...part.ing),steps=r.steps.slice(...part.steps),wide=z.w>=7;
   const nut=part.last&&r.nutrition,note=part.last&&r.notes,side=nut&&s.layout===3&&wide;
   const seen=new Set;r.steps.slice(0,part.steps[0]).forEach(t=>find(t,ctx.ph).forEach(h=>seen.add(h.n)));
-  const il=ings.length?`<div class="il">${ings.map((x,n)=>`<div data-k="i${part.ing[0]+n}"${isHead(x)?' class="ihd"':''}${ed}>${k.nums&&!isHead(x)?`<span data-num="${numOf(r.ingredients,part.ing[0]+n)}">${esc(ingText(x))}</span>`:esc(ingText(x))}</div>`).join('')}</div>`:'';
-  const dl=`<div><div class="dl" style="--from:${part.steps[0]}">${steps.map((x,n)=>`<div data-k="d${part.steps[0]+n}"${ed}>${k.marks||k.nums||k.amounts?markStep(x,ctx.ph,r.ingredients,seen,k):esc(x)}</div>`).join('')}</div>${note?`<div class="nt" data-k="n"${ed}>${esc(r.notes)}</div>`:''}</div>`;
+  const fix=h=>ctx.edit||!r.tongue?h:Lang.whole(h),il=ings.length?`<div class="il">${ings.map((x,n)=>`<div data-k="i${part.ing[0]+n}"${isHead(x)?' class="ihd"':''}${ed}>${k.nums&&!isHead(x)?`<span data-num="${numOf(r.ingredients,part.ing[0]+n)}">${esc(fix(ingText(x)))}</span>`:esc(fix(ingText(x)))}</div>`).join('')}</div>`:'';
+  const dl=`<div><div class="dl" style="--from:${part.steps[0]}">${steps.map((x,n)=>`<div data-k="d${part.steps[0]+n}"${ed}>${k.marks||k.nums||k.amounts?fix(markStep(x,ctx.ph,r.ingredients,seen,k)):esc(fix(x))}</div>`).join('')}</div>${note?`<div class="nt" data-k="n"${ed}>${esc(r.notes)}</div>`:''}</div>`;
   const iw=k.ing??s.ing,twoCol=s.layout>1&&il&&(steps.length||note);
   const g=twoCol?(side?`${iw*.8}fr ${(100-iw)*.75}fr 23fr`:`minmax(0,${iw}fr) minmax(0,${100-iw}fr)`):'minmax(0,1fr)';
   const nu=nut?`<div class="nu${side?'':' full'}" data-k="u"${ed}>${esc(r.nutrition)}</div>`:'';
   const px=part.first?(r.pics||[]).filter(p=>p.print):[],ph=Math.min(z.h*.42,z.h*.24*(k.pic||1)),pics=px.length?`<div class="px" style="height:${ph}in">${px.map(p=>`<img src="${picUrl(p.id)}" alt="" style="max-width:${(100-2*(px.length-1))/px.length}%">`).join('')}</div>`:'';
-  const hs=part.last&&(r.book||typeof opt!=='function'||opt('printHistory'))?historyText(r):'';
-  return `<div class="pg ${s.cls}${k.marks?' clr':''}" style="${esc(c.style)}">${s.art?sheet(z.w*100,z.h*100,paint(s,z.w*100,z.h*100,r,{first:part.first})):''}<div class="in" style="inset:${c.pad?`${c.pad[0]+(k.margin!=null?k.margin-z.m:0)}in ${c.pad[1]+(k.margin!=null?k.margin-z.m:0)}in ${c.pad[2]}in`:`${c.m+c.top}in ${c.m}in ${c.m}in`}"><h1 class="pt"${part.first?` data-k="t"${ed}`:' style="font-size:1.25em"'}>${esc(r.title||'Untitled recipe')}${part.first?'':', continued'}</h1>${part.first&&(r.servings||r.time||r.batch||r.calt)?`<div class="srv">${esc([r.batch,r.servings&&yieldText(r.servings)+(r.time||r.calt?'.':''),r.time&&'Takes '+r.time+(r.servings||r.calt?'.':''),r.calt&&r.calt+(r.servings||r.time?'.':'')].filter(Boolean).join(' '))}</div>`:''}${part.first&&r.intro?`<div class="nt bt" data-k="b"${ed}>${esc(r.intro)}</div>`:''}${pics}<div class="bd" style="grid-template-columns:${g}">${il}${!twoCol&&il&&steps.length?'<div style="height:.7em"></div>':''}${steps.length||note?dl:''}${nu}</div>${hs?`<div class="hs">${esc(hs)}</div>`:''}</div></div>`}
+  const hs=part.last&&(r.book||typeof opt!=='function'||opt('printHistory'))?r.abroad?[r.author,r.made].filter(Boolean).join(', '):historyText(r):'';
+  return `<div class="pg ${s.cls}${k.marks?' clr':''}"${r.tongue||''} style="${esc(c.style)}">${s.art?sheet(z.w*100,z.h*100,paint(s,z.w*100,z.h*100,r,{first:part.first})):''}<div class="in" style="inset:${c.pad?`${c.pad[0]+(k.margin!=null?k.margin-z.m:0)}in ${c.pad[1]+(k.margin!=null?k.margin-z.m:0)}in ${c.pad[2]}in`:`${c.m+c.top}in ${c.m}in ${c.m}in`}"><h1 class="pt"${part.first?` data-k="t"${ed}`:' style="font-size:1.25em"'}>${esc(r.title||'Untitled recipe')}${part.first?'':r.abroad?' …':', continued'}</h1>${part.first&&(r.servings||r.time||r.batch||r.calt)?`<div class="srv">${esc([r.batch,r.servings&&(r.abroad?r.servings:yieldText(r.servings))+(r.time||r.calt?'.':''),r.time&&(r.abroad?'':'Takes ')+r.time+(r.servings||r.calt?'.':''),r.calt&&r.calt+(r.servings||r.time?'.':'')].filter(Boolean).join(' '))}</div>`:''}${part.first&&r.intro?`<div class="nt bt" data-k="b"${ed}>${esc(r.intro)}</div>`:''}${pics}<div class="bd" style="grid-template-columns:${g}">${il}${!twoCol&&il&&steps.length?'<div style="height:.7em"></div>':''}${steps.length||note?dl:''}${nu}</div>${hs?`<div class="hs">${esc(hs)}</div>`:''}</div></div>`}
 let bench;
 function fits(h){if(!bench){bench=document.createElement('div');bench.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden';document.body.append(bench)}
   bench.innerHTML=h;const e=bench.querySelector('.in');return e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1}
@@ -106,6 +107,7 @@ function layout(r,k,edit){
   if(typeof calText==='function'&&shows('cal',{...r,show:r.show||{},hide:r.hide||{},editors:r.editors||[]}))r={...r,calt:calText(r)};
   if(r.hide){const h=r.hide;r={...r,...(h.intro&&{intro:''}),...(h.servings&&{servings:''}),...(h.time&&{time:''}),...(h.notes&&{notes:''}),...(h.nutrition&&{nutrition:''}),...(h.pics&&{pics:[]}),...(h.from&&{author:'',made:'',updated:'',editors:[]})}}
   r={...r,ingredients:r.ingredients.filter(x=>x.item||x.amount),steps:r.steps.filter(x=>x.trim())};ctx.ph=phrases(r.ingredients);
+  r.abroad=Lang.foreign(r);r.tongue=Lang.attr(r);
   const I=r.ingredients.length,S=r.steps.length,one={ing:[0,I],steps:[0,S],first:true,last:true};
   const max=z.base*(s.boost||(s.art&&z.w>=7?1.2:1)),min=z.min*(s.boost?1.2:1);let pt=k.pt;
   if(!pt){ if(fits(pageHTML(r,k,max,one,ctx)))pt=max;
