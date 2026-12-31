@@ -43,7 +43,7 @@ def keep(name, data, radius=20, wide=1600):
     rounded(i, radius).save(DOCS / (name + '.webp'), quality=88, method=6); print(name, i.size, os.path.getsize(DOCS / (name + '.webp')) // 1000, 'KB')
 
 # for the Microsoft Store: the screens in their order
-SHOTS = ['home', 'cook', 'print', 'cards', 'write', 'cookbook', 'find', 'families']; HERO = 'Super hero art 3840 x 2160'
+SHOTS = ['home', 'phone', 'printed', 'cards', 'cook', 'print', 'cookbook', 'write', 'find', 'families']; HERO = 'Super hero art 3840 x 2160'
 T = pathlib.Path(tempfile.mkdtemp()); S = T / 'server'; S.mkdir()
 for x in ('src', 'public'): shutil.copytree(R / 'family-server' / x, S / x)
 shutil.copy(R / 'family-server/wrangler.jsonc', S); (S / '.dev.vars').write_text(f'START_CODE="{CODE}"\n')
@@ -70,9 +70,10 @@ try:
     with sync_playwright() as pw:
         b = pw.chromium.launch(channel='chrome'); g = b.new_page(viewport={'width': 1280, 'height': 800}, device_scale_factor=2); g.set_default_timeout(15000); g.on('pageerror', lambda e: print('ERR', e))
         def tidy(): g.wait_for_timeout(900); g.evaluate("document.querySelector('#toast')?.style.setProperty('display','none')"); g.evaluate(PATHS, str(T))
+        def done(n, i): f = OUT / f'Screenshot {SHOTS.index(n) + 1:02} {n}.png'; i.convert('RGB').resize((W * 2, H * 2), Image.LANCZOS).save(f, optimize=True); print(f.name)
         def shot(n):
             if STORE:
-                if n in SHOTS: tidy(); f = OUT / f'Screenshot {SHOTS.index(n) + 1} {n}.png'; Image.open(io.BytesIO(g.screenshot())).convert('RGB').resize((W * 2, H * 2), Image.LANCZOS).save(f, optimize=True); print(f.name)
+                if n in SHOTS: tidy(); done(n, Image.open(io.BytesIO(g.screenshot())))
             elif not want or n in want: tidy(); keep(n, g.screenshot())
         def home(): g.goto(APP + '/'); g.wait_for_selector('.r .th')
         def opened(t): home(); g.click(f'.r:has-text("{t}") .n'); g.wait_for_timeout(500)
@@ -105,15 +106,27 @@ try:
             g.evaluate("""async()=>{const R=(await api('recipes')).map(r=>ready(r)),at=t=>R.find(r=>r.title===t),W=['Honey Walnut Pancakes','Lemon Loaf','Pumpkin Soup','Apple Pie','Cinnamon Muffins','Chocolate Cake'];
               const H=HOMEMADE.slice(0,6).map((k,i)=>layout(at(W[i]),{...defLook(),style:k,size:'letter'},false).pages[0]);document.body.innerHTML='<div id="all" style="display:grid;grid-template-columns:repeat(3,816px);gap:30px;background:#dde5da;padding:30px;width:max-content">'+H.map(h=>'<div>'+h+'</div>').join('')+'</div>'}""")
             g.wait_for_timeout(1500); keep('styles', g.locator('#all').screenshot())
-        if not want or 'phone' in want:
+        if STORE:                                             # three printed pages next to each other
+            home(); g.set_viewport_size({'width': 2600, 'height': 1500}); g.evaluate("Promise.all([...document.fonts].map(f=>f.load()))")
+            g.evaluate("""async()=>{const R=(await api('recipes')).map(r=>ready(r)),H=[['berry','Apple Pie',-2],['garden','Lemon Loaf',0],['stitch','Chocolate Cake',2]].map(([k,t,d])=>`<div style="transform:rotate(${d}deg);box-shadow:0 4px 8px #1d271933,0 24px 50px #1d271940">${layout(R.find(r=>r.title===t),{...defLook(),style:k,size:'letter'},false).pages[0]}</div>`);
+              document.body.innerHTML=`<div id="all" style="display:flex;justify-content:center;align-items:center;gap:34px;width:2600px;height:1462px;background:#c9d6c3">${H.join('')}</div>`}""")
+            g.wait_for_timeout(1500); done('printed', Image.open(io.BytesIO(g.locator('#all').screenshot())))
+        if not want or 'phone' in want or STORE:
             g.set_viewport_size({'width': 1280, 'height': 800}); home(); g.click('[data-go=fam]'); g.click('[data-do=phone]'); g.wait_for_selector('.qr'); link = g.input_value('#il')
-            h = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True, user_agent=IPHONE).new_page(); h.set_default_timeout(15000); h.on('pageerror', lambda e: print('ERR', e)); P = []
-            def ph(): h.wait_for_timeout(1200); P.append(rounded(Image.open(io.BytesIO(h.screenshot())), 70))
+            h = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True, user_agent=IPHONE).new_page(); h.set_default_timeout(15000); h.on('pageerror', lambda e: print('ERR', e)); P, shown = [], []
+            def ph(): h.wait_for_timeout(1200); shown.append(h.screenshot()); P.append(rounded(Image.open(io.BytesIO(shown[-1])), 70))
             h.goto(link); h.click('#i1'); h.wait_for_selector('.r .th'); h.click('text=Hide this'); h.wait_for_timeout(2500); ph()
             h.click('.r >> text=Pancakes'); h.wait_for_selector('#rf'); ph()
             h.click('#rf'); h.wait_for_selector('#cg'); h.click('#cg'); h.click('.st >> nth=0', position={'x': 20, 'y': 20}); ph()
+            if STORE:                                         # the same recipe on a computer and a phone
+                url = lambda x: 'data:image/png;base64,' + base64.b64encode(x.read_bytes() if isinstance(x, pathlib.Path) else x).decode()
+                g.set_viewport_size({'width': W, 'height': H})
+                g.set_content(f'''<body style="margin:0;width:{W}px;height:{H}px;overflow:hidden;background:#c9d6c3;position:relative">
+                  <img src="{url(OUT / 'Screenshot 01 home.png')}" style="position:absolute;left:60px;top:80px;width:1120px;border-radius:16px;box-shadow:0 4px 8px #1d271933,0 24px 50px #1d271940">
+                  <img src="{url(shown[1])}" style="position:absolute;left:1050px;top:66px;width:310px;border-radius:46px;border:9px solid #1d2719;box-shadow:0 6px 12px #1d271944,0 30px 60px #1d271966"></body>''')
+                g.wait_for_timeout(600); done('phone', Image.open(io.BytesIO(g.screenshot())))
             i = Image.new('RGB', (3 * 780 + 4 * 60, 1688 + 120), '#c9d6c3')
             for k, x in enumerate(P): i.paste(x, (60 + k * 840, 60), x)
-            keep('phone', i, 24)
+            if not STORE: keep('phone', i, 24)
 finally:
     p.kill(); os.killpg(w.pid, 15)
