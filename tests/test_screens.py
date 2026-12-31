@@ -269,7 +269,13 @@ def test_any_size_and_what_there_is(page):
     assert got == ['6 tablespoon', '1/4 teaspoon', '1 1/2 teaspoon', '2/3 cup', '1 1/2 tablespoon', '1 1/2 gram', '1/3 pound', '1/8 teaspoon', '3 3/4 cup']
 
 def test_saying_thanks(page):
-    g = page; home(g); assert not g.locator('.cof').count(); group(g, 'help'); g.wait_for_selector('h2:has-text("About Recipe Box")'); assert 'stays free' in g.inner_text('main')
+    g = page; home(g)
+    for w in (1440, 1100, 1000, 700):                                                                                             # at the top right of the main pages, whatever the size of the window. Tristan wants it there: ask before moving it
+        g.set_viewport_size({'width': w, 'height': 900})
+        for at in ('home', 'shop', 'fam', 'help'):
+            g.click(f'header [data-go={at}]'); g.wait_for_selector(f'header [data-go={at}][aria-current]'); c = g.locator('header.top .cof'); c.wait_for(); x = c.bounding_box(); assert c.count() == 1 and x['x'] > w / 2 and x['x'] + x['width'] <= w and x['y'] < 100 and c.get_attribute('href') == 'https://ko-fi.com/tristang115', (w, at)
+            assert g.evaluate("(()=>{const h=document.querySelector('header.top');return h.scrollWidth<=h.clientWidth&&(innerWidth<900||h.offsetHeight<90)})()"), (w, at)
+    g.set_viewport_size({'width': 1440, 'height': 900}); home(g); look(g, tabsAt='side'); assert g.locator('header.rail .cof').is_visible(); look(g, tabsAt='top'); group(g, 'help'); g.wait_for_selector('h2:has-text("About Recipe Box")'); assert 'stays free' in g.inner_text('main')
     c = g.locator('main .cof'); assert c.inner_text() == 'Buy me a coffee' and c.get_attribute('href') == 'https://ko-fi.com/tristang115' and 'noopener' in c.get_attribute('rel')
     g.click('#add'); g.click('[data-way=new]'); g.wait_for_selector('.title'); assert not g.locator('.cof').count()                # never in the way of writing
     g.fill('.title', 'Room for every size'); g.click('#tp'); g.wait_for_selector('.side [data-m=other]')

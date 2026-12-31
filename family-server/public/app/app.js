@@ -35,7 +35,7 @@ const lookBtn='<button class="lookb" data-go="find" hidden></button>',bar=(t,h='
 /* the way around on a computer: the same green bar on every main page, with the page you are on in a darker green */
 const small=()=>isPhone()&&ONWEB;
 const topBar=at=>{const side=railOn(),add=`<button id="add">${ICON.plus}Add a recipe</button>`,tabs=[['home','Recipes','book'],...(opt('useShop')?[['shop','Shopping list','cart']]:[]),...(opt('useBooks')?[['book','Cookbooks','card']]:[]),['fam','Family','two'],['help','Settings','sort']].map(([k,n,i])=>`<button data-go="${k}" ${k==='shop'?'id="shb"':''} ${k===at?'aria-current="page"':''}>${side?ICON[i]:''}<span>${n}</span></button>`).join('');
-  return side?`<header class="bar rail">${add}<nav aria-label="Main">${tabs}</nav>${lookBtn}</header>`:`<header class="bar top"><b class="t">Recipe Box</b><nav aria-label="Main">${tabs}</nav>${lookBtn}${add}</header>`};
+  return side?`<header class="bar rail">${add}<nav aria-label="Main">${tabs}</nav>${lookBtn}${coffeeBtn()}</header>`:`<header class="bar top"><b class="t">Recipe Box</b><nav aria-label="Main">${tabs}</nav>${lookBtn}${coffeeBtn()}${add}</header>`};
 /* two choices in Settings: the tabs along the top or down the left side, and the recipes as picture cards or beside the one that is open. A narrow window has room for neither. */
 const railOn=()=>!isPhone()&&opt('tabsAt')==='side',sideBy=()=>!isPhone()&&opt('homeAs')==='side';
 /* side by side, the list stays on the screen while a recipe is open */
