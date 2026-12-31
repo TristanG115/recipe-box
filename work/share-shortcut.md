@@ -1,5 +1,6 @@
 # Add the iPhone Share button shortcut with one press
-Status: working
-Files: app/web/kit.js, app/web/home.js, tests/test_home.py, README.md
+Status: done
+Files: README.md, app/web/home.js, app/web/kit.js, tests/test_home.py
 
 ## What's new
+- On an iPhone, saving from the Share button is set up in a minute: get the ready-made shortcut and paste your address.
