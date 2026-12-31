@@ -27,8 +27,22 @@ assert any(x['id'] == r['id'] for x in V.api('recipes')); V.kill(); print('UPDAT
 
 # two copies on one computer, such as one from the Store that is still old. They share the recipes and the address.
 alone = {'RECIPEBOX_UPDATE_API': 'http://127.0.0.1:1/'}; mine = lambda: any(x['id'] == r['id'] for x in V.api('recipes')); drawn = lambda: V.windows() and not [x for w, _ in V.windows() for _, x in V.inside(w) if 'Opening' in x]
+def watch():
+    """Notices every new window of a browser from now on. It closes itself again in a moment, and asking Windows for its programs takes longer than that."""
+    def look():
+        out = {}
+        def one(h, _):
+            c = V.ctypes.create_unicode_buffer(100); V.u32.GetClassNameW(h, c, 100)
+            if c.value.startswith('Chrome_WidgetWin') and V.u32.IsWindowVisible(h) and ('Recipe Box' in V.text(h) or '127.0.0.1' in V.text(h)): out[h] = V.text(h)
+            return True
+        V.u32.EnumWindows(V.EACH(one), 0); return out
+    before = set(look()); got = {}
+    def run():
+        end = time.time() + 40
+        while time.time() < end: got.update({h: t for h, t in look().items() if h not in before}); time.sleep(.02)
+    threading.Thread(target=run, daemon=True).start(); return lambda: list(got.values())
 subprocess.Popen([other], env={**quiet, **alone}); V.until(lambda: V.answers() == was, 60, 'the other copy')
 subprocess.Popen([new, '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], env={**seen, **alone}).wait(180); V.its_own(set()); V.until(drawn, 30, 'the page of the other copy'); assert V.answers() == was and mine(); print('this copy was updated while the other one ran: one window')
 for h, _ in V.windows(): V.u32.PostMessageW(h, 0x10, 0, 0)
 V.until(lambda: not V.windows(), 15, 'closing'); subprocess.Popen([exe], env={**seen, **alone}); V.its_own(set()); V.until(drawn, 30, 'the page of the other copy'); assert mine(); print('the other one ran first: one window'); V.kill()
-subprocess.Popen([exe], env={**seen, **alone}); one = V.its_own(set()); V.until(lambda: V.answers() == a, 30, 'this copy'); subprocess.Popen([other], env={**seen, **alone}); V.until(edge, 30, 'the window of the other copy'); V.until(lambda: not edge(), 30, 'that window making way'); assert V.its_own(set()) == one and mine(); print('this one ran first: one window, the same'); V.kill(); print('TWO COPIES WORKED')
+subprocess.Popen([exe], env={**seen, **alone}); one = V.its_own(set()); V.until(lambda: V.answers() == a, 30, 'this copy'); fresh = watch(); subprocess.Popen([other], env={**seen, **alone}); V.until(fresh, 30, 'the window of the other copy'); print('it opened', fresh()); V.until(lambda: not edge(), 30, 'that window making way'); assert V.its_own(set()) == one and mine(); print('this one ran first: one window, the same'); V.kill(); print('TWO COPIES WORKED')
