@@ -21,6 +21,15 @@ def straight(who, family):
         with urllib.request.urlopen(r, timeout=30): pass
     return go
 
+def missed(q):
+    """A link that did not become a recipe, to the same person. Nothing says whose it was. Lost if nobody answers: it is only a hint."""
+    to = maker()
+    if not to: return False
+    r = urllib.request.Request(to + '/missed', json.dumps({k: str(q.get(k) or '')[:n] for k, n in (('link', 1500), ('why', 300), ('words', 3000), ('ver', 20), ('how', 80))}).encode(), {'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/' + VERSION})
+    try:
+        with urllib.request.urlopen(r, timeout=20): return True
+    except (OSError, ValueError): return False
+
 slips = collections.deque(maxlen=8)                         # where in the program the last things went wrong, kept only until it is closed
 def tidy(t):
     """Without the name of the Windows account, and without what is behind a link."""

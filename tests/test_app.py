@@ -46,6 +46,11 @@ def test_feedback(site, monkeypatch):
     F._to[1] = 'http://127.0.0.1:9'; r = send(text='Fourth'); assert r['sent'] is False and r['offline'] is True; F._to[1] = site
     got['code'] = 204; assert app.send_notes() == 0 and app.api('settings', {})['canSend'] is True
 
+def test_a_link_that_did_not_work_is_told_without_a_name(site, monkeypatch):
+    monkeypatch.setattr(F, 'WHERE', site + '/feedback.json'); monkeypatch.setattr(F, '_to', [0, '']); got['to'] = site; got.pop('path', 0)
+    assert F.missed({'link': 'https://a.example/1', 'why': 'No recipe', 'who': 'Ann'}) is True and got['path'] == '/missed'
+    calls = []; monkeypatch.setattr(F, 'missed', calls.append); app.option(missed=False); app.api('link/missed', {'link': 'https://a.example/1'}); time.sleep(.1); assert not calls
+    app.option(missed=True); app.api('link/missed', {'link': 'https://a.example/1'}); time.sleep(.2); assert len(calls) == 1
 def test_what_this_computer_says_about_itself(tmp_path, monkeypatch):
     """Where the program went wrong, without the name of the person's Windows account and without what is behind a link."""
     home = str(tmp_path / 'Aunt Bea'); monkeypatch.setattr(F.os.path, 'expanduser', lambda p: home if p == '~' else p); p = tmp_path / 'problem.txt'; p.write_text('Traceback ' + home + ' the end', encoding='utf-8'); F.slips.clear()

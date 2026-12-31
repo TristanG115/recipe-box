@@ -5,7 +5,7 @@
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
 import { VERSION } from './version.js';
-import { KitchenTimer, getPage, pushKeys, pushHost, food, nutrition, canNote, needs, sendNote, extraOf, makerAt, passOn, canAI, readPost, listen, readPhotos, purse } from './extras.js';
+import { KitchenTimer, getPage, pushKeys, pushHost, food, nutrition, canNote, needs, sendNote, extraOf, makerAt, passOn, missedOf, keepMissed, mailMissed, canAI, readPost, listen, readPhotos, purse } from './extras.js';
 export { KitchenTimer };
 const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 7;
 const PIC_SIZE = 900_000, PICS_PER_RECIPE = 30, PICS_PER_FAMILY = 800;      // the free database holds 500 MB
@@ -52,6 +52,8 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS sharers (key TEXT PRIMARY KEY, family TEXT NOT NULL, member TEXT NOT NULL, at TEXT NOT NULL)`,
   // what the USDA said about a food. One copy for every family, so each food is asked for once. Nothing here says who asked.
   `CREATE TABLE IF NOT EXISTS pantry (q TEXT PRIMARY KEY, at TEXT NOT NULL, data TEXT NOT NULL)`,
+  // links that did not become a recipe, for the person who makes the app. Nothing here says who had one.
+  `CREATE TABLE IF NOT EXISTS missed (link TEXT PRIMARY KEY, at TEXT NOT NULL, last TEXT NOT NULL, n INTEGER NOT NULL, why TEXT NOT NULL, words TEXT NOT NULL, ver TEXT NOT NULL, how TEXT NOT NULL, sent TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS errands_family ON errands (family, state)`,
   `CREATE INDEX IF NOT EXISTS persons_person ON persons (person)`,
   `CREATE INDEX IF NOT EXISTS shelf_family ON shelf (family, seq)`,
@@ -258,6 +260,7 @@ export default {
   async fetch(req, env, ctx) {
     // counting every request would cost as much as the requests, so one in 20 counts for 20
     if (Math.random() < 1 / 20 || env.COUNT_ALL) ctx?.waitUntil(env.DB.prepare("INSERT INTO guard (id, n, until) VALUES (?1, ?2, ?3) ON CONFLICT (id) DO UPDATE SET n = n + ?2").bind('q:' + now().slice(0, 10), env.COUNT_ALL ? 1 : 20, inDays(40)).run().catch(() => {}));
+    ctx?.waitUntil(mailMissed(env).catch(() => {}));
     try { return await handle(req, env); } catch (e) { console.error(e); return fail(500, 'The family server had a problem. Try again in a while.'); }
   }
 };
@@ -291,6 +294,15 @@ async function handle(req, env) {
     }
     const r = await sendNote(env, { text: String(n.text).trim().slice(0, 6000), info: String(n.info || '').slice(0, 3000), image: String(n.image || ''), who: clean(n.who, 60) || 'Someone', family: clean(n.family, 60) || 'no family', ...extraOf(n) });
     return r.ok ? json({ sent: true }) : fail(502, 'That could not be sent. Try again later.');
+  }
+  // a link that did not become a recipe. The app tells this by itself, so nothing goes along that says who it was. Every server passes it to the maker of the app, once.
+  if (post && p === '/missed') {
+    const t = await req.text(); if (t.length > 20_000) return fail(413, 'That is too long.'); let n; try { n = JSON.parse(t); } catch { return fail(400, 'That could not be read.'); }
+    const m = missedOf(n, env); if (!m) return fail(400, 'That is not a link.'); await prepare(db); const to = await makerAt(env), passed = n.passed === true, here = canNote(env) && (passed || !to || to === url.origin);
+    if (!here && (passed || !to || to === url.origin)) return fail(404, 'Not found');
+    if (!await perDay(db, `miss:${await print('missed' + now().slice(0, 10) + (req.headers.get('CF-Connecting-IP') || ''))}`, 60) || !await perDay(db, 'miss:all', 400)) return fail(429, 'That is enough for one day.');
+    if (!here) return await passOn(to, { ...m, passed: true }, '/missed') ? json({}) : fail(502, 'That could not be sent.');
+    await keepMissed(db, m); if (env.TEST_HOSTS && n.now) return json({ mailed: await mailMissed(env, true) }); return json({});
   }
   if (!p.startsWith('/v2/')) return fail(404, 'Not found');
   const text = req.body ? await req.text() : '';

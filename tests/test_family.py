@@ -327,6 +327,20 @@ def test_feedback_from_anyone(host, two):
     assert post({'text': ' '}) == 400 and post({'text': 'x', 'image': '<svg>'}) == 400 and post([]) == 400
     n = len(heard); codes = [post({'text': f'again {k}'}) for k in range(14)]; assert codes.count(200) == 11 and codes[-1] == 429 and len([x for x in heard[n:] if x[1] == '/mail']) == 11
 
+def test_links_that_did_not_work(host, two):
+    """They come in without a name, each is kept once, and the maker of the app gets one list a day."""
+    def post(q):
+        r = urllib.request.Request(host + '/missed', json.dumps(q).encode(), {'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/1'})
+        try:
+            with urllib.request.urlopen(r, timeout=20) as f: return json.load(f)
+        except urllib.error.HTTPError as e: return e.code
+    mails = lambda: [json.loads(x[3]) for x in heard if x[1] == '/mail']; n = len(mails()); one = {'link': 'https://www.food.example/r/1', 'why': 'No recipe was found.', 'words': 'Look at\nthis', 'ver': '1.30.0', 'how': 'web app', 'who': 'Ann', 'family': 'Smith'}
+    assert post(one) == {} and post(one) == {} and len(mails()) == n
+    for bad in ({}, [], {'link': 'javascript:1'}, {'link': 'https://ann:pw@x.example/'}, {'link': 'https://x.example/' + 'a' * 2000}): assert post(bad) == 400
+    assert post({'link': 'https://b.example/2', 'why': 'Refused', 'now': True}) == {'mailed': True}; m = mails()[-1]; assert len(mails()) == n + 1 and m['to'] == ['owner@example.com'] and '2 links did not become a recipe' in m['subject']
+    assert 'https://www.food.example/r/1' in m['text'] and 'Tried 2 times' in m['text'] and 'https://b.example/2' in m['text'] and 'Ann' not in m['text'] + m['subject'] and 'Smith' not in m['text']; d = base64.b64decode(m['attachments'][0]['content']).decode(); assert 'Look at\nthis' in d and '1.30.0' in d
+    assert post({'link': 'https://c.example/3', 'now': True}) == {'mailed': False} and len(mails()) == n + 1      # no second one on the same day
+
 def test_a_second_reading(two, host):
     a, b, fa, fb = two; assert fa.ask('/v2/me')['ai'] is True
     assert fa.ask('/v2/read', {'written': '8 oz pasta', 'spoken': 'and garlic', 'model': 'x'})['text'] == REPLY; q = json.loads([x for x in heard if x[1] == '/ai'][-1][3])

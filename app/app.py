@@ -723,6 +723,9 @@ def api(path, q):
         if os.environ.get('RECIPEBOX_NOWINDOW') or not own(): return {'here': True}
         handed[:] = [q['o']]; window('#taken'); return {'here': False}
     if path == 'handed': return {'o': handed.pop() if handed else None}
+    if path == 'link/missed':
+        if option().get('missed', True): threading.Thread(target=F.missed, args=(q,), daemon=True).start()
+        return {}
     if path == 'feedback':
         if not q.get('text', '').strip(): raise ValueError('Type a few words first.')
         d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''), str(q.get('info') or ''), q)
