@@ -26,7 +26,7 @@ class App(BaseHTTPRequestHandler):
     asked = []
     def log_message(s, *a): pass
     def do_GET(s):
-        App.asked.append(s.path)
+        App.asked.append(s.path); assert s.headers['User-Agent'].startswith('RecipeBox/')            # Instagram asks a browser to sign in
         if 'private' in s.path: s.send_response(302); s.send_header('Location', '/accounts/login/'); s.end_headers(); return
         if 'away' in s.path: s.send_response(302); s.send_header('Location', 'http://192.168.1.1/admin'); s.end_headers(); return
         t = '<html><head><title>Login</title></head></html>' if 'login' in s.path else f'<html><head><title>x</title><meta property="og:title" content="Mers on Instagram"><meta property="og:description" content="{html.escape(POST)}"></head><body>{"<p>junk</p>" * 90000}</body></html>'

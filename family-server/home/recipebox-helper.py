@@ -3,7 +3,7 @@
 
 For the person who runs the server. The people who use Recipe Box have nothing to set up.
 Some apps, such as Instagram, do not show their posts to a server like the one Recipe Box runs on. This program runs on another
-computer that is always on, asks the server "is there a link for me?", opens it the way a browser would, and sends the page back.
+computer that is always on, asks the server "is there a link for me?", opens it, and sends the page back.
 
   python3 recipebox-helper.py test https://www.instagram.com/reel/...    can this computer read posts at all? Try it first
   python3 recipebox-helper.py install https://your-server                set it up, once (Linux with systemd; it asks for sudo)
@@ -17,6 +17,10 @@ import base64, gzip, html, json, os, re, secrets, subprocess, sys, tempfile, tim
 VERSION = '2'
 APPS = ('instagram.com', 'threads.net', 'threads.com', 'facebook.com', 'fb.watch', 'tiktok.com', 'pinterest.com', 'pin.it', 'youtube.com', 'youtu.be', 'lemon8-app.com')
 UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Safari/537.36'
+def says(url):
+    """Instagram shows a post to a program that says what it is, and asks one that calls itself a browser to sign in."""
+    if re.match(r'(?i)https?://(?:[a-z0-9-]+\.)*instagram\.com[/?#]', url): return {'User-Agent': 'RecipeBox/1.24', 'Accept': '*/*'}
+    return {'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9', 'Accept-Encoding': 'gzip'}
 PLACE = os.environ.get('STATE_DIRECTORY') or os.path.expanduser('~/.recipebox-helper'); UNIT = '/etc/systemd/system/recipebox-helper.service'; PROGRAM = '/opt/recipebox-helper/recipebox-helper.py'
 TEST = os.environ.get('RECIPEBOX_TEST_APP', '')                # a stand-in for the apps, only used by the tests
 
@@ -35,7 +39,7 @@ def slim(url, t):
 def fetch(url):
     if not allowed(url): return {'why': 'That is not a link this helper opens.'}
     go = re.sub(r'^https://www\.instagram\.com', 'http://' + TEST, url) if TEST else url
-    q = urllib.request.Request(go, headers={'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9', 'Accept-Encoding': 'gzip'})
+    q = urllib.request.Request(go, headers=says(url))
     try:
         with urllib.request.build_opener(Stay).open(q, timeout=25) as f: b = f.read(8_000_000); end = f.geturl(); b = gzip.decompress(b) if f.headers.get('Content-Encoding') == 'gzip' else b
     except urllib.error.HTTPError as e: return {'why': 'That post was not found. It may be private or deleted.' if e.code in (404, 410) else 'The app did not show that post.', 'no': e.code not in (404, 410)}
