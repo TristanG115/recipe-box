@@ -17,8 +17,8 @@ def page(tmp_path_factory):
         b = w.firefox.launch() if os.environ.get('RECIPEBOX_TEST_IN') == 'firefox' else w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); g = b.new_page(viewport={'width': 1440, 'height': 900}); g.set_default_timeout(15000)
         g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann'})")
         yield g
-        b.close()
-    p.kill(); assert not errors, errors
+        g.wait_for_timeout(300); seen = list(errors); b.close()      # Firefox also reports what was still loading when the window closes
+    p.kill(); assert not seen, seen
 def api(path, b={}): return json.load(urllib.request.urlopen(urllib.request.Request(URL + 'api/' + path, json.dumps(b).encode(), {'Content-Type': 'application/json'})))
 def home(g):
     if not g.locator('#add').count(): g.locator('#se, [data-go=home]').first.click()
@@ -74,7 +74,7 @@ def test_filters(page):
     g.select_option('[data-s1=time]', '30'); assert names() == ['Plain Rice']; g.click('#fcl'); g.click('#ff')
 
 def test_find_old_recipes(page):
-    g = page; g.click('#add'); g.click('[data-way=find]'); g.click('#st'); g.wait_for_selector('.fr:has-text("Beef Stew")'); g.click('.fr [data-a=preview]'); assert 'Beef Stew' in g.inner_text('.ppage'); g.click('#pa'); g.wait_for_function("document.querySelector('#tb').innerText.includes('Accepted (1)')")
+    g = page; g.click('#add'); g.click('[data-way=find]'); g.click('#st'); g.wait_for_selector('.fr:has-text("Beef Stew")'); g.click('.fr [data-a=preview]'); g.wait_for_selector('.cmp .got [data-k=title]'); assert g.input_value('.cmp .got [data-k=title]') == 'Beef Stew'; g.wait_for_function("document.querySelector('.cmp .orig iframe')?.contentDocument?.body?.innerText.includes('Beef Stew')"); g.click('#pa'); g.wait_for_function("document.querySelector('#tb').innerText.includes('Accepted (1)')")
     g.keyboard.press('Escape'); home(g); g.wait_for_selector('.r:has-text("Beef Stew")')
 
 def test_it_shows_how_much_is_left_to_look_at(page):

@@ -2,12 +2,17 @@
 
 Plain words, one line each. The app shows these after an update.
 
-## 1.26.0 - 2026-12-30
+## 1.24.1 - 2026-12-30
 - See what is in a recipe: protein, carbs, fat, fiber, vitamins and minerals, for one serving or all of it. Press Nutrition on a recipe.
 - Common foods work without the internet.
 - If you run a server, it now keeps what it learns about each food, so the food database is asked only once. Your own free key can be added in Cloudflare.
-
-## 1.24.1 - 2026-12-30
+- Find old recipes now reads recipes that are only a picture: screenshots kept in a Word file, scanned PDFs, and photos of a printed page. Your computer reads them itself. Handwriting is not read.
+- Preview shows the original file on the left, the way it really looks, and every part of the recipe on the right. Words that are not in the recipe are marked. Press them to put them in, type over anything, and then accept it.
+- The type of recipe and the notes at the start are filled in too, when the file says enough.
+- Who a recipe came from is filled in, such as Came from: Ann Smith, From Aunt Bea, or a name under the title.
+- When it was first made is filled in too. If the recipe does not say, Recipe Box uses the date of the file.
+- Recipes you accepted earlier can be filled in as well. Look again, and Recipe Box shows you which ones.
+- Lists without a heading, one amount for several things, and directions on separate lines are read better.
 - Fixed: Send feedback said it was waiting for the internet when something else was wrong. Your note is still kept and sent later.
 - If you run a server and it cannot send feedback yet, Recipe Box tells you which setting is missing.
 - Updating a server no longer removes settings typed in Cloudflare.
