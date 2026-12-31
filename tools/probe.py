@@ -1,5 +1,5 @@
 """Only for looking into it. Removed before this goes to main."""
-import json, re, urllib.request, concurrent.futures as C
+import json, re, sys, subprocess, urllib.request, concurrent.futures as C
 S = {'User-Agent': 'Mozilla/5.0 (compatible; RecipeBox/1.9; +https://github.com/TristanG115/recipe-box)', 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9'}
 L = '''https://www.facebook.com/share/r/1ADx23macc
 https://www.facebook.com/share/r/1D8u551rvY
@@ -23,15 +23,20 @@ def one(a):
         aud = re.findall(r'"mime_type":"(audio[^"]*)"', t)[:1]
         m = re.search(r'"(?:browser_native_sd_url|progressive_url|playable_url)":"((?:[^"\\]|\\.)+)"', t) or re.search(r'"video_versions":\[\{[^\]]*?"url":"((?:[^"\\]|\\.)+)"', t)
         if not m: return n, u, K, aud, 'no video', None
-        v = json.loads('"' + m[1] + '"'); ct, b = get(v); p = f'/tmp/v{n}.mp4'; open(p, 'wb').write(b)
+        v = json.loads('"' + m[1] + '"'); ct, b = get(v); p = f'/tmp/v{n}.mp4'; open(p, 'wb').write(b); w = p[:-3] + 'wav'; subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', p, '-ar', '16000', '-ac', '1', w], check=True, timeout=60); p = w
+        caps = [json.loads('"' + x + '"') for x in re.findall(r'"captions_url":"((?:[^"\\]|\\.)+)"', t)][:1]
+        aud = [re.sub(r'\s+', ' ', re.sub(r'(?m)^(\d+|.*-->.*)$', '', get(c)[1].decode('utf-8', 'replace')))[:300] for c in caps] or ['no captions']
         return n, u, K, aud, f'{v.split("/")[2]} {ct} {len(b)}', p
     except Exception as e: return n, u, {}, [], repr(e)[:120], None
-with C.ThreadPoolExecutor(6) as p: R = list(p.map(one, enumerate(L)))
+with C.ThreadPoolExecutor(6) as p: R = list(p.map(one, list(enumerate(L))[int(sys.argv[1])::3]))
 from faster_whisper import WhisperModel
+import wave, numpy as np
+def sound(p):
+    with wave.open(p) as f: return np.frombuffer(f.readframes(f.getnframes()), np.int16).astype(np.float32) / 32768
 M = WhisperModel('base', compute_type='int8')
 for n, u, K, aud, w, p in R:
     said = ''
     if p:
-        try: s, i = M.transcribe(p, vad_filter=True); said = f'{i.duration:.0f}s {i.language} ' + ' '.join(x.text.strip() for x in s)
+        try: s, i = M.transcribe(sound(p), vad_filter=True); said = f'{i.duration:.0f}s {i.language} ' + ' '.join(x.text.strip() for x in s)
         except Exception as e: said = repr(e)[:80]
-    print('VID', u[24:75], K, aud, w, '| SAID', len(said.split()), said[:330].replace('\n', ' '), flush=True)
+    print('VID', u[24:75], K.get('captions_url'), 'CAPTIONS', aud, w, '| SAID', len(said.split()), said[:330].replace('\n', ' '), flush=True)
