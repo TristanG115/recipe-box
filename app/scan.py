@@ -77,6 +77,10 @@ def helpers(n, secs):
     cores = os.cpu_count() or 1
     if n < 200 or secs < 4 or cores < 2: return 0
     k = min(8, max(2, cores - 1), memory() // 300); return k if k > 1 else 0
+STUCK = 90                                                 # seconds without any news from the helpers. Then a file has them going round in circles
+def end(x):
+    """Ends helpers that do not listen any more. They only ever read, so nothing is lost."""
+    for p in list((x._processes or {}).values()): p.kill()
 _halt = None
 def _begin(halt):
     """The start of a helper. It works in the background, and goes when Recipe Box goes."""
@@ -93,6 +97,7 @@ def _part(L):
     def one(t):
         a = time.perf_counter(); s = Scan.saved([]); s.stop = _halt.is_set(); out = []; s.add = lambda h, late=None, twin=None, **k: out.append((h, late, twin, k))
         if os.environ.get('RECIPEBOX_TEST_CRASH', '?') in t[0]: os._exit(3)
+        if os.environ.get('RECIPEBOX_TEST_STUCK', '?') in t[0]: time.sleep(600)
         if not s.stop: s.one(*t)
         return out, s.unreadable, t[1], time.perf_counter() - a
     from concurrent.futures import ThreadPoolExecutor
@@ -106,7 +111,9 @@ class Scan:
         s.seen = set(known); s.had = set(known); s.no = set(rejected); s.keep = keep
         threading.Thread(target=s.run, daemon=True).start()
     def clear(s):
-        s.files = s.unreadable = s.already = s.listed = s.todo = 0; s.where = ''; s.found = []; s.closed = []; s.step = 'list'; s.part = 0.; s.lock = threading.RLock(); s.kinds = {}; s.busy = 1; s.drives = {}; s.seen = set(); s.had = set(); s.no = set(); s.late = {}; s.twins = set(); s.want = s.hit = None; s.shy = {}; s.crew = 0; s.same = s.done = None; s.again = {}
+        s.files = s.unreadable = s.already = s.listed = s.todo = 0; s.where = ''; s.found = []; s.closed = []; s.step = 'list'; s.part = 0.; s.lock = threading.RLock(); s.kinds = {}; s.busy = 1; s.drives = {}; s.seen = set(); s.had = set(); s.no = set(); s.late = {}; s.twins = set(); s.want = s.hit = None; s.shy = {}; s.crew = 0; s.same = s.done = None; s.again = {}; s.skip = {}; s.past = set(); s.slow = False
+    def at(s, path, what): pass                            # these two are for apart.py: where the search is now, and which files are done
+    def did(s, path): pass
     @classmethod
     def saved(c, found):                                   # a list left over from last time
         s = c.__new__(c); s.clear(); s.stop = True; s.running = False; s.found = found; s.part = 1.; s.seen = {f['hash'] for f in found}
@@ -149,12 +156,14 @@ class Scan:
                 try: size[r] = shutil.disk_usage(r).used if os.path.dirname(os.path.abspath(r)) == os.path.abspath(r) else 1e9
                 except OSError: size[r] = 1e9
             s.drives = {r: [size[r] / (sum(size.values()) or 1), 0.] for r in s.roots}; todo = []
-            s.each([lambda r=r: s.walk(r, todo) for r in s.roots])      # every drive at the same time
+            if s.slow: [s.walk(r, todo) for r in s.roots]
+            else: s.each([lambda r=r: s.walk(r, todo) for r in s.roots])      # every drive at the same time
             if s.stop: return
+            todo = [t for t in todo if t[1] not in s.past and t[1] not in s.skip]; s.at('', '')
             todo.sort(key=lambda t: t[0])                  # the likeliest first, and among those in the order of the folders
             with s.lock:
                 for t in todo: k = s.kinds.setdefault(t[2], [0, 0, 0., COST.get(t[2], .01)]); k[1] += 1
-                s.todo = len(todo); s.busy = 16      # most of the time goes to waiting until Windows has checked a file for viruses
+                s.todo = len(todo); s.busy = 1 if s.slow else 16      # most of the time goes to waiting until Windows has checked a file for viruses
                 s.step = 'read'
             secs = sum((k[1] * k[3] for k in s.kinds.values())); n = helpers(len(todo), secs)
             if n: todo = s.share(todo, n)
@@ -163,7 +172,7 @@ class Scan:
                 while not s.stop:
                     with turn: t = next(it, None)
                     if not t: return
-                    a = time.perf_counter(); s.where = t[1]; s.one(*t[1:])
+                    a = time.perf_counter(); s.where = t[1]; s.at(t[1], 'read'); s.one(*t[1:]); s.did(t[1])
                     with s.lock: s.files += 1; k = s.kinds[t[2]]; k[0] += 1; k[2] += time.perf_counter() - a
             s.each([work] * s.busy)
         finally:
@@ -176,7 +185,7 @@ class Scan:
         try:
             x = crewed(n); x.submit(_part, []).result(60)
         except Exception: return todo
-        s.crew = n; was = s.busy; s.busy = n * 4; size = 8; at = 0; alone = []; lone = False; out = {}
+        s.crew = n; was = s.busy; s.busy = n * 4; size = 8; at = 0; alone = []; lone = False; out = {}; news = time.time()
         try:
             while not s.stop and (at < len(todo) or alone or out):
                 lone = lone and bool(out)                  # nothing else is read beside a file that may be the one that crashes
@@ -189,21 +198,28 @@ class Scan:
                         alone += L; lone = bool(out)
                         if not out: x.shutdown(False); x = crewed(n)
                         break
-                for f in wait(out, .1, FIRST_COMPLETED)[0]:
+                ready = wait(out, .1, FIRST_COMPLETED)[0]
+                if ready or not out: news = time.time()
+                elif time.time() - news > STUCK: end(x); news = time.time()      # from here on it is the same as a crash
+                for f in ready:
                     L = out.pop(f)
                     try: got = f.result()
                     except BrokenProcessPool:              # one of these files is too much for a helper. Each gets another try, by itself
                         L = [L, *out.values()]; out.clear(); x.shutdown(False)
-                        if len(L) == 1 and len(L[0]) == 1: s.bad(); s.files += 1
+                        if len(L) == 1 and len(L[0]) == 1: s.bad(); s.files += 1; s.did(L[0][0][1])
                         else: alone += [t for l in L for t in l]
                         x = crewed(n); break
                     for t, (add, bad, ext, secs) in zip(L, got):
                         for h, late, twin, k in add: s.add(h, late, twin, **k)
                         with s.lock: s.unreadable += bad; s.files += 1; k = s.kinds[ext]; k[0] += 1; k[2] += secs
+                        s.did(t[1])
             return []
         except Exception:                                  # no more helpers. The rest is read the usual way
             s.crew = 0; s.busy = was; return [t for l in out.values() for t in l] + alone + todo[at:]
-        finally: x.halt.set(); x.shutdown(False, cancel_futures=True)
+        finally:
+            x.halt.set(); wait(out, 2); L = [f for f in out if not f.done()]
+            if L: end(x)                                   # someone pressed Stop while a file was stuck
+            x.shutdown(False, cancel_futures=True)
     def each(s, jobs):
         T = [threading.Thread(target=j, daemon=True) for j in jobs]
         for t in T: t.start()
@@ -213,6 +229,8 @@ class Scan:
         left = [(root, 1., False)]; bar = s.drives[root]
         while left and not s.stop:
             d, part, inprog = left.pop(); subs, files = [], {}
+            if s.skip.get(d) == 'open': bar[1] += part; continue
+            s.at(d, 'open')
             try:
                 with os.scandir(far(d)) as it:
                     for e in it:
@@ -234,7 +252,10 @@ class Scan:
             subs = [x for x in subs if x.lower() not in SKIP and os.path.normcase(os.path.abspath(os.path.join(d, x))) not in s.own]
             for x in subs: left.append((os.path.join(d, x), part / len(subs), inprog or x.lower() in PROGDIR))
             if not subs: bar[1] += part
-            s.sort(d, files, inprog, todo)
+            if d in s.skip: continue
+            s.at(d, 'names')
+            try: s.sort(d, files, inprog, todo)
+            except Exception: s.bad()
     def sort(s, d, files, inprog, todo):
         """Which files of a folder are worth reading, and how soon. 0 is first."""
         parts = {f.lower().rpartition('.')[0]: f for f in files if O.is_part(f)}; mine = []
@@ -294,6 +315,7 @@ class Scan:
         if not r.get('category'): r['category'], r['sub'] = W.kind(r['title'], ([''] + p.replace('\\', '/').split('/'))[-2])
     def one(s, p, ext, clue):
         try:
+            if os.environ.get('RECIPEBOX_TEST_CRASH_ONE', '?') in p: os._exit(3)
             if ext == '.zip': return s.zip(p, clue)
             with open(far(p), 'rb') as f:
                 b = f.read(4096); st = os.fstat(f.fileno()); known = ext in PROGRAM or ext in DOCS or ext in U.MORE

@@ -142,7 +142,7 @@ def parse_text(text, title=''):
         m = HEAD_NOTE.match(s)
         if m and (re.match(r'(?i)^\W*notes?\s*[:\-]', s) or not m[1]): mode = 'note'; notes.append(m[1]); continue
         m = re.match(r'(?i)^(?:serves|servings?|serving size|yield|makes)\b\s*:?\s*(.{1,40})$', s)
-        if m and re.search(r'\d', s): r['servings'] = m[1].strip(); continue
+        if m and re.search(r'\d', s): r['servings'] = m[1].strip() if re.search('[1-9½⅓⅔¼¾]', m[1]) else ''; continue      # an old program wrote 0 when nobody said
         m = re.match(r'(?i)^(?:categor(?:y|ies))\s*:\s*(.+)$', s)
         if m: r['category'] = m[1].strip(); continue
         if mode == 'note': notes.append(s); continue

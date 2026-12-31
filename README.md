@@ -381,6 +381,7 @@ Press **Send feedback** in **Settings**, under **Help**, or at the top while you
 | `app/alarm.py` | Hands timers to Windows |
 | `app/web/translate.js` | A recipe in another language, and the check of its numbers |
 | `app/scan.py`, `app/again.py` | Searches drives, read-only, and recognizes what is already there |
+| `app/apart.py` | Runs the search for old recipes in a process of its own. When it crashes or gets stuck there, it goes on without that folder or file, and Recipe Box keeps running |
 | `app/oldprogram.py` | Reads the cookbooks of The Recipe Processor |
 | `app/webimport.py` | Fetches a web page |
 | `app/calories.py`, `app/foods.txt` | Estimates calories |
