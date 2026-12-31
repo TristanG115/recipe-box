@@ -20,9 +20,24 @@ function pageWords(P){const out=[],seen=new Set;for(const ls of P){const now=[];
 /* a sentence that goes on in the next line, as one line */
 const joined=t=>{const L=t.split('\n'),wide=Math.max(...L.map(l=>l.length)),out=[];L.forEach((l,i)=>{const p=L[i-1];if(p&&l&&p.length>wide*.62&&!/[.!?:]$/.test(p)&&/^(?:[\p{Ll}(&]|\d.*[a-z]{3}.*[,.]|\p{Lu}\p{Ll}+ (?:and|or)\b)/u.test(l))out[out.length-1]+=' '+l;else out.push(l)});return out.join('\n')};
 async function foundPicture(f,k){const b=await(await fetch(`/found/${f.id}/${k}`)).blob();return createImageBitmap(b)}
+/* Are there rows of letters in this picture? A quick look at a small copy, so that a photo of a sunset is not read four times. */
+function wordRows(m){const s=Math.min(1,1100/Math.max(m.width,m.height)),W=Math.max(1,Math.round(m.width*s)),H=Math.max(1,Math.round(m.height*s)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,W,H);x.imageSmoothingQuality='high';x.drawImage(m,0,0,W,H);
+  const d=x.getImageData(0,0,W,H).data,N=W*H,g=new Uint8Array(N),I=new Uint32Array((W+1)*(H+1));for(let i=0;i<N;i++)g[i]=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;
+  for(let y=0;y<H;y++){let r=0;for(let k=0;k<W;k++){r+=g[y*W+k];I[(y+1)*(W+1)+k+1]=I[y*(W+1)+k+1]+r}}
+  let best=0;for(const sign of[1,-1]){const on=new Uint8Array(N),R=12;
+    for(let y=0;y<H;y++){const a=Math.max(0,y-R),b=Math.min(H,y+R+1);for(let k=0;k<W;k++){const l=Math.max(0,k-R),r=Math.min(W,k+R+1),n=(b-a)*(r-l),t=I[b*(W+1)+r]-I[a*(W+1)+r]-I[b*(W+1)+l]+I[a*(W+1)+l];if((t-g[y*W+k]*n)*sign>n*14)on[y*W+k]=1}}
+    const B=[],q=new Int32Array(N);for(let i=0;i<N;i++){if(!on[i])continue;let h=0,t=1,x0=W,x1=0,y0=H,y1=0;q[0]=i;on[i]=0;while(h<t){const p=q[h++],px=p%W,py=(p-px)/W;if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;
+        for(let dy=-1;dy<2;dy++)for(let dx=-1;dx<2;dx++){const X=px+dx,Y=py+dy,o=Y*W+X;if(X>=0&&Y>=0&&X<W&&Y<H&&on[o]){on[o]=0;q[t++]=o}}}
+      const w=x1-x0+1,e=y1-y0+1;if(t>5&&Math.max(w,e)>=4&&Math.max(w,e)<=70&&Math.min(w,e)>=1)B.push([x0,y0,w,e])}
+    if(B.length>9000)B.length=9000;
+    for(const o of[0,1]){const L=o?B.map(b=>[b[1],b[0],b[3],b[2]]):B,M=new Map;for(const b of L){if(b[3]<4||b[3]>45)continue;const k=(b[1]+b[3]/2)>>4;M.has(k)?M.get(k).push(b):M.set(k,[b])}
+      for(const l of M.values())l.sort((a,b)=>a[0]-b[0]);const nx=new Map,has=new Set;
+      for(const[k,l]of M)for(const b of l){let f=null;for(const kk of[k-1,k,k+1])for(const e of M.get(kk)||[]){const gap=e[0]-b[0]-b[2];if(e===b||e[0]<=b[0]||gap>b[3]*1.1+3||gap<-2)continue;if(Math.abs(e[1]+e[3]-b[1]-b[3])>Math.max(2,b[3]*.32)&&Math.abs(e[1]-b[1])>Math.max(2,b[3]*.32))continue;if(e[3]>b[3]*2.1||b[3]>e[3]*2.1)continue;if(!f||e[0]<f[0])f=e}if(f){nx.set(b,f);has.add(f)}}
+      let n=0;for(const b of nx.keys()){if(has.has(b))continue;let k=1,e=b;const hs=[b[3]];while((e=nx.get(e))&&k<400){k++;hs.push(e[3])}if(k>=6)n+=k}best=Math.max(best,n)}}
+  return best}
 /* reads the pictures of one thing that was found, and lets the computer keep the result */
-const readFound=f=>f.reading||=(async()=>{const P=[];let title='';for(let k=0;k<(f.pics||1);k++){let m;try{m=await foundPicture(f,k)}catch{continue}if(m.width<160||m.height<120)continue;
-    const s=Math.min(m.width<1100?2.4:2,2560/Math.max(m.width,m.height)),c=document.createElement('canvas');c.width=m.width*s;c.height=m.height*s;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(m,0,0,c.width,c.height);try{const o=await ocr(c,()=>{});P.push(o.ls);title||=o.title}catch(e){if(/missing/.test(e.message))throw e}}
+const readFound=f=>f.reading||=(async()=>{const P=[];let title='';for(let k=0;k<(f.pics||1);k++){let m;try{m=await foundPicture(f,k)}catch{continue}if(m.width<160||m.height<120)continue;const rows=wordRows(m)>=24;if(f.quiet&&!rows)continue;
+    const s=Math.min(m.width<1100?2.4:2,2560/Math.max(m.width,m.height)),c=document.createElement('canvas');c.width=m.width*s;c.height=m.height*s;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(m,0,0,c.width,c.height);try{const o=await ocr(c,()=>{},rows);P.push(o.ls);title||=o.title}catch(e){if(/missing/.test(e.message))throw e}}
   const text=pageWords(P);let post=null;try{const t=Post.bare(joined(text)),o=Post.isTold(t)?Post.spoken(t,{}):Post.read(t,{});if(o?.ingredients?.length)post=Post.plain(o)}catch{}
   Object.assign(f,await api('scan/read',{id:f.id,text,title,post}));return f})().finally(()=>{f.reading=null});
 const unread=f=>!f.read&&f.status==='new'&&(f.type==='picture'||f.reread);
