@@ -23,3 +23,16 @@ def test_starting_it_twice_shows_the_window_there_is(monkeypatch):
 def test_one_that_hangs_gets_a_window_that_says_so(monkeypatch):
     got = opens(monkeypatch, True); s = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen(5); monkeypatch.setattr(app, 'PORT', s.getsockname()[1]); monkeypatch.setattr(app, 'start', lambda: 1 / 0)
     app.main(); assert len(got) == 1 and got[0][0] == 'own'; s.close(); assert not app.stuck()
+def test_the_old_edge_window_makes_way(monkeypatch):
+    got = opens(monkeypatch, True); shut = []; monkeypatch.setattr(D, 'close_other', shut.append); q = {'title': 'Recipe Box abcdefgh12', 'at': ''}
+    monkeypatch.setattr(D, 'can', lambda: False); assert app.api('moved', q) == {'moved': False} and not got          # it cannot have its own window: the old one stays
+    monkeypatch.setattr(D, 'can', lambda: True); assert app.api('moved', q) == {'moved': True} and len(got) == 1
+    for _ in range(50):
+        if shut: break
+        threading.Event().wait(.02)
+    assert shut == [q['title']]; app.option(opens='usual'); assert app.api('moved', q) == {'moved': False}; app.option(opens='')
+def test_websites_can_be_opened():
+    """open() in app.js opens a recipe, so window.open() would do that too."""
+    import os, re
+    d = os.path.join(os.path.dirname(app.__file__), 'web')
+    for n in ('app.js', 'family.js', 'more.js', 'share.js', 'kit.js', 'links.js', 'kitchen.js'): assert not re.search(r'window\.open\(', open(os.path.join(d, n), encoding='utf8').read()), n

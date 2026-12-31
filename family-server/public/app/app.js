@@ -411,4 +411,4 @@ document.addEventListener('click',guard(async ev=>{const b=ev.target.closest('.f
 
 // waits for the other scripts, because the answer can come back before they have loaded
 const loaded=document.readyState==='loading'?new Promise(r=>addEventListener('DOMContentLoaded',r,{once:true})):Promise.resolve();
-guard(async()=>{set=await api('settings');await loaded;applyScale();if(!set.lost)await loadThemes();if(set.lost)return lostView();if(ONWEB&&(set.out||inLink().device||inLink().invite)&&!(await webSkip()))return signInView();TYPES=await(await fetch(ONWEB?'types.json':'/types.json')).json();await home();if(taken())return;if(ONWEB){homeTip();shared()}else if(!invited())await welcomeBack()})();
+guard(async()=>{set=await api('settings');await loaded;if(await makeWay())return;applyScale();if(!set.lost)await loadThemes();if(set.lost)return lostView();if(ONWEB&&(set.out||inLink().device||inLink().invite)&&!(await webSkip()))return signInView();TYPES=await(await fetch(ONWEB?'types.json':'/types.json')).json();await home();if(taken())return;if(ONWEB){homeTip();shared()}else if(!invited())await welcomeBack()})();

@@ -72,7 +72,7 @@ jobs:
   windows:
     runs-on: windows-latest
     outputs: { version: '${{ steps.installer.outputs.version }}' }
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/checkout@v4
@@ -122,11 +122,17 @@ jobs:
           pip install pillow
           New-Item -ItemType Directory shots | Out-Null
           python tests/windows_window.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" shots
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: Pictures of the window, path: shots, if-no-files-found: ignore }
       - name: Make sure it can update itself
         run: python tests/windows_update.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" dist\RecipeBoxSetup.exe
+      - name: Make sure older ones update to this one, and what people see then
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          foreach ($v in 'v2.0.2', 'v2.1.0') {
+            gh release download $v -p RecipeBoxSetup.exe -D $v
+            if ($LASTEXITCODE) { exit 1 }
+            python tests/windows_from_old.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" "$v\RecipeBoxSetup.exe" dist\RecipeBoxSetup.exe shots
+            if ($LASTEXITCODE) { exit 1 }
+          }
       - name: Make sure the last release updates to this one, and every recipe is still there
         env: { GH_TOKEN: '${{ github.token }}', RECIPEBOX_NOWINDOW: '1' }
         run: |
@@ -149,6 +155,9 @@ jobs:
           python tests/windows_store.py
       - uses: actions/upload-artifact@v4
         with: { name: RecipeBoxStore, path: dist/RecipeBoxStore.msix }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Pictures of the window, path: shots, if-no-files-found: ignore }
   publish:
     needs: [linux, firefox, windows-tests, windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

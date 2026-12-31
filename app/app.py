@@ -876,6 +876,9 @@ def api(path, q):
         handed[:] = [q['o']]; window('#taken'); return {'here': False}
     if path == 'window':                                  # someone started Recipe Box while it was running
         at = str(q.get('at') or ''); window(at if at.startswith('#invite=https://') else ''); return {}
+    if path == 'moved':                                   # the window that Edge drew for an older version makes way for the one of this version
+        if os.environ.get('RECIPEBOX_NOWINDOW') or not own() or not D.can(): return {'moved': False}
+        at = str(q.get('at') or ''); window(at if at.startswith('#invite=https://') else ''); threading.Thread(target=D.close_other, args=(str(q['title']),), daemon=True).start(); return {'moved': True}
     if path == 'handed': return {'o': handed.pop() if handed else None}
     if path == 'link/missed':
         if option().get('missed', True): threading.Thread(target=F.missed, args=(q,), daemon=True).start()
@@ -1105,7 +1108,7 @@ def main():
     try:
         if urllib.request.urlopen(f'http://127.0.0.1:{PORT}/hello', timeout=2).read().startswith(b'recipe-box'): return ask_window()
     except OSError as e:
-        if (isinstance(e, TimeoutError) or isinstance(getattr(e, 'reason', None), TimeoutError)) and stuck(): window(); return D.stay()      # its window says so, and can start it again
+        if (isinstance(e, TimeoutError) or isinstance(getattr(e, 'reason', None), TimeoutError)) and stuck(): D.slow = 5; window(); return D.stay()      # its window says so, and can start it again
     start()
     srv = Server(('127.0.0.1', PORT), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()

@@ -47,12 +47,12 @@ def main():
         until(lambda: any(x['type'] == 'page' and x['url'].startswith(U) for x in json.load(urllib.request.urlopen('http://127.0.0.1:9333/json/list', timeout=2))), 60, 'the page'); b = w.chromium.connect_over_cdp('http://127.0.0.1:9333'); g = b.contexts[0].pages[0]; g.wait_for_selector('#add'); print('the recipes were there after', round(time.time() - t, 1), 's'); time.sleep(1)
         assert not [t for _, t in inside(h) if 'Opening' in t], 'the words are still in front of the page'
         api('settings', {'toured': True, 'onPhone': 'no'}); g.reload(); g.wait_for_selector('#add'); time.sleep(1); snap('1 its own window')
-        print('inside:', g.evaluate("({agent:navigator.userAgent,size:[innerWidth,innerHeight,devicePixelRatio],translator:typeof Translator,plain:plainWindow()})"))
+        print('inside:', g.evaluate("({agent:navigator.userAgent,size:[innerWidth,innerHeight,devicePixelRatio],translator:typeof Translator,plain:plainWindow()})")); assert g.evaluate('plainWindow()&&inApp()')
         subprocess.run(['powershell', '-NoProfile', '-Command', "Set-Clipboard 'copied words'"]); u32.SetForegroundWindow(h); assert g.evaluate("Promise.race([navigator.clipboard.readText(),new Promise(k=>setTimeout(()=>k('it asks first'),5000))])").strip() == 'copied words'
         # started again: the same window, and not a second one
         u32.ShowWindow(h, 6); run().wait(30); until(lambda: not u32.IsIconic(h), 10, 'coming back to the front'); assert its_own(before) == h
         # a website opens in the browser, and Recipe Box stays where it is
-        g.evaluate("void window.open('https://example.com/')"); until(lambda: browsers() - before, 20, 'a link in the browser'); assert g.url.startswith(U); time.sleep(2); before = browsers()
+        g.evaluate("goOut('https://example.com/')"); until(lambda: browsers() - before, 20, 'a link in the browser'); assert g.url.startswith(U); time.sleep(2); before = browsers()
         # typed, and closed at once
         g.evaluate("open({...fresh(),title:'Typed at the last moment',ingredients:[{amount:'1',unit:'cup',item:'rice'}],steps:['Boil.']})"); u32.PostMessageW(h, 0x10, 0, 0)
         until(lambda: not windows(), 15, 'closing'); assert any(r['title'] == 'Typed at the last moment' for r in api('recipes')), 'what was typed last is lost'

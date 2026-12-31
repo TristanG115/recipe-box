@@ -1,10 +1,11 @@
 """The window of Recipe Box on Windows. It belongs to Recipe Box itself, so the taskbar shows and pins Recipe Box with its own name and picture.
 What is inside is drawn by WebView2, a part of Windows made from the same engine as Edge. A few computers with Windows 10 do not have it. Then, and whenever something else is wrong, the window says so in words, with a button that helps."""
-import os, subprocess, sys, tempfile, threading, time, urllib.request, webbrowser
+import os, re, subprocess, sys, tempfile, threading, time, urllib.request, webbrowser
 from store import PACKAGE, _ask
 HERE = os.path.dirname(os.path.abspath(__file__)); PARTS = os.path.join(HERE, 'webview2')      # put there by installer/window_parts.py
 opened = []                                                # every window there is, also one that is still being made
-lock = threading.Lock(); N = None
+lock = threading.Lock(); N = None; browser = False       # browser: someone chose to use it for now
+slow = 25                                                  # seconds until the window says that there is no answer
 PAPER, INK = (0xf5, 0xf8, 0xf2), (0x2d, 0x45, 0x17)      # --desk and --leaf2 in app.css
 TESTED = os.environ.get('RECIPEBOX_WINDOW_TEST')            # a port, so that tests/windows_window.py can press things in the window
 GET = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'       # Microsoft's own small installer for WebView2
@@ -71,7 +72,8 @@ class Window:
     def anew(s):
         """The same page in a new window."""
         s.done = True; show(s.url, s.instead, True); s.form.Close()
-    def in_browser(s): s.done = True; s.instead(); s.form.Close()
+    def in_browser(s):
+        global browser; browser = True; s.done = True; s.instead(); s.form.Close()
     def broken(s, e):
         """The part that draws the pages does not work."""
         note(e); s.slow.Stop(); s.seen = False; s.say('Recipe Box could not show its pages. Your recipes are safe.', ('Try again', s.anew), ('Open it in the browser', s.in_browser))
@@ -97,7 +99,7 @@ class Window:
         if not engine(): return s.missing()
         s.say('Opening Recipe Box\u2026')
         s.view = v = W.WebView2(); v.Dock = F.DockStyle.Fill; p = W.CoreWebView2CreationProperties(); p.UserDataFolder = folder(); p.AdditionalBrowserArguments = f'--remote-debugging-port={int(TESTED)}' if TESTED else None; v.CreationProperties = p; v.DefaultBackgroundColor = f.BackColor
-        f.Controls.Add(v); s.page.BringToFront(); s.slow.Interval = 12000; s.slow.Tick += safe(s.on_slow); s.slow.Start()
+        f.Controls.Add(v); s.page.BringToFront(); s.slow.Interval = slow * 1000; s.slow.Tick += safe(s.on_slow); s.slow.Start()
         s.end.Interval = 10000; s.end.Tick += safe(lambda *a: s.go())
         v.CoreWebView2InitializationCompleted += safe(s.on_ready); f.Load += safe(lambda *a: v.EnsureCoreWebView2Async(None))
     def on_shown(s, *a):
@@ -154,6 +156,21 @@ def show(url, instead, another=False):
         w = Window(url, instead); opened.append(w)
     from System.Threading import Thread, ThreadStart, ApartmentState
     t = Thread(ThreadStart(w.run)); t.SetApartmentState(ApartmentState.STA); t.IsBackground = True; t.Start(); return True
+def can(): return not browser and bool(ready()) and bool(engine())
+def close_other(title):
+    """Closes the window of a browser with this title, which only our own page has."""
+    if not re.fullmatch(r'Recipe Box [a-z0-9]{6,12}', title): return
+    import ctypes; from ctypes import wintypes; u = ctypes.windll.user32; found = []
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def one(h, _):
+        b = ctypes.create_unicode_buffer(300); u.GetWindowTextW(h, b, 300)
+        if title in b.value: found.append(h)
+        return True
+    for _ in range(40):
+        found.clear(); u.EnumWindows(one, 0)
+        for h in found: u.PostMessageW(h, 0x10, 0, 0)
+        time.sleep(.5)
+        if found: return
 def stay():
     """Waits until every window is closed."""
     while opened: time.sleep(.3)
