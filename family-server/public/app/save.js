@@ -41,8 +41,10 @@ async function grab(base){
   const shown=c=>!away.includes(c)&&(c.getClientRects().length||getComputedStyle(c).display==='contents'),N=n(own(e)),inPost=e!==d.body;let above='',under='';if(N>1)for(;;){const C=[...e.children].filter(shown),k=C.find(c=>n(own(c))>=N*.8);if(!k||/^(?:UL|OL|TABLE|TBODY)$/.test(k.tagName)||C.some(c=>c!==k&&HOW.test(own(c).normalize('NFKC')))||C.slice(0,C.indexOf(k)).reduce((x,c)=>x+n(own(c)),0)>3)break;
     // inside one post, plain words beside the list are kept: the name of the dish stands above it, and the directions under it
     if(inPost){const K=C.indexOf(k),w=L=>L.filter(c=>text(c).length>3&&!c.matches('ul,ol')&&!ui(c)).map(text).join('\n');above+=w(C.slice(0,K))+'\n';under=w(C.slice(K+1))+'\n'+under}e=k}
+  // the large photos in that part, for the recipe
+  const pics=[];for(const i of(sel.length>59?d.body:mine1&&!mine1.other?mine1[0].box:e).querySelectorAll('img')){const u=i.currentSrc||i.src;if(i.naturalWidth>399&&i.naturalHeight>299&&/^https?:/.test(u)&&u.length<1500&&!pics.includes(u)&&!away.some(a=>a.contains(i)))pics.push(u)}
   const m=k=>(d.querySelector(`meta[property="${k}"],meta[name="${k}"]`)||{}).content||'',mine=(()=>{try{return new URL(m('og:url')).pathname===location.pathname}catch(x){return false}})();
-  const o={web:location.href.split('#')[0],title:(mine&&m('og:title')||d.title).slice(0,200),text:(sel.length>59?sel:mine1&&!mine1.other?told:(above+own(e)+'\n'+under).trim()).slice(0,14000),said:said.slice(0,15000),about:mine?m('og:description').slice(0,6000):'',links:links.slice(0,3)};
+  const o={web:location.href.split('#')[0],title:(mine&&m('og:title')||d.title).slice(0,200),text:(sel.length>59?sel:mine1&&!mine1.other?told:(above+own(e)+'\n'+under).trim()).slice(0,14000),said:said.slice(0,15000),about:mine?m('og:description').slice(0,6000):'',links:links.slice(0,3),pics:[...new Set([mine?m('og:image'):'',...pics].filter(u=>/^https?:/.test(u)))].slice(0,6)};
   const L=[...d.querySelectorAll('script[type*="ld+json" i]')].map(s=>s.textContent).filter(t=>/recipeIngredient/.test(t)&&t.length<90000).slice(0,2);
   if(L.length)o.data=L;else if(!mine1&&d.querySelectorAll('h1,h2,h3').length>1&&d.querySelectorAll('li').length>3){away.forEach(x=>x.setAttribute('data-rbx',''));const c=d.body.cloneNode(true);away.forEach(x=>x.removeAttribute('data-rbx'));c.querySelectorAll('[data-rbx]').forEach(x=>x.remove());c.querySelectorAll('script,style,svg,noscript,iframe,video,nav,footer,form,template').forEach(x=>x.remove());c.querySelectorAll('*').forEach(x=>{for(const a of [...x.attributes])if(!/^(?:class|id|itemprop|itemtype|itemscope)$/.test(a.name))x.removeAttribute(a.name)});const h=c.innerHTML.replace(/<!--.*?-->/gs,'').replace(/\s+/g,' ');if(h.length<220000)o.html=h}
   const u=base+'#take='+encodeURIComponent(JSON.stringify(o)),w=window.open(u,'_blank');if(w)try{w.opener=null}catch(x){}else location.href=u}
@@ -54,7 +56,7 @@ function taken(){const h=location.hash;if(h==='#button'){history.replaceState(nu
   // on a computer the app has a window of its own, so the recipe goes there
   guard(async()=>{if((await api('hand',{o})).here)return takeSafe(o);app.innerHTML=bar('Save to Recipe Box').replace(/<button.*?<\/button>/gs,'')+'<main style="max-width:640px"><div class="sheet"><h1>It is open in Recipe Box</h1><p style="margin-top:14px">Look at the Recipe Box window to check the recipe and save it. You can close this page.</p></div></main>';window.close()})();return true}
 function takeSafe(o){
-  const s=(k,n)=>typeof o[k]==='string'?o[k].slice(0,n):'';if(!/^https?:\/\//.test(s('web',2000)))return false;guard(takeIn)({web:s('web',2000),title:s('title',300),text:s('text',15000),said:s('said',16000),about:s('about',7000),html:s('html',230000),data:Array.isArray(o.data)?o.data.filter(x=>typeof x==='string').slice(0,2):[],links:Array.isArray(o.links)?o.links.filter(x=>typeof x==='string'&&/^https?:\/\//.test(x)&&x.length<1500).slice(0,3):[]});return true}
+  const s=(k,n)=>typeof o[k]==='string'?o[k].slice(0,n):'';if(!/^https?:\/\//.test(s('web',2000)))return false;guard(takeIn)({web:s('web',2000),title:s('title',300),text:s('text',15000),said:s('said',16000),about:s('about',7000),html:s('html',230000),data:Array.isArray(o.data)?o.data.filter(x=>typeof x==='string').slice(0,2):[],links:Array.isArray(o.links)?o.links.filter(x=>typeof x==='string'&&/^https?:\/\//.test(x)&&x.length<1500).slice(0,3):[],pics:Array.isArray(o.pics)?o.pics.filter(x=>typeof x==='string'&&/^https?:\/\//.test(x)&&x.length<1500).slice(0,6):[]});return true}
 async function fromTaken(o){const app=Post.appOf(o.web),ok=r=>r&&r.ingredients.filter(i=>i.item).length>1?r:null,rd=h=>{try{return ok(Reader.read(h,o.web))}catch{return null}};
   const bad=t=>!t||Post.BADNAME.test(t);let r=o.data?.length?rd(o.data.map(t=>`<script type="application/ld+json">${t.replace(/<\/script/gi,'')}</script>`).join('')):null;if(!r&&!app&&o.html)r=rd(`<title>${esc(o.title)}</title>`+o.html);
   // a page that does not say which part is the recipe: the words on the screen may tell it better, and hold its name
@@ -71,7 +73,7 @@ async function fromTaken(o){const app=Post.appOf(o.web),ok=r=>r&&r.ingredients.f
   for(const u of go){r=ok(await Post.linked(u,u===go[0]?go.length:1));if(r)return r}
   return null}
 async function takeIn(o){webView(o.web);$('#wg').disabled=true;$('#ww').innerHTML='<p>Reading the recipe…</p><progress></progress>';const r=await fromTaken(o);if(view!=='website')return;if(!r)return webGet(o.web,Post.linked.no);
-  r.web=r.web||o.web;if(r.web!==o.web)r.seen=o.web;Txt.sortType(r,TYPES);use(Post.plain(r));touch();write();toast('Here it is. Look it over, then save.')}
+  r.web=r.web||o.web;if(r.web!==o.web)r.seen=o.web;Txt.sortType(r,TYPES);use(Post.plain(r));touch();write();toast('Here it is. Look it over, then save.');offerPhotos(cur,o.web,o.pics)}
 
 /* how to get the button */
 const plainWindow=()=>!ONWEB&&!(window.locationbar?.visible??true);
