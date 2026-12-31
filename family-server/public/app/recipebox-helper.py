@@ -15,13 +15,13 @@ It only opens links to the apps listed below, never anything on your own network
 purpose, and if an app says no, it stops asking for a while. It opens no ports. It needs Python 3.8 and nothing else.
 """
 import base64, gzip, html, json, os, re, secrets, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
-VERSION = '2'
+VERSION = '3'
 APPS = ('instagram.com', 'threads.net', 'threads.com', 'facebook.com', 'fb.watch', 'tiktok.com', 'pinterest.com', 'pin.it', 'youtube.com', 'youtu.be', 'lemon8-app.com')
 UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Safari/537.36'
-def says(url):
-    """Instagram and Threads show a post to a program that says what it is, and ask one that calls itself a browser to sign in."""
-    if re.match(r'(?i)https?://(?:[a-z0-9-]+\.)*(?:instagram\.com|threads\.(?:net|com))[/?#]', url): return {'User-Agent': 'RecipeBox/1.24', 'Accept': '*/*'}
-    return {'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9', 'Accept-Encoding': 'gzip'}
+def names(url):
+    """Facebook, Instagram and Threads show a post to a program that says what it is, and turn away one that calls itself a browser."""
+    if re.match(r'(?i)https?://(?:[a-z0-9-]+\.)*(?:instagram\.com|threads\.(?:net|com)|facebook\.com|fb\.watch)[/?#]', url): return {'User-Agent': 'Mozilla/5.0 (compatible; RecipeBox/1.9; +https://github.com/TristanG115/recipe-box)', 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9', 'Accept-Encoding': 'gzip'}, {'User-Agent': 'RecipeBox/1.24', 'Accept': '*/*'}
+    return ({'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9', 'Accept-Encoding': 'gzip'},)
 PLACE = os.environ.get('STATE_DIRECTORY') or os.path.expanduser('~/.recipebox-helper'); UNIT = '/etc/systemd/system/recipebox-helper.service'; PROGRAM = '/opt/recipebox-helper/recipebox-helper.py'
 TEST = os.environ.get('RECIPEBOX_TEST_APP', '')                # a stand-in for the apps, only used by the tests
 
@@ -36,11 +36,16 @@ class Stay(urllib.request.HTTPRedirectHandler):
 def slim(url, t):
     """Only what holds the words of the post."""
     if not re.search(r'(^|\.)(instagram|threads)\.', urllib.parse.urlsplit(url).hostname or '') and not TEST: return t[:3_000_000]
-    return '<html><head>' + ''.join(re.findall(r'(?is)<title.*?</title>|<meta\b[^>]*>|<script[^>]*ld\+json[^>]*>.*?</script>', t))[:600_000] + '</head></html>'
+    return '<html><head>' + ''.join(re.findall(r'(?is)<title.*?</title>|<meta\b[^>]*>|<script[^>]*ld\+json[^>]*>.*?</script>', t) + [x for x in re.findall(r'(?s)<script[^>]*application/json[^>]*>.*?</script>', t) if 'child_comment_count' in x])[:900_000] + '</head></html>'
 def fetch(url):
     if not allowed(url): return {'why': 'That is not a link this helper opens.'}
+    for h in names(url):
+        r = once(url, h)
+        if not r.get('no'): break
+    return r
+def once(url, h):
     go = re.sub(r'^https://www\.instagram\.com', 'http://' + TEST, url) if TEST else url
-    q = urllib.request.Request(go, headers=says(url))
+    q = urllib.request.Request(go, headers=h)
     try:
         with urllib.request.build_opener(Stay).open(q, timeout=25) as f: b = f.read(8_000_000); end = f.geturl(); b = gzip.decompress(b) if f.headers.get('Content-Encoding') == 'gzip' else b
     except urllib.error.HTTPError as e: return {'why': 'That post was not found. It may be private or deleted.' if e.code in (404, 410) else 'The app did not show that post.', 'no': e.code not in (404, 410)}
@@ -131,7 +136,12 @@ WantedBy=multi-user.target
 def install(host):
     as_root()
     if not os.path.isdir('/run/systemd/system'): sys.exit('This computer does not use systemd. Use "run" instead of "install", and start it the way you start other programs here.')
-    c = new(host); os.makedirs(os.path.dirname(PROGRAM), exist_ok=True)
+    c = new(host); again = False; os.makedirs(os.path.dirname(PROGRAM), exist_ok=True)
+    for p in ('/var/lib/private/recipebox-helper', '/var/lib/recipebox-helper'):      # a newer one keeps the key the server already knows
+        try:
+            with open(os.path.join(p, 'settings.json')) as f: old = json.load(f)
+            if old.get('host') == c['host'] and old.get('key'): c = old; again = True; break
+        except (OSError, ValueError): pass
     with open(os.path.abspath(__file__), encoding='utf-8') as f: me = f.read()
     with open(PROGRAM, 'w', encoding='utf-8') as f: f.write(me)
     os.chmod(PROGRAM, 0o755); keep(c, '/var/lib/private/recipebox-helper' if os.path.isdir('/var/lib/private/recipebox-helper') else '/var/lib/recipebox-helper')
@@ -139,12 +149,14 @@ def install(host):
     for a in (['daemon-reload'], ['enable', 'recipebox-helper'], ['restart', 'recipebox-helper']): subprocess.run(['systemctl', *a], check=True)
     time.sleep(3); ok = subprocess.run(['systemctl', 'is-active', '--quiet', 'recipebox-helper']).returncode == 0
     if not ok: sys.exit('It was set up, but it is not running. See why with: journalctl -u recipebox-helper -n 30')
-    print('It is running, and starts by itself with this computer.'); tell(c)
-TRY = ('https://www.instagram.com/reel/DTA203ZEcq4/', 'https://www.facebook.com/natashaskitchen/videos/juicy-roast-chicken-how-to-bake-a-whole-chicken/419406425831840/', 'https://www.threads.com/@lindseyvonn/post/DC18Mg8vVY3',
+    print('It is running, and starts by itself with this computer.')
+    if again: print('It has the same key as before. If your server knows that key already, there is nothing left to do.')
+    tell(c)
+TRY = ('https://www.instagram.com/reel/DTA203ZEcq4/', 'https://www.facebook.com/share/r/1EEqnqoyUT/', 'https://www.threads.com/@lindseyvonn/post/DC18Mg8vVY3',
     'https://www.youtube.com/watch?v=6iFTwmZGKIw', 'https://www.tiktok.com/@allrecipes/video/7625383623671155982', 'https://www.pinterest.com/pin/470555861091278302/')
 def test_all():
     for u in TRY:
-        r = fetch(u); t = gzip.decompress(base64.b64decode(r['page'])).decode() if 'page' in r else ''; m = re.search(r'"shortDescription":"((?:[^"\\]|\\.)+)' if 'youtube' in u else r'(?s)"itemStruct".*?"desc":"((?:[^"\\]|\\.)+)' if 'tiktok' in u else r'"(?:closeup_unified_description|closeupUnifiedDescription)":"((?:[^"\\]|\\.)+)' if 'pinterest' in u else r'(?i)og:description"[^>]*?content="([^"]+)', t)
+        r = fetch(u); t = gzip.decompress(base64.b64decode(r['page'])).decode() if 'page' in r else ''; m = re.search(r'"(?:shortDescription":|attributedDescription":\{"content":)"((?:[^"\\]|\\.)+)' if 'youtube' in u else r'(?s)"itemStruct".*?"desc":"((?:[^"\\]|\\.)+)' if 'tiktok' in u else r'"(?:closeup_unified_description|closeupUnifiedDescription)":"((?:[^"\\]|\\.)+)' if 'pinterest' in u else r'(?i)og:description"[^>]*?content="([^"]+)', t)
         print(('Yes  ' if m else 'No   ') + re.sub(r'^(www\.)|\.com$', '', urllib.parse.urlsplit(u).hostname).capitalize().ljust(11) + (html.unescape(m[1])[:70].replace('\n', ' ') if m else r.get('why') or 'It opened, but without the words of the post.'), flush=True)
 def test(url):
     r = fetch(url)

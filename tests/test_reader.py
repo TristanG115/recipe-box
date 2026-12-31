@@ -296,3 +296,46 @@ def test_a_neat_post_keeps_the_words_of_its_writer(read):
 def test_no_emojis_come_along(read):
     r = read.page.evaluate("r=>Post.plain(r)", {'title': '🍐 Pear Loaf 🤠', 'author': 'Anna ✨', 'notes': 'So good ‼️🫶\nKitchenAid® bowl', 'intro': '', 'original': 'Loaf 🍐', 'servings': '8 slices', 'pics': [{'id': 'a'}], 'ingredients': [{'amount': '3', 'unit': '', 'item': 'pears 🍐, ripe'}], 'steps': ['1️⃣ Bake at 350°F 🔥.', 'Eat ❤️ it']})
     assert (r['title'], r['author'], r['notes'], r['original'], r['servings']) == ('Pear Loaf', 'Anna', 'So good\nKitchenAid® bowl', 'Loaf', '8 slices') and r['ingredients'][0]['item'] == 'pears, ripe' and r['steps'] == ['Bake at 350°F.', 'Eat it'] and r['pics'] == [{'id': 'a'}], r
+
+GO = """async([u,P])=>{const asked=[];window.api=async(p,q)=>{asked.push(q.url);const k=Object.keys(P).sort((a,b)=>b.length-a.length).find(k=>q.url.startsWith(k));if(!k)throw Error('no');const[url,html]=[].concat(P[k]).length>1?P[k]:[q.url,P[k]];return{url,html}};
+  try{const r=await Post.open(u);return{title:r.title,items:r.ingredients.map(i=>[i.amount,i.unit,i.item].filter(Boolean).join(' ')),steps:r.steps.length,web:r.web,seen:r.seen||'',why:r.unsure||[],post:r.post||'',asked}}catch(e){return{error:e.message,asked}}}"""
+SOUP = 'Tomato Soup\n\nIngredients\n2 cups tomatoes\n1 tsp salt\n1 tbsp butter\n3 cups broth\n1/2 cup cream\n\nInstructions\n1. Melt the butter in a pot.\n2. Add the tomatoes and the broth and simmer for 20 minutes.\n3. Stir in the cream.'
+def fb(text, comments=(), who='Ann', cut=60):
+    """Built like a page of Facebook: the first letters for other programs, and the whole post in what its own program reads."""
+    j = {'a': [{'node': {'post_id': '1', 'message': {'text': text}, 'actors': [{'__typename': 'User', 'id': '5', 'name': who}]}}, {'more': {'message': {'text': 'Another post.\nIngredients\n9 cups sand\n8 tsp mud\n7 tbsp glue\n6 cups ash\nMix the sand.'}, 'actors': []}}], 'c': [{'node': {'depth': 0, 'body': {'text': t}, 'author': {'id': n, 'name': n}}} for n, t in comments]}
+    return f'<meta property="og:title" content="{who}"><meta property="og:description" content="{text[:cut]}{"..." if len(text) > cut else ""}"><script type="application/json">{json.dumps(j)}</script>'
+
+def test_a_facebook_post_is_read_to_its_end(read):
+    """Other programs get the first 200 letters of it. The rest is in the same page."""
+    u = 'https://www.facebook.com/share/p/abc'; r = read.page.evaluate(GO, [u, {u: ['https://www.facebook.com/groups/1/permalink/2/', fb(SOUP)]}])
+    assert len(r['items']) == 5 and '1/2 cup cream' in r['items'] and r['steps'] == 3 and 'sand' not in str(r)
+
+def test_a_recipe_in_the_comments(read):
+    u = 'https://www.facebook.com/ann/posts/1'; say = 'The best soup I ever made! Recipe in the comments.'
+    r = read.page.evaluate(GO, [u, {u: fb(say, [('Bob', 'Looks great, I would add 2 cups of love'), ('Ann', SOUP)])}]); assert len(r['items']) == 5 and 'by the person who posted it' in r['why'][0] and 'In the comments:' in r['post']
+    r = read.page.evaluate(GO, [u, {u: fb(say, [('Bob', SOUP)])}]); assert len(r['items']) == 5 and 'someone else' in r['why'][0]
+    # a link counts only when the writer of the post gave it
+    page = '<script type="application/ld+json">' + json.dumps({'@type': 'Recipe', 'name': 'Soup of Ann', 'recipeIngredient': ['2 cups tomatoes', '1 tsp salt', '1 cup cream'], 'recipeInstructions': ['Cook it.']}) + '</script>'; P = {'https://soup.example/': page}
+    r = read.page.evaluate(GO, [u, {u: fb(say, [('Ann', 'Here it is: https://soup.example/tomato-soup')]), **P}]); assert r['title'] == 'Soup of Ann' and r['seen'] == u
+    r = read.page.evaluate(GO, [u, {u: fb(say, [('Bob', 'Buy this: https://soup.example/tomato-soup')]), **P}]); assert 'error' in r and len(r['asked']) == 1
+    r = read.page.evaluate(GO, [u, {u: fb(say, [('Bob', 'Yum, 2 cups of this please')])}]); assert 'error' in r
+
+def test_a_recipe_in_an_instagram_comment(read):
+    u = 'https://www.instagram.com/p/abc/'; c = lambda n, t: {'node': {'pk': '1', 'user': {'username': n}, 'child_comment_count': 0, 'text': t}}
+    page = lambda n: '<meta property="og:description" content="12 likes, 3 comments - ann.cooks on June 1, 2026: &quot;The best soup. Recipe in the comments!&quot;. "><script type="application/json">' + json.dumps({'x': {'edges': [c('bob', 'yum'), c(n, SOUP)]}}) + '</script>'
+    r = read.page.evaluate(GO, [u, {u: page('ann.cooks')}]); assert len(r['items']) == 5 and 'by the person who posted it' in r['why'][0]
+    r = read.page.evaluate(GO, [u, {u: page('bob')}]); assert 'someone else' in r['why'][0]
+
+def test_a_youtube_video_that_is_kept_back(read):
+    """YouTube asks a server to sign in before it plays the video. The words under it are there all the same."""
+    u = 'https://www.youtube.com/watch?v=abcdefghijk'; J = json.dumps
+    page = '<script>var a={"playabilityStatus":{"status":"LOGIN_REQUIRED"},"videoPrimaryInfoRenderer":{"title":{"runs":[{"text":"Tomato Soup"}]}},"videoOwnerRenderer":{"thumbnail":{},"title":{"runs":[{"text":"Ann Cooks"}]}},"attributedDescription":{"content":' + J(SOUP) + '}}</script>'
+    r = read.page.evaluate(GO, [u, {u: page}]); assert r['title'] == 'Tomato Soup' and len(r['items']) == 5 and r['steps'] == 3
+    assert 'did not show' in read.page.evaluate(GO, [u, {u: '<title> - YouTube</title>'}])['error']
+
+def test_a_pin_that_someone_sent(read):
+    pin = 'https://www.pinterest.com/pin/12345/'; r = read.page.evaluate(GO, ['https://pin.it/abc', {'https://pin.it/abc': [pin + 'sent/?invite_code=1', '<p>'], pin: '{"closeup_unified_description":' + json.dumps(SOUP) + '}'}])
+    assert len(r['items']) == 5 and r['asked'][-1] == pin
+
+def test_a_short_facebook_link_says_what_to_do(read):
+    assert 'press Share, then Copy link' in read.page.evaluate(GO, ['https://fb.watch/abc/', {}])['error']
