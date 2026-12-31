@@ -289,7 +289,7 @@ Keep the key and the email address out of the code, because the copy of the serv
 
 In the family you started with your start code, choose **More**, then **Manage all families on this server**. It needs both that computer and a 6-digit code from your phone, and the app shows how to set that up. You can see each family's name, people and number of recipes, pause it, invite someone to take charge of it, or delete it after 30 days. You cannot see recipes there. No more than 3 families can be deleted in a day, and each family can see what you did.
 
-It is off until you add the `ADMIN_TOTP` secret. Turn on two-step sign-in for your Cloudflare and GitHub accounts too, because whoever gets into those controls the server.
+It is off until you add the `ADMIN_TOTP` secret. The app shows a square for your authenticator app and the key to give your server. If your phone has no code for Recipe Box, or you have a new phone, press **My phone has no code for Recipe Box** where it asks for the code. Turn on two-step sign-in for your Cloudflare and GitHub accounts too, because whoever gets into those controls the server.
 
 If the person in charge loses their computer, that invitation is how they get back in. If it was you, and you lost the computer you manage the server from, open a terminal:
 

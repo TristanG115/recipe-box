@@ -348,3 +348,16 @@ def test_tabs_and_recipes_can_be_set_another_way(page):
     g.set_viewport_size({'width': 1440, 'height': 900}); group(g, 'screen'); g.click('[data-ch=homeAs] >> text=Picture cards'); g.wait_for_selector('[data-ch=homeAs] .on:has-text("Picture cards")'); home(g); g.wait_for_selector('.rail'); g.click('.cards .n >> nth=0'); g.click('#rb'); g.wait_for_selector('.cards')
     g.set_viewport_size({'width': 600, 'height': 800}); g.wait_for_selector('.top'); assert not g.locator('.rail').count()                                                        # no room beside anything
     g.set_viewport_size({'width': 1440, 'height': 900}); g.wait_for_selector('.rail'); look(g, tabsAt='top', homeAs='side'); assert g.locator('.top').count() and g.locator('.sbs').count()
+
+def test_the_square_for_the_authenticator(page, tmp_path):
+    """The square holds the same key as the text beside it, and someone whose phone has no code can start again."""
+    g = page; g.set_viewport_size({'width': 1200, 'height': 900}); g.evaluate("lockSetup({id:'x',name:'Us',admin:true,lock:false})"); g.wait_for_selector('.qr.scan svg'); k = g.input_value('#lk')
+    assert re.fullmatch('[A-Z2-7]{32}', k) and g.evaluate('k=>lockLink(k)', k) == f'otpauth://totp/Recipe%20Box:My%20server?secret={k}&issuer=Recipe%20Box'
+    assert g.evaluate("k=>$('.qr path').getAttribute('d')===qrPath(lockLink(k)).d", k) and 'Add one of type' in g.inner_text('#dlg'); shot = os.environ.get('SHOTS')
+    if shot: g.locator('#dlg').screenshot(path=os.path.join(shot, 'first.png'))
+    g.set_viewport_size({'width': 700, 'height': 800}); assert g.evaluate("$('#dlg').scrollWidth<=$('#dlg').clientWidth+1"); g.set_viewport_size({'width': 1200, 'height': 900}); g.click('#px')
+    g.evaluate("adminLogin({id:'x',name:'Us',admin:true,lock:true})")
+    if shot: g.locator('#dlg').screenshot(path=os.path.join(shot, 'login.png'))
+    g.click('#an'); g.wait_for_selector('.qr.scan svg'); assert g.input_value('#lk') != k and 'Change ADMIN_TOTP to this key' in g.inner_text('#dlg')
+    if shot: g.locator('#dlg').screenshot(path=os.path.join(shot, 'again.png')); open(os.path.join(shot, 'k'), 'w').write(k)
+    g.click('#px'); g.evaluate("adminLogin({id:'x',name:'Us',admin:false,lock:true})"); assert not g.locator('#an').count(); g.click('#px')      # a phone cannot change the key
