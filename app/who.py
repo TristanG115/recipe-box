@@ -163,7 +163,8 @@ def tidy(lines):
             out.append(lines[k]); began = began or amount(s)
         k += 1
     return out
-CAMERA = re.compile(r'(?i)^(?:img|dsc\w?|pxl|image|picture|photo|scan(?:ned)?|screen ?shot|document|doc|untitled|file|page|new|copy(?: of)?|received|fb|recipes?|adobe|microsoft|word|the|a|jpe?g|png|pdf|[\d\W_]+)+$')
+# every sign can be matched in one way only. With more ways, a photo with 30 digits in its name took hours, and all of Recipe Box stood still
+CAMERA = re.compile(r'(?i)^(?:img|dsc[^\W\d_a]?|pxl|image|picture|photo|scan(?:ned)?|screen ?shot|document|doc|untitled|file|page|new|copy(?: of)?|received|fb|recipes?|adobe|microsoft|word|the|a|jpe?g|png|pdf|[\d\W_])+$')
 def named(name):
     """The name of a file as the name of a dish. Empty when a camera or a scanner made it up."""
     import rparser as P

@@ -5,7 +5,7 @@ from datetime import date
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, 'lib')]
-import rparser as P, scan as S
+import rparser as P, scan as S, apart
 
 import webimport as W, again as K, updater as U, feedback as F, family as Y, calories as C, folderhost as G, alarm as A, store
 from version import VERSION
@@ -740,6 +740,9 @@ def decide(n, status, recipe=None, photos=()):
     (no.add if status == 'rejected' else no.discard)(f['hash'])
     f['status'] = status; jsave(REJ, sorted(no)); jsave(FOUND, job.found); return {'recipeId': f.get('recipeId')}
 
+def problem(text):
+    """Written down for a note to the maker, without the names of folders."""
+    with open(os.path.join(APP, 'problem.txt'), 'a', encoding='utf-8') as f: f.write(f'{time.ctime()}\n{text}\n')
 def late():
     """Recipes that were accepted before, and what is missing in them that Recipe Box now saw in the file."""
     out = []
@@ -891,7 +894,7 @@ def api(path, q):
         roots = [r for r in q['roots'] if os.path.isdir(r)]
         if not roots: raise ValueError('That folder was not found. Check the spelling.')
         if job: job.stop = True
-        job = S.Scan(roots, [DATA, os.path.dirname(HERE)], known_files(), jload(REJ, []), lambda f: jsave(FOUND, f), recognizer(), found_again); return {}
+        job = apart.Apart(roots, [DATA, os.path.dirname(HERE)], known_files(), jload(REJ, []), lambda f: jsave(FOUND, f), recognizer(), found_again, note=problem); return {}
     if path == 'scan/stop':
         if job: job.stop = True
         return {}
