@@ -115,6 +115,22 @@ def test_backup_and_import(tmp_path):
     assert app.api('import', {'data': x})['added'] == 1 and len(app.recipes()) == n + 1
     r = next(r for r in app.recipes() if r['title'] == 'New one'); assert r['web'] == '' and 'look' not in r and r['editors'] == []
     with pytest.raises(ValueError): app.api('import', {'data': base64.b64encode(b'hello').decode()})
+def test_a_recipe_can_be_deleted_and_saved_while_it_is_being_read(monkeypatch):
+    """The list reads every recipe, and Windows does not let go of a file until that is done."""
+    app.start(); i = app.save({'title': 'Busy Buns', 'ingredients': [], 'steps': ['Mix.']})['id']; p = os.path.join(app.REC, i + '.json'); held = lambda: (f := open(p, encoding='utf-8'), threading.Timer(.3, f.close).start())
+    if sys.platform == 'win32':
+        with open(p, encoding='utf-8'), pytest.raises(PermissionError): os.replace(p, p + '.x')      # this is why
+    held(); app.api('save', {**app.jload(p), 'title': 'Busy Buns 2'}); assert app.jload(p)['title'] == 'Busy Buns 2'
+    held(); app.api('delete', {'id': i}); assert not os.path.exists(p); app.api('restore', {'id': i}); assert app.jload(p)['title'] == 'Busy Buns 2'
+    real, n = os.replace, []                                # the same without Windows
+    def busy(a, b):
+        n.append(a)
+        if len(n) < 4: raise PermissionError(13, 'in use')
+        return real(a, b)
+    monkeypatch.setattr(app.os, 'replace', busy); app.api('delete', {'id': i}); assert len(n) == 4 and not os.path.exists(p)
+    monkeypatch.setattr(app.time, 'sleep', lambda s: None); monkeypatch.setattr(app.os, 'replace', lambda a, b: (_ for _ in ()).throw(PermissionError(13, 'never')))
+    with pytest.raises(PermissionError): app.api('restore', {'id': i})                                # a drive that never lets go is still told
+
 def test_news():
     assert U.news('1.0.0')[0]['version'] == U.VERSION and U.news(U.VERSION) == [] and all(v['items'] for v in U.news())
 def test_history_keeps_each_change_and_reason():

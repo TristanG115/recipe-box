@@ -19,7 +19,9 @@ def page(tmp_path_factory):
         yield g
         g.wait_for_timeout(300); seen = list(errors); b.close()      # Firefox also reports what was still loading when the window closes
     p.kill(); assert not seen, seen
-def api(path, b={}): return json.load(urllib.request.urlopen(urllib.request.Request(URL + 'api/' + path, json.dumps(b).encode(), {'Content-Type': 'application/json'})))
+def api(path, b={}):
+    try: return json.load(urllib.request.urlopen(urllib.request.Request(URL + 'api/' + path, json.dumps(b).encode(), {'Content-Type': 'application/json'})))
+    except urllib.error.HTTPError as e: raise AssertionError(f'{path}: {e.code} {e.read().decode()}') from None      # what the app said, not only the number
 def home(g):
     if not g.locator('#ls').count(): g.locator('#se, [data-go=home]').first.click()
     g.wait_for_selector('#ls')
@@ -298,6 +300,22 @@ def test_a_press_is_not_lost_when_the_list_is_drawn_again(page):
     g = page; api('save', {'title': 'Pressed Pie', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'milk'}], 'steps': ['Stir.']}); look(g, homeAs='side'); g.click('.r:has-text("Pressed Pie") .n'); g.wait_for_selector('.rs h1:has-text("Pressed Pie")'); g.wait_for_timeout(300)
     g.focus('.r .n'); g.hover('#rf', position={'x': 20, 'y': 20}); g.mouse.down(); g.evaluate('homeQuiet()'); g.mouse.up(); g.wait_for_selector('#cm'); g.click('#cx'); g.wait_for_selector('#ls')
     api('save', {'title': 'Arrived Later', 'ingredients': [], 'steps': ['Stir.']}); g.evaluate('homeQuiet()'); g.wait_for_selector('.r:has-text("Arrived Later")')      # and it is drawn again once the button is let go
+
+def test_nothing_moves_when_the_calories_arrive(page):
+    """The calories come a moment after the recipe. The buttons below them stay where they are, or a press lands on the wrong one."""
+    g = page; api('save', {'title': 'Slow Sums', 'ingredients': [{'amount': '3', 'unit': 'cup', 'item': 'milk'}], 'steps': ['Stir.']}); hold = []; look(g, homeAs='side'); g.route('**/api/calories', lambda r: hold.append(r) if 'Slow Sums' in (r.request.post_data or '') else r.continue_())
+    where = lambda: g.evaluate("[$('#rf').getBoundingClientRect().y,$('.fx').innerText.trim()]"); g.evaluate("CALS.clear()"); g.click('.r:has-text("Slow Sums") .n'); g.wait_for_selector('.rs h1:has-text("Slow Sums")'); g.wait_for_timeout(300); a = where(); assert hold and a[1] == ''
+    for r in hold: r.continue_()
+    g.unroute('**/api/calories'); g.wait_for_selector('.fx:has-text("calories")'); b = where(); assert a[0] == b[0], (a, b)
+
+def test_news_during_a_refresh_is_not_forgotten(page):
+    """The list is being drawn from what it had just read, and something new comes in that moment."""
+    g = page; hold = []; look(g, homeAs='side'); g.route('**/api/cooks', lambda r: hold.append(r)); g.evaluate('void homeQuiet()'); g.wait_for_timeout(300); assert hold
+    api('save', {'title': 'Just In Time', 'ingredients': [], 'steps': ['Stir.']}); g.evaluate('homeQuiet()')
+    for r in list(hold): r.continue_()
+    g.unroute('**/api/cooks'); g.wait_for_selector('.r:has-text("Just In Time")')
+    hold.clear(); g.route('**/api/cooks', lambda r: r.continue_() if hold else hold.append(r)); g.evaluate('void home()'); g.wait_for_timeout(300); assert hold                    # the first answer is slow, the second is not
+    api('save', {'title': 'Newer Nuts', 'ingredients': [], 'steps': ['Stir.']}); g.evaluate('home()'); g.wait_for_selector('.r:has-text("Newer Nuts")'); hold[0].continue_(); g.wait_for_timeout(400); assert g.locator('.r:has-text("Newer Nuts")').count(); g.unroute('**/api/cooks')
 
 def test_the_list_says_who_made_it_and_when(page):
     """Both looks on a computer: who made it and when, who changed it last and when, unless that is turned off."""
