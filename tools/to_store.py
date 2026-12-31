@@ -62,11 +62,12 @@ def right(msix, v):
     if not m or m[1] != show(v) + '.0': raise Stop(f'The package says it is {m and m[1]}, not {show(v)}.0.')
 
 def change(sub, name, notes):
-    """The update is a copy of what is in the Store now. Only the package and What's new are changed."""
+    """The update is a copy of what is in the Store now. Only the package, What's new and the notes for the people who check it are changed."""
     for p in sub['applicationPackages']: p['fileStatus'] = 'PendingDelete'
     sub['applicationPackages'].append({'fileName': name, 'fileStatus': 'PendingUpload', 'minimumDirectXVersion': 'None', 'minimumSystemRam': 'None'})
     if notes:
         for l in sub['listings'].values(): l['baseListing']['releaseNotes'] = notes
+    with open(os.path.join(HERE, '..', 'installer', 'store_review.txt'), encoding='utf-8') as f: sub['notesForCertification'] = f.read().strip()
     price = sub.get('pricing') or {}                         # newer accounts get a price here that the Store does not take back. Recipe Box is free.
     if not re.fullmatch(r'Free|NotAvailable|Tier\d+', price.get('priceId') or ''): sub['pricing'] = {**price, 'priceId': 'Free'}
     return sub

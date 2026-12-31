@@ -48,7 +48,7 @@ def test_a_release_is_sent(shop, capsys):
     body, h = shop.blob; assert h['x-ms-blob-type'] == 'BlockBlob'
     with zipfile.ZipFile(io.BytesIO(body)) as z: assert z.namelist() == [new['fileName']] and z.read(new['fileName']) == msix('2.0.2.0')
     l = s['listings']['en-us']['baseListing']; assert 'three steps' in l['releaseNotes'] and 'Above your recipes, choose' in l['releaseNotes'] and 'new look' not in l['releaseNotes']     # 2.0.2 and 2.0.1, which the Store never had
-    assert len(l['releaseNotes']) <= T.NOTES and l['description'] == 'Keep it' and s['trailers'] == [{'id': 't'}] and s['pricing']['priceId'] == 'Free'
+    assert len(l['releaseNotes']) <= T.NOTES and l['description'] == 'Keep it' and s['trailers'] == [{'id': 't'}] and s['pricing']['priceId'] == 'Free' and 'Generative AI' in s['notesForCertification'] and len(s['notesForCertification']) < 2000
 
 def test_nothing_is_sent_twice(shop, capsys):
     shop.subs['1'] = sub('2.0.2.0'); assert T.main([]) == 0 and not writes(shop) and 'already has 2.0.2' in capsys.readouterr().out

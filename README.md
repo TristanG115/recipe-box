@@ -417,7 +417,7 @@ The same build makes `RecipeBoxStore.msix`, the package for the Microsoft Store,
 
 ### Sending releases to the Microsoft Store
 
-`tools/to_store.py` sends each release to the Store, with its lines from `CHANGELOG.md`. GitHub runs it after every build and once a day (`.github/workflows/store.yml`), and it does nothing when the Store is up to date. Microsoft still looks at each version, and only takes one at a time, so a release that comes meanwhile goes the next day. An update that is open in Partner Center is never thrown away. Pictures and the rest of the page are still changed by hand.
+`tools/to_store.py` sends each release to the Store, with its lines from `CHANGELOG.md`. GitHub runs it after every build and once a day (`.github/workflows/store.yml`), and it does nothing when the Store is up to date. Microsoft still looks at each version, and only takes one at a time, so a release that comes meanwhile goes the next day. An update that is open in Partner Center is never thrown away. The notes for the people who check it are in `installer/store_review.txt`. Pictures and the rest of the page are still changed by hand.
 
 It is off until these three secrets are in the repository's **Settings**, **Secrets and variables**, **Actions**:
 

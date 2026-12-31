@@ -1,0 +1,13 @@
+No account or sign-in is needed. When it opens, Recipe Box shows its screens in a window of its own, drawn by Microsoft Edge (or the default browser), from http://127.0.0.1:8737. This address is only on that computer and cannot be reached from the network.
+
+To try it: press Add a recipe, then Write it myself. Type a name, a few ingredients and a step. Press Print to see the page and its styles. Press Save and exit. Open the recipe and choose Follow along.
+
+To close it, close the window. The program ends by itself about 10 minutes later.
+
+Generative AI: when a user has joined a family on a server, that server uses an AI model run by Cloudflare to translate a recipe the user picks, and to read a recipe from a post, video or photo the user picks. Without a family server these server AI features are not used. Users report a problem with Send feedback, in Settings under Help and on the screens where recipes are written, which goes to the developer.
+
+Photos: when the user presses Look for photos, the name of the dish is sent to Wikimedia Commons, and the free photos found there are shown with who took them. Nothing is looked up until the user presses it.
+
+"Buy me a coffee" in Settings, Help is an optional tip on the Ko-fi website. Nothing in the app is sold or unlocked by it.
+
+Sharing with a family is optional and invitation-only. There is no public content. This copy does not update itself; the Store does that.

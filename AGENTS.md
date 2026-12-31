@@ -47,4 +47,4 @@ One agent does it, for everyone:
 1. Run `python tools/work.py`. Tell Tristan about work that is still going on, or finished but not on `main`, because it will not be in the release.
 2. From the newest `origin/main`, on a branch of its own, run `python tools/work.py release`. It takes the next number, moves every note's lines into `CHANGELOG.md`, and removes the notes. For a small repair, give the number yourself: `release 1.25.1`.
 3. Read the new lines in `CHANGELOG.md`. The app shows 12, so join small ones and put the most important first. Then run `python tools/web.py` and commit.
-4. Push, open a pull request, and merge it when the checks pass. GitHub then tests, builds and publishes it. Check that it is on the releases page.
+4. Push, open a pull request, and merge it when the checks pass. GitHub then tests, builds and publishes it. Check that it is on the releases page. GitHub then sends it to the Microsoft Store by itself (`tools/to_store.py`). If the release connects to something new or uses AI in a new way, say so in `installer/store_review.txt`, which Microsoft reads.
