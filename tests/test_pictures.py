@@ -85,8 +85,8 @@ def test_remarks_between_the_ingredients():
 def test_the_title_in_the_middle_of_the_page_is_not_a_direction():
     r, = P.parse_any('2 cups flour\n1 cup sugar\n1 tsp salt\n\nPlain Cake\n\nMix it all well.\nBake it until brown.\n', 'Plain Cake'); assert r['title'] == 'Plain Cake' and r['steps'] == ['Mix it all well. Bake it until brown.']
 def test_a_message_is_read_as_a_story_and_a_page_as_a_page(on, tmp_path):
-    """The screen also sends what it makes of the words as a post. That only counts when it saw more amounts."""
+    """The screen also sends what it makes of the words as a post. That only counts when it saw more amounts. Which file is found first depends on the disk."""
     for n in 'ab': put(tmp_path / 'Recipes', f'Baked {n} Fish.png', F.png(shade=90 if n == 'a' else 200))
-    j = on(); I = [{'amount': '1/4', 'unit': 'cup', 'item': 'cheese'}, {'amount': '1/2', 'unit': 'cup', 'item': 'cream'}, {'amount': '1', 'unit': 'teaspoon', 'item': 'salt'}]; post = {'title': 'x', 'servings': '6\nPrep', 'ingredients': I, 'steps': ['Baked a Fish', 'Broil it for 8 minutes.', 'Serve it.', 'Love, Dad']}
-    on.api('scan/read', {'id': 0, 'text': 'It needs 1/4 cup cheese, 1/2 cup cream and\n1 teaspoon salt. Broil it for 8 minutes. Serve it. Love, Dad', 'post': post}); r = j.found[0]['recipe']; assert r['ingredients'] == I and r['servings'] == '6' and r['author'] == 'Dad' and r['steps'] == ['Broil it for 8 minutes.', 'Serve it.']
-    on.api('scan/read', {'id': 1, 'text': WORDS, 'post': post}); assert len(j.found[1]['recipe']['ingredients']) == 4
+    j = on(); A, B = sorted(j.found, key=lambda f: f['path']); I = [{'amount': '1/4', 'unit': 'cup', 'item': 'cheese'}, {'amount': '1/2', 'unit': 'cup', 'item': 'cream'}, {'amount': '1', 'unit': 'teaspoon', 'item': 'salt'}]; post = {'title': 'x', 'servings': '6\nPrep', 'ingredients': I, 'steps': ['Baked a Fish', 'Broil it for 8 minutes.', 'Serve it.', 'Love, Dad']}
+    on.api('scan/read', {'id': A['id'], 'text': 'It needs 1/4 cup cheese, 1/2 cup cream and\n1 teaspoon salt. Broil it for 8 minutes. Serve it. Love, Dad', 'post': post}); r = A['recipe']; assert r['ingredients'] == I and r['servings'] == '6' and r['author'] == 'Dad' and r['steps'] == ['Broil it for 8 minutes.', 'Serve it.']
+    on.api('scan/read', {'id': B['id'], 'text': WORDS, 'post': post}); assert len(B['recipe']['ingredients']) == 4
