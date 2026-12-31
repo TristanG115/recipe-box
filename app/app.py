@@ -25,11 +25,11 @@ PLACE = FIRST + '.place' if os.environ.get('RECIPEBOX_DATA') else os.path.join(o
 PROGRAM = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(HERE)
 def place(d):
     """Points everything at the folder the recipes live in."""
-    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS, BOOKS, THEMES, LISTS, SHELF
+    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS, BOOKS, THEMES, LISTS, SHELF, FACTS
     DATA = d; MINE, APP = os.path.join(d, 'My Recipes'), os.path.join(d, 'App data')         # one to look in, one to leave alone
     REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback', 'history', 'pictures'))
     FOUND, SET, REJ, COOKS, FOODS = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json', 'times made.json', 'foods looked up.json'))
-    BOOKS, THEMES = os.path.join(APP, 'cookbooks.json'), os.path.join(APP, 'themes.json'); LISTS, SHELF = os.path.join(APP, 'shopping.json'), os.path.join(APP, 'shelf.json')
+    BOOKS, THEMES = os.path.join(APP, 'cookbooks.json'), os.path.join(APP, 'themes.json'); LISTS, SHELF = os.path.join(APP, 'shopping.json'), os.path.join(APP, 'shelf.json'); FACTS = os.path.join(APP, 'nutrition looked up.json')
 def chosen():
     try:
         with open(PLACE, encoding='utf-8') as f: return f.read().strip()
@@ -319,13 +319,31 @@ def book(q):
         jsave(BOOKS, out); return {}
 def keep_list(q):
     with lock: jsave(LISTS, [{'id': 'shopping01', 'items': q['items'][:500]}]); return {}
+def nutrition(q):
+    """What is in 100 grams of each food. From this computer if it was asked before, or else from a family's server, which keeps every answer too."""
+    key = lambda f: f"{f['q']}|{int(float(f['kcal']) + .5)}"; seen = jload(FACTS, {}) or {}; t = time.time(); wait = False
+    good = lambda k: k in seen and t - seen[k]['t'] < (180 if seen[k]['f'] else 14) * 86400
+    need = [{'q': str(f['q'])[:80], 'kcal': f['kcal']} for f in q['foods'][:40] if not good(key(f))]
+    if need and option().get('lookup', True):
+        f = next((f for f in families if not conf(f.id).get('folder') and conf(f.id).get('server', 0) >= 7), None); host = '' if f else F.maker()
+        if not f and not host: raise ValueError('Nutrition comes from a family server, and none could be reached. Try again later.')
+        try:
+            d = f.ask('/v2/nutrition', {'foods': need}) if f else Y.call(host, '/v2/open/nutrition', {'foods': need}); wait = bool(d.get('wait'))
+            for a, b in zip(need, d['facts']):
+                if b is None or 'n' in b: seen[key(a)] = {'t': t, 'f': b and {'name': str(b['name'])[:120], 'n': {str(k)[:6]: v for k, v in b['n'].items() if isinstance(v, (int, float))}}}
+            with lock: jsave(FACTS, {**(jload(FACTS, {}) or {}), **seen})
+        except ValueError:
+            if len(need) == len(q['foods'][:40]): raise
+            wait = True                                    # what is known is better than nothing
+    return {'facts': {key(f): seen[key(f)]['f'] for f in q['foods'][:40] if key(f) in seen}, 'wait': wait}
 KINDS = {'book': 'BOOKS', 'theme': 'THEMES', 'list': 'LISTS'}
 def things(): return {f"{k}/{x['id']}": x for k, p in KINDS.items() for x in jload(globals()[p], []) or [] if isinstance(x, dict) and x.get('id')}
 def put_thing(key, data):
     """A cookbook, style or list that this person changed on another of their devices."""
     kind, id = key.split('/'); p = globals()[KINDS[kind]]
     with lock:
-        L = jload(p, []) or []; n = next((n for n, x in enumerate(L) if x.get('id') == id), len(L)); L[n:n + 1] = [] if data is None else [{**data, 'id': id}]; jsave(p, L)
+        L = jload(p, []) or []; n = next((n for n, x in enumerate(L) if x.get('id') == id), len(L))
+        L[n:n + 1] = [] if data is None else [{**data, 'id': id}]; jsave(p, L)
 def thing_pics(d):
     """The pictures a style uses."""
     if not isinstance(d, dict): return []
@@ -465,7 +483,7 @@ def family_status():
             if i in got: got[i]['fams'].append(f.id)
             else: got[i] = {**c['data'], 'id': i, 'by': c['by'], 'at': c['at'], 'rev': c['rev'], 'fams': [f.id]}
     return {'on': bool(families), 'busy': Y.state['busy'], 'rejoin': bool(option().get('rejoin')), 'recipes': list(got.values()), 'waiting': len({r['id'] for f in families for r in f.waiting(L)}),
-            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai', 'person', 'people', 'asks', 'home')}, 'stale': stale(C1[f.id]), 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
+            'families': [{**{k: C1[f.id].get(k) for k in ('id', 'name', 'role', 'admin', 'me', 'creator', 'folder', 'closing', 'paused', 'mail', 'lock', 'ai', 'person', 'people', 'asks', 'home', 'server')}, 'stale': stale(C1[f.id]), 'old': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 3, 'web': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 5, 'shelf': not C1[f.id].get('folder') and C1[f.id].get('server', 0) >= 6, 'noWeb': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 5, 'noPics': not C1[f.id].get('folder') and C1[f.id].get('server', Y.SERVER) < 4, 'trash': [{'id': i, **x} for i, x in (f.box.get('trash') or {}).items()], 'auto': C1[f.id].get('auto', True), 'error': f.error, 'recipes': len(f.box['recipes'])} for f in families]}
 def stale(c):
     """Whether the server of the person who runs it stopped getting new versions. It has three days for that."""
     n = U.news(); num = lambda v: [int(x) for x in re.findall(r'\d+', v or '0')]
@@ -571,7 +589,7 @@ def bring_in(raw, name):
 
 def decide(n, status, recipe=None):
     f = job.found[int(n)]; no = set(jload(REJ, []))
-    if recipe: f['recipe'] = recipe; f['title'] = recipe.get('title') or f['title']
+    if recipe: f['recipe'] = recipe; f['title'] = recipe.get('title') or f['title']; f['poor'] = False
     if status == 'accepted' and f['status'] != 'accepted':
         if not f.get('recipe'): raise ValueError('Preview this one first so it can be read.')
         f['recipeId'] = save({**f['recipe'], 'found': f['hash'], 'source': f['path'], 'created': int(time.time()), 'to': default_to()})['id']
@@ -580,6 +598,14 @@ def decide(n, status, recipe=None):
         if os.path.exists(os.path.join(REC, p)): gone(jload(os.path.join(REC, p))); os.replace(os.path.join(REC, p), os.path.join(DEL, p))
     (no.add if status == 'rejected' else no.discard)(f['hash'])
     f['status'] = status; jsave(REJ, sorted(no)); jsave(FOUND, job.found); return {'recipeId': f.get('recipeId')}
+
+def late():
+    """Recipes that were accepted before, and what is missing in them that Recipe Box now saw in the file."""
+    out = []
+    for r in recipes():
+        new = {k: v for k, v in (getattr(job, 'late', {}).get(r.get('found')) or {}).items() if not str(r.get(k) or '').strip()} if r.get('found') else {}
+        if new: out.append({'id': r['id'], 'title': r['title'], **new})
+    return out
 
 def api(path, q):
     global job
@@ -664,6 +690,7 @@ def api(path, q):
         return got
     if path == 'family/peek': return peek(q.get('link'))
     if path == 'calories': return calories(q)
+    if path == 'nutrition': return nutrition(q)
     if path == 'history': return history(rid(q['id']))
     if path == 'import': return bring_in(base64.b64decode(q['data']), q.get('name', ''))
     if path == 'news': return U.news(None if q.get('all') else option().get('seen', '1.0.0'))
@@ -686,10 +713,10 @@ def api(path, q):
         option(tried=U.state['version'])                   # if it does not work, do not try again on every start
         return U.install()
     if path == 'update/older': return [{'version': x['version'], 'date': x['date']} for x in U.older()]
-    if path in ('post/read', 'post/listen'):
+    if path in ('post/read', 'post/listen', 'post/see'):
         do = by_family('ai', '/v2/' + path[5:])
         if not do: raise ValueError('Your family\u2019s server cannot do that yet.')
-        return do({k: q[k] for k in ('written', 'spoken', 'audio') if q.get(k)})
+        return do({k: q[k] for k in ('written', 'spoken', 'audio', 'images') if q.get(k)})
     if path == 'browse':                                  # a link pressed in the window without tabs opens where the person is signed in
         if not re.match(r'https?://[^\s]+$', q['url']) or len(q['url']) > 3000: raise ValueError('That link cannot be opened.')
         webbrowser.open(q['url']); return {}
@@ -701,9 +728,10 @@ def api(path, q):
     if path == 'handed': return {'o': handed.pop() if handed else None}
     if path == 'feedback':
         if not q.get('text', '').strip(): raise ValueError('Type a few words first.')
-        d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''), str(q.get('info') or ''))
+        d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''), str(q.get('info') or ''), q)
         left = send_notes()
         return {'sent': left == 0, 'can': bool(F._to[1] or by_family()), 'folder': d, 'offline': F.offline, 'why': F.why if 'email service' in F.why or 'cannot send feedback' in F.why else ''}
+    if path == 'about': return {'text': F.about(DATA, os.path.join(APP, 'problem.txt'), len(recipes()), DATA != FIRST, Y.state['last'])}
     if path == 'line': return P.parse_line(q['text'])
     if path == 'parse':
         got = P.parse_any(q['text']) if not q.get('title') else []
@@ -723,7 +751,18 @@ def api(path, q):
         job = None
         if os.path.exists(FOUND): os.remove(FOUND)
         return {}
-    if path == 'scan': return job.state(int(q.get('since', 0))) if job else {'running': False, 'files': 0, 'total': 0, 'found': []}
+    if path == 'scan': return {**job.state(int(q.get('since', 0))), 'late': len(late()) if not job.running else 0} if job else {'running': False, 'files': 0, 'total': 0, 'shown': 0, 'late': 0, 'found': []}
+    if path == 'scan/original': return job.original(job.found[int(q['id'])])
+    if path == 'scan/read':                                # the words in a picture, read on the screen
+        f = job.learn(job.found[int(q['id'])], str(q.get('text') or '')[:200_000], str(q.get('title') or ''), q.get('post')); jsave(FOUND, job.found); return f
+    if path == 'scan/late':
+        if 'ids' not in q: return late()
+        n = 0
+        with lock:
+            for x in late():
+                r = next((r for r in recipes() if r['id'] == x['id']), None) if x['id'] in q['ids'] else None
+                if r: save({**r, **{k: x[k] for k in ('author', 'made') if k in x}}); n += 1
+        return {'done': n}
     if path == 'decide': return decide(q['id'], q['status'], q.get('recipe'))
     if path == 'show':                                     # point to the original in File Explorer
         what = q.get('what'); pick = None                  # pick: the file to highlight inside its folder
@@ -742,9 +781,9 @@ def api(path, q):
 class H(BaseHTTPRequestHandler):
     def log_message(s, *a): pass
     def ok_host(s): return s.headers.get('Host') in (f'127.0.0.1:{PORT}', f'localhost:{PORT}')
-    def out(s, code, body, kind='application/json'):
+    def out(s, code, body, kind='application/json', lock=''):
         s.send_response(code); s.send_header('Content-Type', kind); s.send_header('Content-Length', str(len(body)))
-        s.send_header('Cache-Control', 'no-store'); s.send_header('X-Content-Type-Options', 'nosniff'); s.end_headers(); s.wfile.write(body)
+        s.send_header('Cache-Control', 'no-store'); s.send_header('X-Content-Type-Options', 'nosniff'); lock and s.send_header('Content-Security-Policy', lock); s.end_headers(); s.wfile.write(body)
     def file(s, root, rel):
         p = os.path.realpath(os.path.join(root, rel))
         if not p.startswith(os.path.realpath(root) + os.sep) or not os.path.isfile(p): return s.out(404, b'{}')
@@ -765,9 +804,14 @@ class H(BaseHTTPRequestHandler):
         m = re.fullmatch(r'/pages/([0-9a-f]{32})', u)
         if m and m[1] in pages: return s.out(200, pages[m[1]], 'text/html; charset=utf-8')
         if u == '/hello': return s.out(200, b'recipe-box ' + VERSION.encode())
-        m = re.fullmatch(r'/found/(\d+)', u)
-        if m and job and int(m[1]) < len(job.found) and job.found[int(m[1])]['type'] == 'picture':
-            f = job.found[int(m[1])]['path']; return s.file(os.path.dirname(f), os.path.basename(f))
+        m = re.fullmatch(r'/found/(\d+)/page', u)
+        if m:
+            try: return s.out(200, job.page(job.found[int(m[1])]).encode('utf-8', 'replace'), 'text/html; charset=utf-8', S.G.LOCK)
+            except Exception: return s.out(404, b'{}')
+        m = re.fullmatch(r'/found/(\d+)(?:/(\d+))?', u)
+        if m:
+            try: kind, b = job.picture(job.found[int(m[1])], int(m[2] or 0)); return s.out(200, b, kind)
+            except Exception: return s.out(404, b'{}')
         s.file(WEB, u.lstrip('/'))
     def do_POST(s):
         global idle, active
@@ -780,6 +824,7 @@ class H(BaseHTTPRequestHandler):
             q = json.loads(s.rfile.read(int(s.headers.get('Content-Length', 0))) or b'{}')
             s.out(200, json.dumps(api(s.path[5:], q)).encode())
         except Exception as e:
+            F.slip(s.path[5:], e)
             msg = str(e) if isinstance(e, ValueError) else f'The folder with your recipes cannot be reached: {DATA}. Is the drive plugged in?' if isinstance(e, OSError) and not lost and not os.path.isdir(REC) else f'Something went wrong ({type(e).__name__}: {e})'
             s.out(400, json.dumps({'error': msg, **({'same': True} if isinstance(e, Y.Same) else {})}).encode())
         finally: active -= 1

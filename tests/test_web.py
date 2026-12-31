@@ -41,6 +41,14 @@ def test_same_answers_as_windows(browser):
     g.close()
 
 @pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_feedback_without_a_family(browser, host):
+    """Someone who uses the web version by themselves can write as well."""
+    from test_family import heard
+    c = browser.new_context(viewport={'width': 390, 'height': 844}); g = c.new_page(); g.goto(host + '/app/'); until(g, 'typeof webApi==="function"&&typeof set==="object"&&!!set.version')
+    assert g.evaluate("webApi('feedback',{text:'By myself',info:'Version: 9',kind:'idea',no:'AB23CD',reply:'',details:'Report AB23CD'})") == {'sent': True}
+    m = json.loads([x for x in heard if x[1] == '/mail'][-1][3]); assert m['subject'] == 'Recipe Box idea AB23CD, Someone: By myself' and m['attachments'][0]['filename'] == 'details-AB23CD.txt'; c.close()
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 def test_a_phone(browser, two, host):
     a, b, fa, fb = two; a.write('pie0001', 'Pie “à la mode”', 'Bake the flour.', servings='8 slices', category='Dessert'); a.sync()
     link = f"{host}/app/#device={fa.ask('/v2/devices', {})['code']}"; ctx = browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1'); g = ctx.new_page(); errors = []
@@ -248,3 +256,22 @@ def test_a_code_connects_the_computer(iphone, browser, two, host, tmp_path):
         n.fill('#pl1', v); n.click('#i3'); n.wait_for_selector('#ih:has-text("Join Bakers")'); n.fill('#mn', 'Gus'); n.click('#i2'); n.wait_for_selector('.r:has-text("From the den")'); assert 'Gus' in {x['name'] for x in fa.ask('/v2/people')['people']}
         k.close(); c.close(); assert not bad, bad
     finally: P.kill(); w.shutdown()
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_nutrition_of_a_recipe(iphone, two):
+    a, b, fa, fb = two; g = iphone; a.write('soup0002', 'Milk Soup', 'Warm it.', servings='2', ingredients=[{'amount': '1', 'unit': 'cup', 'item': 'butter'}, {'amount': '2', 'unit': 'cup', 'item': 'milk'}, {'amount': '1', 'unit': 'teaspoon', 'item': 'salt'}, {'amount': '1', 'unit': 'cup', 'item': 'blorp'}]); a.sync()
+    wide = lambda: g.evaluate('document.documentElement.scrollWidth') <= 394; g.evaluate('syncNow().then(()=>home())'); g.click('.r:has-text("Milk Soup") .n'); g.wait_for_selector('#nu3:has-text("fat per serving")'); assert wide()
+    # 227 g butter, 488 g milk and 6 g salt, for two
+    x = g.evaluate('nutSoon(cur)'); assert abs(x['sum']['203'] - (227 * .0085 + 488 * .0315)) < .1 and abs(x['sum']['320'] - 227 * 6.84 - 488 * .46) < 3 and abs(x['sum']['307'] - 292 / 48 * 387.58 - 227 * 6.43 - 488 * .43) < 5 and x['n'] == 2 and x['left'] == ['1 cup blorp']
+    g.click('#nu1'); g.wait_for_selector('.nut >> text=Vitamin A'); t = g.inner_text('#dlg'); assert 'Calcium' in t and 'Not counted: 1 cup blorp' in t and wide(); g.click('#nt0 [data-w=""]'); assert g.inner_text('.nut') != t
+    g.click('#ntx'); a.write('soup0003', 'Zork Soup', 'Warm it.', servings='2', ingredients=[{'amount': '1', 'unit': 'cup', 'item': 'butter'}, {'amount': '1', 'unit': 'cup', 'item': 'zorkfruit'}]); a.sync(); g.evaluate('syncNow().then(()=>home())')
+    # one that does not come with the app is asked for through the family's server
+    g.click('.r:has-text("Zork Soup") .n'); g.wait_for_selector('#nu3:has-text("per serving")'); z = g.evaluate('nutSoon(cur)'); assert not z['left'] and z['known'] == 2 and not z['wait'] and z['sum']['203'] > 227 * .0085 + .5, z
+
+def test_common_foods_come_with_the_app():
+    """Every food name in nutrients.txt is one the calorie list knows, and has the main numbers."""
+    import json
+    with open(os.path.join(ROOT, 'app', 'web', 'nutrients.json'), encoding='utf-8') as f: d = json.load(f)
+    with open(os.path.join(ROOT, 'app', 'foods.txt'), encoding='utf-8') as f: known = {n.strip() for l in f if '|' in l and l[0] != '#' for n in l.split('|')[0].split(',')}
+    with open(os.path.join(ROOT, 'tools', 'nutrients.txt'), encoding='utf-8') as f: listed = {n for l in f if '|' in l and l[0] != '#' for n in l.split('|')[0].strip().split(', ')}
+    assert listed == set(d['foods']) <= known and all(len(v) == len(d['keys']) and None not in v[:3] for v in d['foods'].values()) and d['keys'][:3] == ['203', '205', '204']

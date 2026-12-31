@@ -1,6 +1,7 @@
 """Looks through drives for recipes. Only ever reads."""
-import os, sys, threading, hashlib, json, time, shutil, zipfile
-import rparser as P, readers as R, oldprogram as O
+import os, re, sys, threading, hashlib, json, time, shutil, zipfile
+from datetime import datetime
+import rparser as P, readers as R, oldprogram as O, who as W, pages as G
 
 PROGRAM = {'.mxp','.mx2','.mz2','.mmf','.exp'}                   # recipe exports we can read
 LOCKED = {'.mcf':'MasterCook cookbook','.mc2':'MasterCook cookbook'}
@@ -9,6 +10,16 @@ PICS = {'.jpg','.jpeg','.png','.bmp','.gif','.webp'}
 SKIP = {'system volume information','node_modules','winsxs','$windows.~bt','.git','recovery','perflogs','site-packages'} | ({'proc','sys','dev'} if sys.platform != 'win32' else set())
 PROGDIR = {'program files','program files (x86)'}
 CLUE = ('recipe','cookbook','cooking')
+HOLDS = {'.pdf','.docx','.docm','.odt','.xlsx','.doc','.dot','.wps','.rtf'}      # documents that can have a recipe in them as a picture
+UNREAD = 'Scanned PDF, may be a recipe'                    # what a scan was called before Recipe Box could read them
+SHY = 300                                                  # how many pictures without the word recipe anywhere near them are worth reading
+
+def day(*T):
+    """The earliest of these times, as a date. A computer without a clock wrote 1980 on everything."""
+    T = [t for t in T if t and 315705600 < t < time.time() + 90000]
+    if not T: return ''
+    d = datetime.fromtimestamp(min(T)); return f'{d:%B} {d.day}, {d.year}'
+def made(st): return day(st.st_mtime, getattr(st, 'st_birthtime', 0) or (st.st_ctime if sys.platform == 'win32' else 0))
 
 def drives():
     fake = os.environ.get('RECIPEBOX_ROOTS')
@@ -51,13 +62,16 @@ class Scan:
     """First makes a list of every file, which takes seconds, and then reads the ones that could hold a recipe. So it knows how much is left."""
     def __init__(s, roots, own, known=(), rejected=(), keep=None):
         s.clear(); s.roots = roots; s.own = {os.path.normcase(os.path.abspath(o)) for o in own}; s.stop = False; s.running = True
-        s.seen = set(known); s.no = set(rejected); s.keep = keep
+        s.seen = set(known); s.had = set(known); s.no = set(rejected); s.keep = keep
         threading.Thread(target=s.run, daemon=True).start()
     def clear(s):
-        s.files = s.unreadable = s.already = s.listed = s.todo = 0; s.where = ''; s.found = []; s.closed = []; s.step = 'list'; s.part = 0.; s.lock = threading.RLock(); s.kinds = {}; s.busy = 1; s.drives = {}
+        s.files = s.unreadable = s.already = s.listed = s.todo = 0; s.where = ''; s.found = []; s.closed = []; s.step = 'list'; s.part = 0.; s.lock = threading.RLock(); s.kinds = {}; s.busy = 1; s.drives = {}; s.seen = set(); s.had = set(); s.no = set(); s.late = {}; s.twins = set(); s.want = s.hit = None; s.shy = 0
     @classmethod
     def saved(c, found):                                   # a list left over from last time
-        s = c.__new__(c); s.clear(); s.stop = True; s.running = False; s.found = found; s.part = 1.; return s
+        s = c.__new__(c); s.clear(); s.stop = True; s.running = False; s.found = found; s.part = 1.; s.seen = {f['hash'] for f in found}
+        for f in found:
+            if f['type'] == 'other' and f['title'] == UNREAD: f.update(type='picture', pics=1, title=W.named(os.path.splitext(f['file'])[0]) or 'Scan')
+        return s
     def state(s, since=0):
         since = int(since)
         with s.lock:
@@ -69,12 +83,16 @@ class Scan:
                 part = .2 + .8 * done / ((done + secs) or 1); secs /= s.busy
             s.part = max(s.part, min(part, 1.))            # a bar that goes back is confusing
             return {'running': s.running, 'step': s.step, 'seen': s.listed, 'files': s.files, 'left': s.todo - s.files, 'secs': round(secs, 1), 'part': s.part, 'closed': s.closed, 'unreadable': s.unreadable,
-                    'already': s.already, 'where': s.where, 'total': len(s.found), 'found': s.found[since:since + 200]}
-    def add(s, h, **k):
+                    'already': s.already, 'where': s.where, 'total': len(s.found), 'shown': sum(not f.get('quiet') for f in s.found), 'found': s.found[since:since + 200]}
+    def add(s, h, late=None, twin=None, **k):
+        """late: what an earlier version did not see in a recipe that someone already has. twin: the same for every copy of this file."""
         h = hashlib.md5(h.encode('utf-8', 'replace')).hexdigest()
         with s.lock:
-            if h in s.seen: s.already += 1; return
-            s.seen.add(h); k.update(id=len(s.found), hash=h, status='rejected' if h in s.no else 'new', file=os.path.basename(k['path']) or k['path'], folder=os.path.dirname(k['path'])); s.found.append(k)
+            if h in s.had and late: s.late[h] = {**late, **s.late.get(h, {})}
+            if h in s.seen or twin and twin in s.twins: s.already += 1; return
+            if k.get('quiet') and s.shy >= SHY: return
+            s.shy += bool(k.get('quiet')); s.seen.add(h); s.twins.add(twin); n = k.get('inner'); file = os.path.basename(k['path']) or k['path']
+            k.update(id=len(s.found), hash=h, status='rejected' if h in s.no else 'new', file=f'{n.rsplit("/", 1)[-1]} in {file}' if n else file, folder=os.path.dirname(k['path'])); s.found.append(k); return k
     def bad(s):
         with s.lock: s.unreadable += 1
     def run(s):
@@ -136,7 +154,7 @@ class Scan:
         parts = {f.lower().rpartition('.')[0]: f for f in files if O.is_part(f)}; mine = []
         if 'ingred' in parts:
             p = os.path.join(d, parts['ingred'])
-            try: s.cookbook(p, {k: open(far(os.path.join(d, f)), 'rb').read() for k, f in parts.items()})
+            try: s.book(p, d, parts)
             except OSError: s.bad()
         elif os.path.basename(d).lower().startswith('rpw') or any(f.lower().endswith('.rpw') for f in files): s.add(d, type='other', title='The Recipe Processor folder', path=d)
         for f, e in files.items():
@@ -147,7 +165,9 @@ class Scan:
                 if ext == '.mc2' or 'mastercook' in l or clue: s.add(p, type='other', title='MasterCook cookbook', path=p)
                 continue                                   # .mcf is used by unrelated programs too
             if ext in PICS:
-                if clue and not inprog: s.add(p, type='picture', title=P.nice(os.path.splitext(f)[0].replace('_', ' ')) or f, path=p)
+                if clue and not inprog:
+                    try: s.add(p, type='picture', title=W.named(os.path.splitext(f)[0]) or 'Picture', path=p, pics=1, date=made(e.stat(follow_symlinks=False)))
+                    except OSError: s.bad()
                 continue
             if inprog and not clue and ext not in PROGRAM: continue
             try: st = e.stat(follow_symlinks=False)
@@ -158,34 +178,121 @@ class Scan:
         # a folder with a great many web pages is the handbook of some program, so all but the first ones come last
         n = 0
         for k, z, p, ext, clue in mine: n += k == 3; todo.append(((5.5 + n / 1e6 if k == 3 and n > 20 else k, z), p, ext, clue))
-    def cookbook(s, p, files):
+    def book(s, p, d, parts):
+        T = [os.stat(far(os.path.join(d, f))) for f in parts.values()]; s.cookbook(p, {k: open(far(os.path.join(d, f)), 'rb').read() for k, f in parts.items()}, day(*(x.st_mtime for x in T)))
+    def cookbook(s, p, files, date=''):
         try: got = O.cookbook(files)
         except ValueError: s.add(p, type='other', title=COOKBOOK, path=p); return
-        s.keepers(got, p)
-    def keepers(s, got, p):
+        s.keepers(got, p, '', date)
+    def keepers(s, got, p, text='', date='', inner='', **k):
         for r in got:
-            sure = r.pop('sure', True); s.add(json.dumps([r['title'].lower(), r['ingredients'], r['steps']]), type='recipe', title=r['title'], path=p, recipe=r, sure=sure)
+            sure = r.pop('sure', True); was = json.dumps(r.pop('was', None) or [r['title'].lower(), r['ingredients'], r['steps']]); raw = r.pop('raw', ''); at = r.pop('lines', None)
+            if s.want:
+                if s.want == hashlib.md5(was.encode('utf-8', 'replace')).hexdigest() and not s.hit: s.hit = {'text': raw or text, 'lines': None if raw else at, 'title': r['title'], 'more': len(got) - 1}
+                continue
+            dated = bool(date and not r.get('made'))
+            if dated: r['made'] = date
+            s.typed(r, inner or p); s.add(was, {x: r[x] for x in ('author', 'made') if r.get(x)}, type='recipe', title=r['title'], path=p, recipe=r, sure=sure, dated=dated, **({'inner': inner} if inner else {}), **k)
+    def typed(s, r, p):
+        """The type of dish, when its name or its folder says so."""
+        if not r.get('category'): r['category'], r['sub'] = W.kind(r['title'], ([''] + p.replace('\\', '/').split('/'))[-2])
     def one(s, p, ext, clue):
         try:
             if ext == '.zip': return s.zip(p, clue)
-            with open(far(p), 'rb') as f: b = f.read()
-            s.words(p, os.path.basename(p), ext, clue, b)
+            with open(far(p), 'rb') as f: b = f.read(); st = os.fstat(f.fileno())
+            s.words(p, os.path.basename(p), ext, clue, b, made(st))
         except Exception: s.bad()
-    def words(s, p, name, ext, clue, b):
+    def words(s, p, name, ext, clue, b, date='', inner=''):
         if ext == '.exp' and b'\0' in b[:4000] or not R.may_be(b, ext, clue): return      # programmers have .exp files too
-        text = R.read(name, b); s.keepers(P.parse_any(text, os.path.splitext(name)[0], clue), p)
-        if ext == '.pdf' and clue and len(text.strip()) < 40: s.add(p, type='other', title='Scanned PDF, may be a recipe', path=p)
+        stem = os.path.splitext(name)[0]
+        try: text = R.read(name, b)
+        except Exception:
+            if not (ext in HOLDS and R.pictures(name, b)): raise
+            text = ''
+        got = P.parse_any(text, stem, clue, True); blind = ext in HOLDS and R.blind(text) and len(text) < 20_000
+        if ext == '.pdf' and blind: got = []
+        # a document without a recipe in its words can have one in its pictures. Elsewhere on the computer it only counts when there is next to nothing else in it.
+        n = R.pictures(name, b) if ext in HOLDS and (got and ext != '.rtf' or not got and (clue or blind)) else 0
+        if got: s.keepers(got, p, P.lined(text), date, inner, **({'pics': n} if n else {}), **({'reread': True} if n and ext == '.pdf' and len(got) == 1 and R.mess(text) > .02 else {}))
+        elif n and not s.want and (ext != '.pdf' or blind): s.add(p + ('|' + inner if inner else ''), twin=hashlib.md5(b).hexdigest(), type='picture', title=W.named(stem) or 'Scan', path=p, pics=n, date=date, quiet=not clue, **({'inner': inner} if inner else {}))
     def zip(s, p, clue):
         with zipfile.ZipFile(far(p)) as z:
             books = {}; size = 0
             for i in z.infolist():
                 if s.stop: return
                 f = i.filename.replace('\\', '/'); d, _, n = f.rpartition('/'); ext = os.path.splitext(n)[1].lower()
+                try: date = day(datetime(*i.date_time).timestamp())
+                except (ValueError, OverflowError, OSError): date = ''
                 if O.is_part(n): books.setdefault(d, {})[n.lower().rpartition('.')[0]] = i; continue
+                near = clue or any(c in f.lower() for c in CLUE)
+                if ext in PICS and near and R.SMALL <= i.file_size <= 15_000_000 and not i.flag_bits & 1 and not s.want: s.add(p + '|' + i.filename, type='picture', title=W.named(os.path.splitext(n)[0]) or 'Picture', path=p, pics=1, date=date, inner=i.filename)
                 if ext not in PROGRAM and ext not in DOCS or i.file_size > 15_000_000 or i.flag_bits & 1: continue
                 size += i.file_size
                 if size > 300_000_000: break
-                try: s.words(p, n, ext, clue or any(c in f.lower() for c in CLUE), z.read(i))
+                try: s.words(p, n, ext, near, z.read(i), date, i.filename)
                 except Exception: s.bad()
             for b in books.values():
                 if 'ingred' in b: s.cookbook(p, {k: z.read(i) for k, i in b.items()})
+
+    # ---- working with one thing that was found
+    @staticmethod
+    def file(f):
+        """The name of the document and what is in it."""
+        try:
+            if not f.get('inner'):
+                with open(far(f['path']), 'rb') as h: return os.path.basename(f['path']), h.read()
+            with zipfile.ZipFile(far(f['path'])) as z: return f['inner'].rsplit('/', 1)[-1], z.read(f['inner'])
+        except (OSError, KeyError, zipfile.BadZipFile): raise ValueError('The original file is not there any more. If it was on a flash drive, plug that in.') from None
+    def picture(s, f, k): return R.picture(*s.file(f), k)
+    def page(s, f):
+        """The file the way it looks in its own program. Text gets a plain page."""
+        h = G.page(*s.file(f)) if not O.is_part(os.path.basename(f['path'])) else None
+        if h: return h
+        o = s.original(f); return G.plain(P.as_text(f['recipe']) if '<RcpE' in o['text'] and f.get('recipe') else o['text'], *((o['from'], o['to']) if '<RcpE' not in o['text'] else ()))
+    def original(s, f):
+        """What the file says, and which lines of it belong to this recipe."""
+        out = {'text': f.get('text') or '', 'from': 0, 'to': 0, 'more': 0, 'pics': f.get('pics', 0)}
+        if out['text'] or f['type'] != 'recipe': s.file(f); out['to'] = out['text'].count('\n') + 1; return out
+        p = f['path']; t = Scan.saved([]); t.stop = False; t.want = f['hash']; name = f.get('inner') or p; ext = os.path.splitext(name)[1].lower()
+        if O.is_part(os.path.basename(p)):
+            d = os.path.dirname(p); s.file(f); t.book(p, d, {x.lower().rpartition('.')[0]: x for x in os.listdir(far(d)) if O.is_part(x)})
+        elif f.get('inner') or ext != '.zip': n, b = s.file(f); t.words(p, n, ext, any(c in (p + name).lower() for c in CLUE), b, '', f.get('inner', ''))
+        else: s.file(f); t.zip(p, True)
+        if not t.hit: raise ValueError('The original file was changed after Recipe Box read it. Press Show the original file to see it.')
+        h = t.hit; L = h['text'].split('\n'); a, b = h['lines'] or (0, len(L)); out.update(text=h['text'], more=h['more'])
+        if not h['lines'] and h['more']:                   # a file of an old program with many recipes
+            k = lambda x: ''.join(c for c in x.lower() if c.isalnum()); a = next((i for i, l in enumerate(L) if k(h['title']) and k(h['title']) in k(l)), None)
+            if a is not None: b = next((i for i, l in enumerate(L[a + 1:], a + 1) if P.MMF.match(l) or 'exported from' in l.lower()), len(L))
+            else: a = 0
+        while a < b - 1 and not L[a].strip(): a += 1
+        while b > a + 1 and not L[b - 1].strip(): b -= 1
+        out.update({'from': a, 'to': b}); return out
+    def learn(s, f, text, title='', post=None):
+        """The words in its pictures were read. Makes a recipe of them, or keeps the one that is there when that is better."""
+        amounts = lambda r: sum(bool(i['item'] and i['amount']) for i in r['ingredients']); worth = lambda r: 2 * sum(bool(i['item']) for i in r['ingredients']) + min(len(r['steps']), 6) if r else -1
+        name = os.path.splitext((f.get('inner') or f['path']).replace('\\', '/').rsplit('/', 1)[-1])[0]; named = W.named(name); again = f['type'] == 'recipe'
+        if f.get('read'): return f
+        got = P.parse_any(text, '', True)
+        if len(got) > 1 and any(not r['steps'] or not r['title'][:1].isupper() or amounts(r) < 3 or not re.search(r'[a-z]{3}|[A-Z]{3}', r['title']) for r in got): got = P.parse_any(text, '', True, one=True)      # one page in columns is easily taken for two recipes
+        if post and post.get('ingredients') and len(got) < 2 and (not got or amounts(post) > amounts(got[0]) + 1 or post.get('steps') and not got[0]['steps']):
+            m = W.take(text.split('\n'))[1]; m['title'] = ''; m['notes'] = []; got = [W.fill({**P.blank(), **{k: v for k, v in post.items() if k in P.blank()}, 'servings': str(post.get('servings') or '').split('\n')[0]}, m)]; W.front(got[0], text.split('\n'))
+        got = [r for r in got if worth(r) > 2]; f['read'] = True
+        if again:
+            if len(got) == 1 and R.mess(text) < R.mess(P.as_text(f['recipe'])) and amounts(got[0]) >= .5 * amounts(f['recipe']): r = got[0]; r['title'] = f['recipe']['title']; r['author'] = r['author'] or f['recipe']['author']
+            else: return f
+            got = [r]
+        good = [r for r in got if amounts(r) > 1 and r['steps'] or amounts(r) > 3]
+        if f.get('quiet'):
+            if not good: return f
+            f['quiet'] = False
+        f['text'] = text.strip(); f['poor'] = not got; f['sure'] = bool(good); got = got or [P.blank('')]
+        for n, r in enumerate(got):
+            r.pop('sure', None)
+            if len(got) == 1 and not again: r['title'] = named or (r['title'] if r['title'] != 'Untitled recipe' else '') or P.nice(title) or 'Untitled recipe'
+            r['steps'] = [x for x in r['steps'] if P.norm_(x) != P.norm_(r['title']) and not (W.LOVE.match(x) and len(x) < 30)]
+            date = f.get('date', '') if not again else f['recipe'].get('made', ''); dated = bool(date and not r['made'])
+            if dated: r['made'] = date
+            s.typed(r, f.get('inner') or f['path']); r['unsure'] = ['This was read from a picture. Handwriting is not read. Compare every amount with the original picture.'] + [u for u in (post or {}).get('unsure') or [] if r is not got[0]][:5]
+            if not n: f.update(recipe=r, title=r['title'], dated=dated)
+            else: s.add(f"{f['hash']}#{n}", type='picture', title=r['title'], path=f['path'], pics=f['pics'], recipe=r, dated=dated, read=True, poor=False, sure=True, text=f['text'], quiet=False, **({'inner': f['inner']} if f.get('inner') else {}))
+        return f

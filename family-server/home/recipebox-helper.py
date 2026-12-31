@@ -11,7 +11,7 @@ This asks your family server "is there a link for me?", opens it the way a brows
 It only opens links to the apps listed below, never anything on your own network. It does not sign in anywhere, it is slow on
 purpose, and if an app says no, it stops asking for a while. It opens no ports. It needs Python 3.8 and nothing else.
 """
-import base64, gzip, json, os, platform, re, ssl, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, gzip, json, os, platform, re, ssl, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 VERSION = '1'
 APPS = ('instagram.com', 'threads.net', 'threads.com', 'facebook.com', 'fb.watch', 'tiktok.com', 'pinterest.com', 'pin.it', 'youtube.com', 'youtu.be', 'lemon8-app.com')
 UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Safari/537.36'
@@ -56,8 +56,18 @@ def join(host, code):
     except OSError as e: sys.exit(f'The family server could not be reached: {e}')
     return {'host': m[1], 'key': d['key'], 'family': d['family']}
 def keep(c, place):
-    os.makedirs(place, mode=0o700, exist_ok=True); p = os.path.join(place, 'settings.json')
-    with os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f: json.dump(c, f)
+    """Written beside the old settings and then put in their place, so nobody ever reads half of them. Only the owner can read the file."""
+    os.makedirs(place, mode=0o700, exist_ok=True); n, new = tempfile.mkstemp('.new', 'settings-', place)
+    try:
+        with os.fdopen(n, 'w') as f:
+            json.dump(c, f); f.flush(); os.fsync(f.fileno())
+            if hasattr(os, 'geteuid') and os.geteuid() == 0: o = os.stat(place); os.fchown(f.fileno(), o.st_uid, o.st_gid)      # root sets it up, but the service has its own user, who owns the folder
+        for left in range(40, -1, -1):
+            try: os.replace(new, os.path.join(place, 'settings.json')); break
+            except PermissionError:                             # Windows says no while someone else has the old file open
+                if os.name != 'nt' or not left: raise
+                time.sleep(.05)
+    except BaseException: os.remove(new); raise
 def work(c):
     print(f"Helping {c['family']}. Waiting for links.", flush=True); last, noes, rest = 0, 0, 0
     while True:

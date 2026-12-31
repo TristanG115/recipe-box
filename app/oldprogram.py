@@ -16,11 +16,11 @@ def _recipe(title, cat, also, serves, ings, text):
         u = P.unit_of(u) or u.lower() if u else ''; r['ingredients'].append({'amount': a, 'unit': '' if u == 'each' and not a else u, 'item': item})
     text = re.sub(r'[\x00-\x09\x0b\x0c\x0e-\x1f]', '', re.sub(r'[-=_*]{10,}', '\n\n', text)); m = re.match(r'\s*Recipe Date:\s*([\d/.-]+)\s*', text)
     if m: r['made'] = m[1]; text = text[m.end():]
-    r['steps'] = P.split_steps(text.replace('\r', '').split('\n'))
+    lines = text.replace('\r', '').split('\n'); r['raw'] = '\n'.join([title.strip(), *(c.strip() for c in (cat, also) if c.strip()), *([f'Serves: {serves}'] if r['servings'] else []), *([f"Recipe Date: {r['made']}"] if r['made'] else []), '', *(' '.join(x.strip(' _') for x in i if x.strip(' _')) for i in ings), '', *(l.rstrip() for l in lines)]).strip(); P.credits(r, lines)
     r = P.sort_type(r)
     flat = lambda c: P._key(c.replace('-', ' ')); kept = {flat(r['category']), flat(r['sub']), ''}
     more = [P.nice(c.replace('-', ' ')) for c in ('' if r['category'] else cat, also) if flat(c) not in kept]      # the ones that Recipe Box has no type for
-    if more: r['notes'] = f"In the old program this was filed under {' and '.join(more)}."
+    if more: r['notes'] += ('\n' if r['notes'] else '') + f"In the old program this was filed under {' and '.join(more)}."
     return r
 
 def cookbook(files):
