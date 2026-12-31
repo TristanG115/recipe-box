@@ -3,7 +3,7 @@ import json, os, sys, time, pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
 import web, rparser as P, calories as C, family as Y
 pw = pytest.importorskip('playwright.sync_api')
-from test_family import host, two, invite, PC, WR, FILES
+from test_family import host, two, invite, change, PC, WR, FILES
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 
 def test_it_is_up_to_date():
@@ -110,7 +110,7 @@ def test_new_versions_arrive_by_themselves(browser, two, host):
         g.evaluate('lookForNew()'); until(g, 'newer'); g.wait_for_timeout(500); assert g.locator('.cb .off').count() == 1 and not g.evaluate('window.NEWER')      # not in the middle of a recipe
         g.click('#cx'); g.click('#rb'); until(g, 'window.NEWER===1'); g.wait_for_selector('#cc'); g.click('#cc'); assert g.locator('.cb .off').count() == 1                   # and it still knows the place
         assert g.locator('.tag.fam').first.inner_text() == 'Bakers'
-    finally: (d / 'art.js').write_text(js, encoding='utf-8'); (d / 'sw.js').write_text(sw, encoding='utf-8'); ctx.close()
+    finally: ctx.close(); change(host, {d / 'art.js': js, d / 'sw.js': sw})
 
 @pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 def test_cookbooks_styles_and_timers_travel(browser, two, host):

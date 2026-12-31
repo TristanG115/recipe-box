@@ -4,11 +4,12 @@ import xml.etree.ElementTree as ET
 
 def decode(b):
     if b[:2] in (b'\xff\xfe', b'\xfe\xff'): return b.decode('utf-16', 'replace')
+    if len(b) > 80 and b[1:400:2].count(0) > len(b[1:400:2]) * .8 and b[:400:2].count(0) < 9: return b.decode('utf-16-le', 'replace')      # two bytes for a letter, and nothing that says so
     try: return b.decode('utf-8-sig')
     except UnicodeDecodeError: return b.decode('cp1252', 'replace')
 
+WORD = W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 def docx(p):
-    W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
     with zipfile.ZipFile(p) as z:
         if z.getinfo('word/document.xml').file_size > 30_000_000: return ''
         root = ET.fromstring(z.read('word/document.xml'))
@@ -92,7 +93,10 @@ def read(p, b=None):
     ext = os.path.splitext(p)[1].lower()
     if b is None:
         with open(p, 'rb') as f: b = f.read(60_000_000)
-    src = io.BytesIO(b)
+    import unpack
+    got = unpack.words(p, b) if ext in unpack.MORE or unpack.really(p, b) != ext else None
+    if got is not None: return got
+    ext = unpack.really(p, b); src = io.BytesIO(b)
     if ext in ('.docx', '.docm'): return docx(src)
     if ext == '.odt': return odt(src)
     if ext == '.xlsx': return xlsx(src)
@@ -113,22 +117,33 @@ def read(p, b=None):
 
 # Most files on a computer have nothing to do with food. Taking a web page apart takes 30 times as long as this look at the bytes.
 # It only says no when rparser would find nothing either: that needs two cooking words, and two amounts with a measure.
-_COOK = [w.encode() for w in 'preheat bake mix stir combine add pour simmer boil whisk chop fold blend cook refrigerate sprinkle beat knead drain saut grease serve roll spread melt cool chill heat place remove cover cut'.split()]
+_COOK = [w.encode() for w in 'preheat bake mix stir combine add pour simmer boil whisk chop fold blend cook refrigerate sprinkle beat knead drain saut grease serve roll spread melt cool chill heat place remove cover cut layer slice toss shake strain garnish whip peel fry roast grill soak wash shred brown broil steam freeze oven microwave skillet'.split() + ['slow cooker', 'crock']]
 _SURE = (b'recipe', b'mmmmm', b'mastercook', b'meal-master', b'mealmaster', b'<rcpe')
 _UNIT = re.compile(rb'(?m)^[^a-z0-9&\n]*(?:an? (?:pinch|dash|handful)\b|(?:(?:[0-9]|&#?[a-z0-9]+;|to\b)[^a-z0-9&\n]*)*(?:fl\.? ?|fluid )?(?:' + b'|'.join(sorted({a.lower().encode() for a in __import__('rparser').LOOK} | {b'dl', b'cl', b'oz'}, key=len, reverse=True)) + rb')\b)')      # an amount and a measure, where a line begins
 _BLOCK = re.compile(rb'<(?:(?:br|p|div|li|tr|h1|h2|h3|ul|ol)\b|/(?:p|h1|h2|h3|ul|ol)\b)[^>]*>')
+_ODD = (b'zutaten', b'ingredien', b'ingr\xc3\xa9dient', b'ingr\xe9dient', b'ingr&eacute;dient', b'ingredi\xc3\xabn', b'what you need')
+_NEED = re.compile(rb'(?m)^\W*you(?:.{1,3}ll| will)? need\b.{0,3}$')
+_ANY = re.compile(rb'(?:[0-9]|\xbd|\xbc|\xbe|&frac..;|\b(?:one|two|three|four|half|an?)\b)[ \t.(-]{0,3}(?:an? )?(?:cups?|c\.|tablespoons?|teaspoons?|tb?sps?|tbs?|ounces?|oz|pounds?|lbs?|pinch|pints?|pt|quarts?|qts?|grams?|g|kg|ml|dl|cloves?|sticks?|pkgs?|packages?|envelopes?|cans?(?= (?:of )?[a-z]+(?:\n|,|$)))\b')
+_MEAS = (b'cup', b'spoon', b'tsp', b'tbs', b'ounce', b' oz', b'pound', b' lb', b'pint', b'quart', b'gram', b'0 g', b'0g', b'kg', b' ml', b'0ml', b' dl', b' c. ', b'clove', b'stick', b'pkg', b'package', b'envelope')
 def may_be(b, ext, clue=False):
-    if ext not in ('.txt', '.md', '.csv', '.htm', '.html', '.mht') or b[:2] in (b'\xff\xfe', b'\xfe\xff', b'PK') or b[:5] == b'{\\rtf': return True
+    if ext not in ('.txt', '.md', '.csv', '.htm', '.html', '') or b[:2] in (b'\xff\xfe', b'\xfe\xff', b'PK') or b[:5] == b'{\\rtf' or b[:200].count(0) > 60: return True
     b = b.lower(); n = 0
-    if any(w in b for w in _SURE): return True
+    if any(w in b for w in _SURE + _ODD) or len(b) < 20_000 and _NEED.search(b): return True
     for w in _COOK:
         n += w in b
-        if n > 1: break
+        if n > (len(b) > 3000): break
     else: return False
-    if clue: return True
-    if ext[1] in 'hm' and ext != '.md': b = re.sub(rb'<[^>]*>', b' ', _BLOCK.sub(b'\n', re.sub(rb'\s+', b' ', b)))
+    if clue or len(b) < 3000: return True
+    if ext[1:2] in ('h', 'm') and ext != '.md': b = re.sub(rb'<[^>]*>', b' ', _BLOCK.sub(b'\n', re.sub(rb'\s+', b' ', b)))
     else: b = b.replace(b'\r', b'\n')
-    m = _UNIT.search(b); return bool(m and _UNIT.search(b, m.end()))
+    m = _UNIT.search(b)
+    if m and _UNIT.search(b, m.end()): return True
+    if not any(w in b for w in _MEAS): return False
+    k = 0
+    for m in _ANY.finditer(b[:400_000]):                             # the amounts stand somewhere else on the line, or are written as words
+        k += 1
+        if k > 1: return True
+    return False
 
 # ---- pictures in documents. Many people keep a screenshot or a scan of a recipe in a Word file or a PDF. ----
 SMALL = 10_000                                             # a logo or a line, not a page someone wants to read
@@ -136,7 +151,7 @@ KIND = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif'
 _pdf = threading.Lock()                                    # the part that draws a PDF can only do one thing at a time
 def _zipped(b):
     with zipfile.ZipFile(io.BytesIO(b)) as z:
-        size = {i.filename: i.file_size for i in z.infolist() if re.match(r'(?:word/media|xl/media|Pictures)/', i.filename) and os.path.splitext(i.filename)[1].lower() in KIND and SMALL <= i.file_size < 40_000_000}
+        size = {i.filename: i.file_size for i in z.infolist() if re.match(r'(?:word/media|xl/media|ppt/media|Pictures|OEBPS/images)/', i.filename) and os.path.splitext(i.filename)[1].lower() in KIND and SMALL <= i.file_size < 40_000_000}
         got = []
         try:                                               # in the order in which they stand on the page
             to = {m[1]: 'word/' + m[2] for x in re.findall(r'<Relationship\b[^>]*>', z.read('word/_rels/document.xml.rels').decode('utf-8', 'replace')) if (m := re.search(r'\bId="([^"]+)".*\bTarget="([^"]+)"', x) or (n := re.search(r'\bTarget="([^"]+)".*\bId="([^"]+)"', x)) and (None, n[2], n[1]))}
@@ -168,8 +183,12 @@ def _drawn(b, k, dots=200):
     rows = b''.join(b'\0' + px[y * step:y * step + w * n] for y in range(h)); c = lambda k, d: struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
     return b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, {1: 0, 3: 2, 4: 6}[n], 0, 0, 0)) + c(b'IDAT', zlib.compress(rows, 1)) + c(b'IEND', b'')
 def _all(name, b):
-    ext = os.path.splitext(name)[1].lower()
+    import unpack
+    ext = unpack.really(name, b)
+    if ext in ('.jfif', '.jpe'): ext = '.jpg'
     if ext in KIND: return [(KIND[ext], lambda: b)]
+    if ext in ('.tif', '.tiff'): b = unpack.tiff_pdf(b); ext = '.pdf'
+    if ext == '.pages': q = unpack._quick(b, 'preview.pdf'); p = unpack._quick(b, 'preview.jpg'); b = q or p or b''; ext = '.pdf' if q else '.jpg'; return _all('x.pdf', q) if q else [('image/jpeg', lambda: p)] if p else []
     if ext == '.pdf':
         import pypdfium2
         with _pdf:

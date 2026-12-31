@@ -121,7 +121,7 @@ def _ole(b):
         return b''.join(out)
     files = {}; root = b''; small = u(56); mini = ints(chain(u(60), fat, sec)); d = chain(u(48), fat, sec)
     for i in range(0, len(d) - 127, 128):
-        e = d[i:i + 128]; n = struct.unpack_from('<H', e, 64)[0]; name = e[:max(0, n - 2)].decode('utf-16-le', 'replace'); a, size = struct.unpack_from('<II', e, 116)
+        e = d[i:i + 128]; n = struct.unpack_from('<H', e, 64)[0]; name = e[:max(0, n - 2)].decode('utf-16-le', 'replace'); name += '#' * sum(k.rstrip('#') == name for k in files); a, size = struct.unpack_from('<II', e, 116)
         if e[66] == 5: root = chain(a, fat, sec)
         elif e[66] == 2: files[name] = (chain(a, mini, lambda n: root[n * 64:n * 64 + 64]) if size < small else chain(a, fat, sec))[:size]
     return files
@@ -308,7 +308,8 @@ def _mail(b):
 
 def page(name, b):
     """The whole page, or None for a file that has no look of its own, or one that cannot be drawn."""
-    e = os.path.splitext(name)[1].lower(); how = _rtf if b[:5] == b'{\\rtf' else {'.docx': _docx, '.docm': _docx, '.odt': _odt, '.xlsx': _xlsx, '.eml': _mail, '.mht': _mail, '.htm': 0, '.html': 0, '.doc': _doc, '.dot': _doc}.get(e)
+    import unpack
+    e = unpack.really(name, b); e = {'.dotx': '.docx', '.dotm': '.docx', '.ott': '.odt', '.sxw': '.odt', '.mhtml': '.mht', '.xhtml': '.html', '.shtml': '.html', '.xht': '.html', '.xlsm': '.xlsx', '.xltx': '.xlsx'}.get(e, e); how = _rtf if b[:5] == b'{\\rtf' else {'.docx': _docx, '.docm': _docx, '.odt': _odt, '.xlsx': _xlsx, '.eml': _mail, '.mht': _mail, '.htm': 0, '.html': 0, '.doc': _doc, '.dot': _doc}.get(e)
     if how == 0: how = lambda b: _web(R.decode(b))
     try: h = how(b) if how else ''
     except Exception: return None

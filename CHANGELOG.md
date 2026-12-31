@@ -2,6 +2,10 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.25.0 - 2026-12-30
+- Find old recipes now looks in many more kinds of files: old Excel, PowerPoint, Publisher and Works files, saved mail and the files in it, e-books, exports of other recipe apps, scans from old scanners, packed folders, and files with a wrong name or none.
+- Recipes written in unusual ways are read: amounts behind the name, numbers as words, two columns, everything in one paragraph, and recipes in German, French, Spanish, Italian and Swedish.
+
 ## 1.24.1 - 2026-12-30
 - Get a recipe from a photo. Press Add a recipe, then Take or choose a photo. On a computer, you can also drag photos in, or paste them.
 - Your phone or computer reads printed words by itself, and sends nothing. There is nothing to download or set up.
