@@ -12,7 +12,7 @@ const EMO=/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u200
 const letters=t=>String(t||'').replace(/[\u{1D400}-\u{1D7FF}]+/gu,m=>m.normalize('NFKC'));
 /* a recipe is kept without the little pictures of the post it came from. What someone types later stays as it is. */
 const bare=t=>String(t).replace(/\d\ufe0f?\u20e3\s*/g,'').replace(EMO,m=>m.replace(/[^©®™]+/gu,' ')).replace(/[^\S\n]+/g,' ').replace(/ +([,.;:!?)](?:\s|$))/g,'$1').replace(/^ +| +$/gm,'');
-function plain(r){for(const k of['title','author','intro','notes','original','servings','time'])if(typeof r[k]==='string')r[k]=bare(r[k]).trim();if(Array.isArray(r.steps))r.steps=r.steps.map(x=>typeof x==='string'?bare(x).trim():x);if(Array.isArray(r.ingredients))for(const i of r.ingredients)if(typeof i.item==='string')i.item=bare(i.item).trim();return r}
+function plain(r){for(const k of['title','author','intro','notes','original','servings','time'])if(typeof r[k]==='string')r[k]=bare(r[k]).trim();if(Array.isArray(r.steps)){r.steps=r.steps.map(x=>typeof x==='string'?bare(x).trim():x);if(r.steps.every(x=>typeof x==='string'))Txt.clear(r)}if(Array.isArray(r.ingredients))for(const i of r.ingredients)if(typeof i.item==='string')i.item=bare(i.item).trim();return r}
 /* one way to write every letter and number. "1½" would turn into 11/2 without the space. */
 const same1=t=>String(t).replace(/(\d)(?=[½¼¾⅓⅔⅛⅜⅝⅞])/g,'$1 ').normalize('NFKC').replace(/⁄/g,'/');
 /* what a site puts around the words of a post */

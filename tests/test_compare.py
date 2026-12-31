@@ -73,3 +73,13 @@ def test_an_accepted_one_is_only_shown(page):
 def test_filling_in_what_was_missed(page):
     g = page; g.evaluate("()=>{window.api1=api;window.lates=[];api=(p,q={})=>p==='scan/late'?(q.ids?(lates.push(q.ids),Promise.resolve({done:q.ids.length})):Promise.resolve([{id:'a',title:'Old Pie',author:'Marian Holt',made:'March 4, 1998'},{id:'b',title:'Soup',made:'May 1, 2001'}])):p==='scan'?api1(p,q).then(s=>({...s,late:lates.length?0:2})):api1(p,q)}"); g.evaluate('results()'); g.click('#lt'); g.wait_for_selector('#dlg >> text=Old Pie'); t = g.inner_text('#dlg'); assert 'Marian Holt' in t and 'May 1, 2001' in t
     g.uncheck('#dlg [data-l=b]'); g.evaluate("()=>{window.api2=api;api=(p,q={})=>q.ids?Promise.reject(Error('That did not work.')):api2(p,q)}"); g.click('#lg'); g.wait_for_selector('#toast >> text=That did not work.'); assert g.is_enabled('#lg'); g.evaluate('api=api2;0'); g.click('#lg'); g.wait_for_function('lates.length'); assert g.evaluate('lates') == [['a']]; g.evaluate('api=api1;0')
+
+def test_photos_get_only_a_quick_look(page, tmp_path):
+    """Photos of dinner have no rows of letters, so they are not read. A scan that lies on its side is. Several are read at once, and nothing is counted twice."""
+    g = page; food = os.path.join(HERE, '..', 'docs', 'photos'); d = tmp_path / 'Food'; d.mkdir(); s = g.context.browser.new_page(viewport={"width": 820, "height": 700}); s.set_content(SHOT.replace("Corn Pudding", "Fig Bars") % LINES); s.evaluate("document.body.style.cssText+=';transform:rotate(90deg) translate(0,-700px);transform-origin:0 0'"); (d / 'scan0001.png').write_bytes(s.screenshot()); s.close()
+    for n in ('cookies', 'pancakes', 'soup', 'muffins', 'pasta'):
+        with open(os.path.join(food, n + '.jpg'), 'rb') as f: (d / f'DSC_{n}.jpg').write_bytes(f.read())
+    g.evaluate("window.READ=[];if(!window.OCR0){OCR0=ocr;ocr=(c,...a)=>{READ.push(c.width);return OCR0(c,...a)}}0"); api('scan/clear'); g.evaluate("api('scan/start',{roots:%s}).then(()=>results())" % json.dumps([str(d)]))
+    g.wait_for_selector('.fr:has-text("Scan0001"), .fr:has-text("Fig Bars")', timeout=40000); g.wait_for_function("!document.querySelector('#rdn')", timeout=30000)
+    F1 = api('scan')['found']; assert len(F1) == 6 and all(f.get('read') for f in F1) and sum(not f.get('quiet') for f in F1) == 1 and g.evaluate('READ.length') <= 2 and g.locator('.fr').count() == 1
+    assert [i['item'] for i in next(f for f in F1 if not f.get('quiet'))['recipe']['ingredients']][:3] == ['heavy cream', 'sugar', 'eggs']
