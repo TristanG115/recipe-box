@@ -104,7 +104,7 @@ function write(){view='write';const r=cur,src=r.original,on=k=>shows(k,r);
   ${on('intro')?`<label class="f" style="margin-top:16px">Notes at the start<textarea data-f="intro" dir="auto" rows="2">${esc(r.intro)}</textarea></label>`:''}
   ${on('pics')?'<div id="pix"></div>':''}
   <div class="cols"><section id="isec"><div class="ih"><span></span><span>Amount</span><span>Measure</span><span>Item</span></div><div id="ings"></div><button id="ai">Add an item</button></section>
-  <section id="ssec"><div class="sh">Directions</div><div id="steps"></div><button id="as">Add a step</button><p class="hint" id="miss" style="margin-top:14px"></p></section></div>
+  <section id="ssec"><div class="sh">Directions</div><div id="cuts"></div><div id="steps"></div><button id="as">Add a step</button><p class="hint" id="miss" style="margin-top:14px"></p></section></div>
   ${on('notes')?`<label class="f" style="margin-top:22px">Notes at the end<textarea data-f="notes" dir="auto" rows="2">${esc(r.notes)}</textarea></label>`:''}${on('nutrition')?`<label class="f" style="margin-top:16px">Nutrition<textarea data-f="nutrition" rows="2">${esc(r.nutrition)}</textarea></label>`:''}
   ${on('cal')?'<div id="calb"></div>':''}<div id="hist"></div></div>
 </div>
@@ -131,7 +131,10 @@ function write(){view='write';const r=cur,src=r.original,on=k=>shows(k,r);
     $$('#steps textarea').forEach(grow);if(focus!=null)$(`.step[data-n="${focus}"] textarea`)?.focus();uses()};
   function uses(){const ph=phrases(r.ingredients),used=new Set,no={};let every=false,c=0;r.ingredients.forEach((x,n)=>{if((x.item||x.amount)&&!isHead(x))no[n]=++c});$$('.ing .num').forEach((e,n)=>e.textContent=no[n]||'');
     $$('.step').forEach((e,n)=>{const t=r.steps[n]||'',s=[...new Set(find(t,ph).map(h=>h.n))];s.forEach(x=>used.add(x));if(usesAll(t))every=true;$('.uses',e).innerHTML=s.length?'Uses '+s.map(x=>esc(nameOf(r.ingredients[x]))+`<sub>${no[x]}</sub>`).join(', '):''});
-    calSoon();const m=r.ingredients.filter((x,n)=>x.item&&!isHead(x)&&!used.has(n));$('#miss').textContent=!every&&m.length&&!Lang.foreign(r)&&r.steps.some(s=>s.trim())?'Not mentioned in the directions: '+m.map(nameOf).join(', '):''}
+    cuts();calSoon();const m=r.ingredients.filter((x,n)=>x.item&&!isHead(x)&&!used.has(n));$('#miss').textContent=!every&&m.length&&!Lang.foreign(r)&&r.steps.some(s=>s.trim())?'Not mentioned in the directions: '+m.map(nameOf).join(', '):''}
+  // a recipe that was saved with everything in one step. Nothing changes until someone asks for it
+  function cuts(){const e=$('#cuts');if(!e)return;const t=Txt.clear({steps:r.steps,notes:r.notes}),can=t.steps.length>r.steps.length;if(can===!!e.firstChild)return;if(!can){e.innerHTML='';return}
+    e.innerHTML='<div class="note"><p>One of these steps is very long.</p><button>Split it into shorter steps</button></div>';$('button',e).onclick=()=>{const was={steps:[...r.steps],notes:r.notes},y=scrollY,t=Txt.clear({steps:r.steps,notes:r.notes}),put=x=>{Object.assign(r,x);touch();if(view==='write'&&cur===r){write();scrollTo(0,y)}};put(t);toast(t.notes!==(was.notes||'')?'Split into shorter steps. The note is now under Notes at the end.':'Split into shorter steps.','Undo',()=>put(was))}}
   const I=$('#ings'),S=$('#steps'),at=e=>+e.target.closest('[data-n]').dataset.n;
   I.oninput=e=>{const n=at(e),c=e.target.dataset.c;if(c==='unit'&&e.target.value==='+'){const p=document.createElement('input');p.placeholder='Measure';p.dataset.c='unit';e.target.replaceWith(p);p.focus();return}r.ingredients[n][c]=e.target.value.replace(/\s*\n\s*/g,' ');if(c==='item')grow(e.target);uses();touch()};
   // typing "2 cups flour" in the item box fills in all three boxes
@@ -209,14 +212,16 @@ function page(){view='page';const r=cur,k=r.look;
 
 /* ---- typed words in a picture (built in, offline) ---- */
 function turn(c,d=90){const o=document.createElement('canvas'),q=d%180;o.width=q?c.height:c.width;o.height=q?c.width:c.height;const x=o.getContext('2d');x.translate(o.width/2,o.height/2);x.rotate(d*Math.PI/180);x.drawImage(c,-c.width/2,-c.height/2);return o}
-async function ocr(cv,prog){
+/* starting a reader takes a while, so a computer keeps it for the next picture. A phone needs the memory back at once. */
+const READERS=[];
+async function ocr(cv,prog,turns=true){
   if(!window.Tesseract)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/tesseract.min.js';s.onload=ok;s.onerror=()=>no(Error('The picture reader is missing from the vendor folder.'));document.head.append(s)});
-  const b=location.origin+(ONWEB?'/app/vendor/':'/vendor/'),w=await Tesseract.createWorker('eng',1,{workerPath:b+'worker.min.js',corePath:ONWEB?b+'tesseract-core-simd-lstm.wasm.js':b,langPath:b,cacheMethod:'none',workerBlobURL:false,logger:m=>m.status==='recognizing text'&&prog(m.progress)});
+  const b=location.origin+(ONWEB?'/app/vendor/':'/vendor/'),w=READERS.pop()||await Tesseract.createWorker('eng',1,{workerPath:b+'worker.min.js',corePath:ONWEB?b+'tesseract-core-simd-lstm.wasm.js':b,langPath:b,cacheMethod:'none',workerBlobURL:false,logger:m=>m.status==='recognizing text'&&w?.prog?.(m.progress)});let fine=false;w.prog=prog;clearTimeout(w.rest);
   try{await w.setParameters({tessedit_pageseg_mode:'3'});const go=async c=>{const{data}=await w.recognize(c,{},{text:true,blocks:true});const ls=(data.blocks||[]).flatMap(x=>x.paragraphs).flatMap(x=>x.lines);
       const good=ls.flatMap(l=>l.words).filter(x=>x.confidence>75&&/^[a-z]{3,}/i.test(x.text)).length;return{text:data.text,ls,good,cv:c}};
-    let best=await go(cv);if(best.good<15)for(const d of[270,90,180]){const t=await go(turn(cv,d));if(t.good>best.good*1.5+3)best=t;if(best.good>25)break}
-    const h=best.ls.filter(l=>l.confidence>60&&/[a-z]{3}/i.test(l.text)&&l.text.trim().length<45),hs=l=>{const q=l.words.map(x=>x.bbox.y1-x.bbox.y0).sort((a,b)=>a-b);return q[q.length>>1]||0},med=h.map(hs).sort((a,b)=>a-b)[h.length>>1]||0,top=h.sort((a,b)=>hs(b)-hs(a))[0];
-    return{ls:best.ls,text:best.text.replace(/^(\d)(\d\/[2348])(?=\s)/gm,'$1 $2'),title:top&&hs(top)>med*1.25?top.text.trim():'',cv:best.cv}}finally{await w.terminate()}}
+    let best=await go(cv);if(turns&&best.good<15)for(const d of[270,90,180]){const t=await go(turn(cv,d));if(t.good>best.good*1.5+3)best=t;if(best.good>25)break}
+    const h=best.ls.filter(l=>l.confidence>60&&/[a-z]{3}/i.test(l.text)&&l.text.trim().length<45),hs=l=>{const q=l.words.map(x=>x.bbox.y1-x.bbox.y0).sort((a,b)=>a-b);return q[q.length>>1]||0},med=h.map(hs).sort((a,b)=>a-b)[h.length>>1]||0,top=h.sort((a,b)=>hs(b)-hs(a))[0];fine=true;
+    return{ls:best.ls,text:best.text.replace(/^(\d)(\d\/[2348])(?=\s)/gm,'$1 $2'),title:top&&hs(top)>med*1.25?top.text.trim():'',cv:best.cv}}finally{if(fine&&!ONWEB){READERS.push(w);w.rest=setTimeout(()=>{const i=READERS.indexOf(w);if(i>=0){READERS.splice(i,1);w.terminate()}},20000)}else await w.terminate()}}
 
 /* ---- find old recipes ---- */
 const fileName=f=>/^ingred\.rpw?$/i.test(f.file)?'From The Recipe Processor':'File: '+esc(f.file);
@@ -275,11 +280,15 @@ function results(){view='find';looking={running:true,n:0};lookNow();const got=[]
     const box=$('.ppage');if(unread(f)||!f.recipe){if($('#pa'))$('#pa').disabled=true;try{await readFound(f)}catch(e){toast(e.message)}if(!box.isConnected)return;f.recipe||={...BLANK(),title:f.title};if($('#pa'))$('#pa').disabled=false;$('.pbar .ft',P).textContent=f.title}
     f.looked=true;await sideBySide(box,f,{locked:!can,changed:(r,dated)=>{fixed=r;f.dated=dated},page:(b,r)=>{const show=ready(tidyUp(structuredClone(r))),S=sheets(show,show.look,false),w=Math.min(b.clientWidth-30,760),z=w/(S.w*96);b.innerHTML=S.sheets.map(h=>`<div class="holder" style="width:${S.w*96*z}px;height:${S.h*96*z}px">${h}</div>`).join('');$$('.holder>div',b).forEach(e=>e.style.transform=`scale(${z})`)}})}
   /* the words in pictures are read one after the other. What was not in a folder with recipes only shows up when it turns out to be one. */
-  async function readAll(){const no=new Set;for(;;){const L=got.filter(f=>unread(f)&&!no.has(f)&&(!f.quiet||!st.running)),f=L.find(f=>!f.quiet)||L[0];if(!mine.isConnected)return;if(!f){$('#rdn')?.remove();if(st.running){await new Promise(r=>setTimeout(r,700));continue}return}
-    let e=$('#rdn');if(!e){e=document.createElement('p');e.id='rdn';e.className='hint';mine.before(e)}e.textContent=`Reading the words in pictures and scans: ${L.length} left. You can start with the others.`;
-    const hid=f.quiet;no.add(f);try{await readFound(f)}catch(e){}if(!mine.isConnected)return;const x=await api('scan',{since:got.length});got.push(...x.found);if(f.status===tab){const o=$(`#rc [data-id="${f.id}"]`);if(o)o.outerHTML=row(f);else if(hid&&!f.quiet){$('.empty',mine)?.remove();mine.insertAdjacentHTML('beforeend',row(f))}for(const y of x.found)if(!y.quiet)mine.insertAdjacentHTML('beforeend',row(y))}status();tabsNow()}}
+  async function readAll(){const no=new Set,wait=()=>new Promise(r=>setTimeout(r,500));let now=0;
+    // as many at the same time as this computer has room for, but one while the search itself needs it
+    const many=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)>>1,(navigator.deviceMemory||4)>>1));
+    const one=async k=>{for(;;){if(!mine.isConnected)return;if(k&&st.running){await wait();continue}const L=got.filter(f=>unread(f)&&!no.has(f)&&(!f.quiet||!st.running)),f=L.find(f=>!f.quiet)||L[0];if(!f){if(st.running||now){await wait();continue}$('#rdn')?.remove();return}
+      let e=$('#rdn');if(!e){e=document.createElement('p');e.id='rdn';e.className='hint';mine.before(e)}e.textContent=`Reading the words in pictures and scans: ${L.length+now} left. You can start with the others.`;
+      const hid=f.quiet;no.add(f);now++;try{await readFound(f)}catch(e){}finally{now--}if(!mine.isConnected)return;if(hid&&f.quiet)continue;const x=await api('scan',{since:got.length}),more=x.found.filter(f=>f.id>=got.length);got.push(...more);if(f.status===tab){const o=$(`#rc [data-id="${f.id}"]`);if(o)o.outerHTML=row(f);else if(hid&&!f.quiet){$('.empty',mine)?.remove();mine.insertAdjacentHTML('beforeend',row(f))}}for(const y of more)if(!y.quiet&&y.status===tab)mine.insertAdjacentHTML('beforeend',row(y));status();tabsNow()}};
+    await Promise.all(Array.from({length:many},(_,k)=>one(k)))}
   const mine=$('#rc');(async function poll(){if(!mine.isConnected)return;try{st=await api('scan',{since:got.length})}catch(e){return toast(e.message)}if(!mine.isConnected)return;
-    const add=st.found.filter(f=>f.status===tab&&!f.quiet);got.push(...st.found);status();tabsNow();if(add.length){$('.empty',mine)?.remove();mine.insertAdjacentHTML('beforeend',add.map(row).join(''))}else if(!of(tab).length)mine.innerHTML=empty();
+    const now=st.found.filter(f=>f.id>=got.length),add=now.filter(f=>f.status===tab&&!f.quiet);got.push(...now);status();tabsNow();if(add.length){$('.empty',mine)?.remove();mine.insertAdjacentHTML('beforeend',add.map(row).join(''))}else if(!of(tab).length)mine.innerHTML=empty();
     if(!mine.reads){mine.reads=1;readAll()}if(st.running||got.length<st.total)setTimeout(poll,got.length<st.total?30:900)})()}
 
 /* ---- website ---- */

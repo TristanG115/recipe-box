@@ -2,6 +2,7 @@
 import io, os, re, sys, threading, hashlib, json, time, shutil, zipfile
 from datetime import datetime
 import rparser as P, readers as R, oldprogram as O, who as W, pages as G, unpack as U
+from steps import clear
 
 PROGRAM = {'.mxp','.mx2','.mz2','.mmf','.exp'}                   # recipe exports we can read
 LOCKED = {'.mcf':'MasterCook cookbook','.mc2':'MasterCook cookbook','.lcb':'Living Cookbook file','.rar':'Packed recipes','.7z':'Packed recipes','.heic':'Picture from an iPhone','.mdb':'Database with recipes','.accdb':'Database with recipes'}
@@ -62,6 +63,41 @@ HOMES = {'users', 'documents and settings'}
 # what one file of each kind costs in seconds, until this computer has shown what it really is
 COST = {'.pdf': .4, '.zip': .2, '.htm': .02, '.html': .02, '.md': .005, '.csv': .005}
 
+# ---- a big search is shared by several processes, because Python only thinks on one core at a time
+def memory():
+    """How much is free, in MB."""
+    if sys.platform != 'win32':
+        try: return os.sysconf('SC_AVPHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') >> 20
+        except (ValueError, OSError, AttributeError): return 1000
+    import ctypes
+    class M(ctypes.Structure): _fields_ = [('n', ctypes.c_ulong), ('load', ctypes.c_ulong), *((x, ctypes.c_ulonglong) for x in 'total free pt pf vt vf ve'.split())]
+    m = M(); m.n = ctypes.sizeof(m); return m.free >> 20 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else 1000
+def helpers(n, secs):
+    """How many processes read n files that take about secs seconds. One core stays free for the person at the computer."""
+    cores = os.cpu_count() or 1
+    if n < 200 or secs < 4 or cores < 2: return 0
+    k = min(8, max(2, cores - 1), memory() // 300); return k if k > 1 else 0
+_halt = None
+def _begin(halt):
+    """The start of a helper. It works in the background, and goes when Recipe Box goes."""
+    global _halt; _halt = halt; import multiprocessing as M
+    if sys.platform == 'win32':
+        import ctypes; k = ctypes.windll.kernel32; k.GetCurrentProcess.restype = ctypes.c_void_p; k.SetPriorityClass(ctypes.c_void_p(k.GetCurrentProcess()), 0x4000)
+    else: os.nice(5)
+    boss = M.parent_process(); boss and threading.Thread(target=lambda: (boss.join(), os._exit(0)), daemon=True).start()
+def crewed(n):
+    import multiprocessing as M; from concurrent.futures import ProcessPoolExecutor
+    c = M.get_context('spawn'); halt = c.Event(); x = ProcessPoolExecutor(n, c, _begin, (halt,)); x.halt = halt; return x
+def _part(L):
+    """Reads some files in a helper. What it finds is only written down here. Recipe Box itself decides what is new."""
+    def one(t):
+        a = time.perf_counter(); s = Scan.saved([]); s.stop = _halt.is_set(); out = []; s.add = lambda h, late=None, twin=None, **k: out.append((h, late, twin, k))
+        if os.environ.get('RECIPEBOX_TEST_CRASH', '?') in t[0]: os._exit(3)
+        if not s.stop: s.one(*t)
+        return out, s.unreadable, t[1], time.perf_counter() - a
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as T: return list(T.map(one, L))      # while one waits for the disk, another one reads
+
 class Scan:
     """First makes a list of every file, which takes seconds, and then reads the ones that could hold a recipe. So it knows how much is left."""
     def __init__(s, roots, own, known=(), rejected=(), keep=None):
@@ -69,7 +105,7 @@ class Scan:
         s.seen = set(known); s.had = set(known); s.no = set(rejected); s.keep = keep
         threading.Thread(target=s.run, daemon=True).start()
     def clear(s):
-        s.files = s.unreadable = s.already = s.listed = s.todo = 0; s.where = ''; s.found = []; s.closed = []; s.step = 'list'; s.part = 0.; s.lock = threading.RLock(); s.kinds = {}; s.busy = 1; s.drives = {}; s.seen = set(); s.had = set(); s.no = set(); s.late = {}; s.twins = set(); s.want = s.hit = None; s.shy = 0
+        s.files = s.unreadable = s.already = s.listed = s.todo = 0; s.where = ''; s.found = []; s.closed = []; s.step = 'list'; s.part = 0.; s.lock = threading.RLock(); s.kinds = {}; s.busy = 1; s.drives = {}; s.seen = set(); s.had = set(); s.no = set(); s.late = {}; s.twins = set(); s.want = s.hit = None; s.shy = {}; s.crew = 0
     @classmethod
     def saved(c, found):                                   # a list left over from last time
         s = c.__new__(c); s.clear(); s.stop = True; s.running = False; s.found = found; s.part = 1.; s.seen = {f['hash'] for f in found}
@@ -94,8 +130,10 @@ class Scan:
         with s.lock:
             if h in s.had and late: s.late[h] = {**late, **s.late.get(h, {})}
             if h in s.seen or twin and twin in s.twins: s.already += 1; return
-            if k.get('quiet') and s.shy >= SHY: return
-            s.shy += bool(k.get('quiet')); s.seen.add(h); s.twins.add(twin); n = k.get('inner'); file = os.path.basename(k['path']) or k['path']
+            if k.get('quiet'):                             # a folder full of photos of dinner does not push out the scans
+                g = os.path.basename(k.get('inner') or k['path']); w = os.path.splitext(g)[1].lower() in PICS and not _SCANNED.match(g); s.shy[w] = s.shy.get(w, 0) + 1
+                if s.shy[w] > SHY: return
+            s.seen.add(h); s.twins.add(twin); n = k.get('inner'); file = os.path.basename(k['path']) or k['path']
             k.update(id=len(s.found), hash=h, status='rejected' if h in s.no else 'new', file=f'{n.rsplit("/", 1)[-1]} in {file}' if n else file, folder=os.path.dirname(k['path'])); s.found.append(k); return k
     def bad(s):
         with s.lock: s.unreadable += 1
@@ -113,6 +151,8 @@ class Scan:
                 for t in todo: k = s.kinds.setdefault(t[2], [0, 0, 0., COST.get(t[2], .01)]); k[1] += 1
                 s.todo = len(todo); s.busy = 16      # most of the time goes to waiting until Windows has checked a file for viruses
                 s.step = 'read'
+            secs = sum((k[1] * k[3] for k in s.kinds.values())); n = helpers(len(todo), secs)
+            if n: todo = s.share(todo, n)
             it = iter(todo); turn = threading.Lock()
             def work():
                 while not s.stop:
@@ -124,6 +164,40 @@ class Scan:
         finally:
             if s.keep and not (s.stop and not s.found): s.keep(s.found)
             s.running = False
+    def share(s, todo, n):
+        """Lets n processes read the files. Gives back what they did not get to, when they cannot be used here."""
+        from concurrent.futures import wait, FIRST_COMPLETED; from concurrent.futures.process import BrokenProcessPool
+        try:
+            x = crewed(n); x.submit(_part, []).result(60)
+        except Exception: return todo
+        s.crew = n; was = s.busy; s.busy = n * 4; size = 8; at = 0; alone = []; lone = False; out = {}
+        try:
+            while not s.stop and (at < len(todo) or alone or out):
+                lone = lone and bool(out)                  # nothing else is read beside a file that may be the one that crashes
+                while (alone or at < len(todo)) and not lone and len(out) < (1 if alone else n * 2):
+                    if alone: L = [alone.pop()]; lone = True
+                    else: L = todo[at:at + size]; at += size
+                    s.where = L[0][1]
+                    try: out[x.submit(_part, [t[1:] for t in L])] = L
+                    except BrokenProcessPool:              # one crashed just now. These were not started
+                        alone += L; lone = bool(out)
+                        if not out: x.shutdown(False); x = crewed(n)
+                        break
+                for f in wait(out, .1, FIRST_COMPLETED)[0]:
+                    L = out.pop(f)
+                    try: got = f.result()
+                    except BrokenProcessPool:              # one of these files is too much for a helper. Each gets another try, by itself
+                        L = [L, *out.values()]; out.clear(); x.shutdown(False)
+                        if len(L) == 1 and len(L[0]) == 1: s.bad(); s.files += 1
+                        else: alone += [t for l in L for t in l]
+                        x = crewed(n); break
+                    for t, (add, bad, ext, secs) in zip(L, got):
+                        for h, late, twin, k in add: s.add(h, late, twin, **k)
+                        with s.lock: s.unreadable += bad; s.files += 1; k = s.kinds[ext]; k[0] += 1; k[2] += secs
+            return []
+        except Exception:                                  # no more helpers. The rest is read the usual way
+            s.crew = 0; s.busy = was; return [t for l in out.values() for t in l] + alone + todo[at:]
+        finally: x.halt.set(); x.shutdown(False, cancel_futures=True)
     def each(s, jobs):
         T = [threading.Thread(target=j, daemon=True) for j in jobs]
         for t in T: t.start()
@@ -167,6 +241,7 @@ class Scan:
         for f, e in files.items():
             ext = os.path.splitext(f)[1].lower()
             if ext in SPARE and os.path.splitext(f[:-len(ext)])[1].lower() in DOCS | U.MORE: ext = os.path.splitext(f[:-len(ext)])[1].lower()      # cake.doc.bak
+            elif ext in SPARE and re.search(r'\.[a-z]\w\w+$', f[:-len(ext)].lower()) and os.path.splitext(f[:-len(ext)])[1].lower() in U.NEVER: continue
             known = ext in PROGRAM or ext in DOCS or ext in PICS or ext in LOCKED or ext == '.zip' or ext in U.MORE
             if not known and (ext in U.NEVER or inprog): continue
             p = os.path.join(d, f); l = p.lower(); clue = any(c in l for c in CLUE)
@@ -205,7 +280,7 @@ class Scan:
             if s.want:
                 if s.want == hashlib.md5(was.encode('utf-8', 'replace')).hexdigest() and not s.hit: s.hit = {'text': raw or text, 'lines': None if raw else at, 'title': r['title'], 'more': len(got) - 1}
                 continue
-            dated = bool(date and not r.get('made'))
+            clear(r); dated = bool(date and not r.get('made'))
             if dated: r['made'] = date
             s.typed(r, inner or p); s.add(was, {x: r[x] for x in ('author', 'made') if r.get(x)}, type='recipe', title=r['title'], path=p, recipe=r, sure=sure, dated=dated, **({'inner': inner} if inner else {}), **k)
     def typed(s, r, p):

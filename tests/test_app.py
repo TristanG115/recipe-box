@@ -22,7 +22,8 @@ def test_fetching_a_page(site):
     u, page = W.fetch(site + '/r'); assert u.endswith('/r') and page == '<h1>café</h1>' and app.api('web/page', {'url': site + '/r'})['html'] == page
     with pytest.raises(ValueError, match='would not let'): W.fetch(site + '/blocked')
     with pytest.raises(ValueError, match='web address'): W.fetch('apple pie')
-    assert W.says('https://www.instagram.com/reel/x/')['User-Agent'].startswith('RecipeBox/') and W.says('https://www.threads.com/@a/post/b')['User-Agent'].startswith('RecipeBox/') and all(W.says(u)['User-Agent'] == W.UA for u in ('https://example.com/instagram.com/', 'https://instagram.com.evil.example/'))
+    first = lambda u: W.names(u)[0]['User-Agent']; meta = ('https://www.instagram.com/reel/x/', 'https://www.threads.com/@a/post/b', 'https://www.facebook.com/share/r/x/', 'https://m.facebook.com/a')
+    assert all('RecipeBox/' in h['User-Agent'] and 'Chrome' not in h['User-Agent'] for u in meta for h in W.names(u)) and all(first(u) == W.UA and len(W.names(u)) == 3 for u in ('https://example.com/facebook.com/', 'https://instagram.com.evil.example/'))
 
 def test_a_readable_copy_in_another_language():
     """It runs the right way, and a foreign measure does not get an s."""
@@ -205,3 +206,16 @@ def test_nutrition_on_this_computer(monkeypatch):
     monkeypatch.setattr(Y, 'call', call); q = {'foods': [{'q': 'ham', 'kcal': 100}, {'q': 'moon', 'kcal': 0.0}, {'q': 'late', 'kcal': 5}]}
     d = app.api('nutrition', q); assert d['facts'] == {'ham|100': {'name': 'ham', 'n': {'203': 1}}, 'moon|0': None}; app.api('nutrition', q); assert calls == [('/v2/open/nutrition', ['ham', 'moon', 'late']), ('/v2/open/nutrition', ['late'])]
     app.option(lookup=False); app.api('nutrition', {'foods': [{'q': 'new', 'kcal': 1}]}); app.option(lookup=True); assert len(calls) == 2
+
+def test_tries_its_own_name_where_a_browser_is_turned_away():
+    """Facebook answers a program that calls itself a browser with "bad request", and so do some websites with recipes."""
+    seen = []
+    class Picky(BaseHTTPRequestHandler):
+        def log_message(s, *a): pass
+        def do_GET(s): n = s.headers['User-Agent']; seen.append(n); ok = n.startswith('RecipeBox/') and s.path == '/short' or 'compatible; RecipeBox/' in n and s.path == '/own'; s.send_response(200 if ok else 404 if s.path == '/gone' else 403); s.end_headers(); s.wfile.write(b'ok' if ok else b'')
+    h = HTTPServer(('127.0.0.1', 0), Picky); threading.Thread(target=h.serve_forever, daemon=True).start(); u = f'http://127.0.0.1:{h.server_port}'
+    try:
+        assert W.fetch(u + '/own')[1] == 'ok' and len(seen) == 2; seen.clear(); assert W.fetch(u + '/short')[1] == 'ok' and len(seen) == 3; seen.clear()
+        with pytest.raises(ValueError, match='not found'): W.fetch(u + '/gone')
+        assert len(seen) == 1
+    finally: h.shutdown()

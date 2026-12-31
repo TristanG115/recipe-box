@@ -1,7 +1,7 @@
 """Clicks through the real screens in a real browser: Edge on Windows, Chrome elsewhere."""
 import json, os, re, subprocess, sys, time, urllib.request, pytest
 pw = pytest.importorskip('playwright.sync_api')
-HERE = os.path.dirname(os.path.abspath(__file__)); PORT = 8741; URL = f'http://127.0.0.1:{PORT}/'
+HERE = os.path.dirname(os.path.abspath(__file__)); PORT = int(os.environ.get('RECIPEBOX_TEST_PORT') or 8741); URL = f'http://127.0.0.1:{PORT}/'
 
 @pytest.fixture(scope='module')
 def page(tmp_path_factory):
@@ -256,3 +256,12 @@ def test_saying_thanks(page):
     g.fill('.title', 'Room for every size'); g.click('#tp'); g.wait_for_selector('.side [data-m=other]')
     assert g.evaluate("(()=>{const o=document.querySelector('.side [data-m=other]').getBoundingClientRect(),s=document.querySelector('.side .seg').getBoundingClientRect();return o.width>30&&o.right<=s.right+1&&s.right<=innerWidth})()")
     home(g)
+
+def test_long_directions_can_be_split(page):
+    """A recipe from before, with everything in one step. It is offered on its own page, done only when asked, and can be undone."""
+    from test_steps import CROCK, NOTE
+    g = page; g.evaluate("([a,b])=>{open({...fresh(),title:'Crock Cabbage',ingredients:[{amount:'5',unit:'pound',item:'cabbage'}],steps:['Mix.']});cur.steps=[a,b];write()}", [CROCK, NOTE])
+    g.wait_for_selector('#cuts button'); assert g.locator('.step').count() == 2 and 'very long' in g.inner_text('#cuts')
+    g.click('#cuts button'); g.wait_for_function('cur.steps.length>3'); assert g.locator('#cuts button').count() == 0 and g.evaluate("cur.steps.join(' ')") == CROCK and g.input_value('[data-f=notes]') == NOTE
+    g.click('#toast button'); g.wait_for_function('cur.steps.length===2'); assert g.evaluate('cur.steps') == [CROCK, NOTE] and not g.evaluate('cur.notes')
+    g.fill('.step[data-n="0"] textarea', 'Mix it.'); assert g.locator('#cuts button').count() == 0; g.wait_for_function("document.querySelector('#saved').textContent==='Saved'&&cur.id"); g.evaluate("api('delete',{id:cur.id})")

@@ -13,11 +13,13 @@ export function allowedPage(u, env = {}) {
   const h = x.hostname.toLowerCase();
   return /^https?:$/.test(x.protocol) && !x.username && !x.password && (!x.port || x.port === '80' || x.port === '443') && /\.[a-z][a-z0-9-]*$/.test(h) && !/(^|\.)(localhost|local|internal|intranet|lan|home|corp|test|invalid|example|onion|arpa)$/.test(h);
 }
+// it says what it is. Some websites only know one of these two ways to write that.
+const NAMES = ['Mozilla/5.0 (compatible; RecipeBox/1.9; +https://github.com/TristanG115/recipe-box)', 'RecipeBox/1.24'];
 export async function getPage(env, url) {
   let u = url;
   for (let n = 0; n < 6; n++) {
     if (!allowedPage(u, env)) return { status: 400, error: 'That does not look like a web address. Copy it from the top of the browser and try again.' };
-    let r; try { r = await fetch(u, { redirect: 'manual', headers: /^https:\/\/(?:[a-z0-9-]+\.)*(?:instagram\.com|threads\.(?:net|com))\//i.test(u) ? { 'User-Agent': 'RecipeBox/1.24', Accept: '*/*' } : { 'User-Agent': 'Mozilla/5.0 (compatible; RecipeBox/1.9; +https://github.com/TristanG115/recipe-box)', Accept: 'text/html,application/xhtml+xml,application/json;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' }, signal: AbortSignal.timeout(20000) }); } catch { return { status: 502, error: 'That page could not be opened. Check the address.' }; }
+    let r; try { for (const name of NAMES) { r = await fetch(u, { redirect: 'manual', headers: { 'User-Agent': name, Accept: 'text/html,application/xhtml+xml,application/json;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' }, signal: AbortSignal.timeout(20000) }); if (![400, 401, 403, 406].includes(r.status)) break; } } catch { return { status: 502, error: 'That page could not be opened. Check the address.' }; }
     if (r.status >= 300 && r.status < 400 && r.headers.get('Location')) { try { u = new URL(r.headers.get('Location'), u).href; } catch { u = ''; } continue; }
     if (r.status === 404 || r.status === 410) return { status: 404, error: 'That page was not found. Check the address.' };
     if (!r.ok) return { status: 502, error: 'That website would not let Recipe Box read the page.', blocked: true };
