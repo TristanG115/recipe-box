@@ -1,7 +1,7 @@
 """Clicks through the real screens in a real browser: Edge on Windows, Chrome elsewhere."""
 import json, os, re, subprocess, sys, time, urllib.request, pytest
 pw = pytest.importorskip('playwright.sync_api')
-HERE = os.path.dirname(os.path.abspath(__file__)); PORT = 8741; URL = f'http://127.0.0.1:{PORT}/'
+HERE = os.path.dirname(os.path.abspath(__file__)); PORT = int(os.environ.get('RECIPEBOX_TEST_PORT') or 8741); URL = f'http://127.0.0.1:{PORT}/'
 
 @pytest.fixture(scope='module')
 def page(tmp_path_factory):
