@@ -2,6 +2,16 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 2.0.0 - 2026-12-31
+- Recipe Box has a new look on the computer: your list of recipes stays on the left, with the ingredients and directions of the open recipe beside it.
+- You can change how it looks in Settings: recipes side by side or as picture cards, and the tabs along the top or down the left side.
+- Pressing a recipe opens it to read. Press Change to edit it.
+- Settings is short now: choose a group on the left, and its settings are in the middle.
+- If you do not use the shopping list or cookbooks, you can turn them off in Settings.
+- New versions install by themselves.
+- A recipe you just saved is always in the list right away.
+- On an iPhone, saving from the Share button is set up in a minute: get the ready-made shortcut and paste your address.
+
 ## 1.26.0 - 2026-12-30
 - Translate a recipe into 19 languages, or an old one into English. Open the recipe, press the three dots, then Translate. On a computer there is also a button beside the recipe while you write it.
 - Your first recipe is never changed. You see both, and can print the translation or save it as a recipe of its own.
