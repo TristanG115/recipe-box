@@ -339,3 +339,13 @@ def test_a_pin_that_someone_sent(read):
 
 def test_a_short_facebook_link_says_what_to_do(read):
     assert 'press Share, then Copy link' in read.page.evaluate(GO, ['https://fb.watch/abc/', {}])['error']
+
+def test_names_that_are_not_names(read):
+    # Instagram cuts a very long post off, so the closing mark is missing
+    u = 'https://www.instagram.com/reel/abc/'; r = read.page.evaluate(GO, [u, {u: '<meta property="og:description" content="5,871 likes, 37 comments - ann on March 1, 2026: &quot;' + SOUP + '">'}]); assert r['title'] == 'Tomato Soup'
+    u = 'https://www.youtube.com/watch?v=abcdefghijk'; page = lambda t, d: '<meta property="og:title" content="' + t + '">{"shortDescription":' + json.dumps(d) + '}'
+    r = read.page.evaluate(GO, [u, {u: page('Creamy Tomato Soup | Ann Cooks', 'Butter and flour for the pan\n' + SOUP.split('\n\n', 1)[1])}]); assert r['title'] == 'Creamy Tomato Soup'
+
+def test_an_advertisement_is_not_a_recipe(read):
+    shop = '<script type="application/ld+json">' + json.dumps({'@type': 'Recipe', 'name': 'Variety', 'recipeIngredient': ['70%', '(3125)', '20%', '(882)'], 'recipeInstructions': ['Buy it.']}) + '</script>'
+    u = 'https://www.youtube.com/watch?v=abcdefghijk'; r = read.page.evaluate(GO, [u, {u: '{"shortDescription":"Thanks to https://shop.example/variety-pack for the money. A nice video."}', 'https://shop.example/': shop}]); assert 'error' in r
