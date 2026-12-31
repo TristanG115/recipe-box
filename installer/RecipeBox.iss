@@ -41,6 +41,10 @@ Type: filesandordirs; Name: "{app}\_internal"
 ; version 1.1 added a second icon that opened a folder; there is now only one
 Type: files; Name: "{userdesktop}\My Recipes.lnk"
 
+[UninstallDelete]
+; what the window kept for itself. The recipes are somewhere else
+Type: filesandordirs; Name: "{localappdata}\Recipe Box\Window"
+
 [Files]
 Source: "..\dist\Recipe Box\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

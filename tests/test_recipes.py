@@ -43,3 +43,6 @@ def test_letter_is_not_a_recipe():
 
 def test_plural():
     assert [P.plural('cup', a) for a in ('1/2', '1', '2', '1 1/2')] == ['cup', 'cup', 'cups', 'cups'] and P.plural('pinch', '2') == 'pinches'
+def test_a_label_is_not_the_name_and_serves_0_says_nothing():
+    import rparser as P; r, = P.parse_any('Recipe Name: PIZZA CRUST\nCategory: MAIN DISH\nServes: 0\n\n2 Pack Dry yeast\n4 1/2 Cup Flour\n1 1/2 Cup Warm water\n\nMix water and yeast. Knead for 5 minutes.\n', '', True)
+    assert (r['title'], r['category'], r['servings']) == ('Pizza Crust', 'Main dish', '')

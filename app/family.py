@@ -51,7 +51,7 @@ def tidy_cook(c):
     return {'date': d if re.fullmatch(r'\d{4}-\d\d-\d\d', d) else '', 'stars': st if isinstance(st, int) and 0 <= st <= 5 else 0, 'note': _s(c.get('note'), 2000), 'ver': _s(c.get('ver'), 40), 'deleted': bool(c.get('deleted'))} | ({'pics': p} if p else {})
 def cook_mark(c): return mark({'title': json.dumps(tidy_cook(c), sort_keys=True)})
 
-BIN = threading.Lock()
+BIN = threading.Lock(); KEEP = threading.Lock()
 class Gone(ValueError): pass
 class Login(ValueError): pass
 class Same(ValueError): """Someone in the family already has that name. It may be this person, on another device."""
@@ -88,8 +88,9 @@ class Family:
             with open(s.path, encoding='utf-8') as f: s.box = json.load(f)
         except (OSError, ValueError): s.box = {'after': 0, 'cooks': 0, 'recipes': {}}
     def keep(s):
-        with open(s.path + '.tmp', 'w', encoding='utf-8') as f: json.dump(s.box, f, ensure_ascii=False)
-        os.replace(s.path + '.tmp', s.path)
+        with KEEP:                                         # a button and the work in the background can both end here at once
+            with open(s.path + '.tmp', 'w', encoding='utf-8') as f: json.dump(s.box, f, ensure_ascii=False)
+            os.replace(s.path + '.tmp', s.path)
     def ask(s, path, body=None, method=None, more=None):
         c = s.env.conf(s.id)
         if c.get('folder'): return Folder(c['folder'], c['member']).ask(path, body, method)

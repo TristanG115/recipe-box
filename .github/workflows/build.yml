@@ -72,7 +72,7 @@ jobs:
   windows:
     runs-on: windows-latest
     outputs: { version: '${{ steps.installer.outputs.version }}' }
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults: { run: { shell: pwsh } }
     steps:
       - uses: actions/checkout@v4
@@ -84,7 +84,9 @@ jobs:
       - name: Build the program
         run: |
           python installer/exe_details.py
-          pyinstaller --noconfirm --windowed --version-file details.txt --name "Recipe Box" --icon installer/icon.ico --paths app --add-data "app/web;web" --add-data "app/licenses;licenses" --add-data "LICENSE;licenses" --add-data "NOTICE;licenses" --add-data "app/foods.txt;." --add-data "CHANGELOG.md;." app/app.py
+          python installer/window_parts.py
+          if ($LASTEXITCODE) { exit 1 }
+          pyinstaller --noconfirm --windowed --version-file details.txt --name "Recipe Box" --icon installer/icon.ico --paths app --add-data "app/web;web" --add-data "app/webview2;webview2" --collect-all pythonnet --collect-all clr_loader --hidden-import clr --add-data "app/licenses;licenses" --add-data "LICENSE;licenses" --add-data "NOTICE;licenses" --add-data "app/foods.txt;." --add-data "CHANGELOG.md;." app/app.py
           if (-not (Test-Path 'dist\Recipe Box\_internal\pypdfium2_raw\pdfium.dll')) { throw 'The part that draws a PDF is missing' }
       - name: Build the installer
         id: installer
@@ -115,8 +117,24 @@ jobs:
           $opens = (Get-Item 'HKCU:\Software\Classes\recipebox\shell\open\command').GetValue('')
           if ($opens -ne "`"$exe`" `"%1`"") { throw "Invitation links open the wrong thing: $opens" }
           Get-Process 'Recipe Box' | Stop-Process -Force
+      - name: Make sure the window is its own
+        run: |
+          pip install pillow
+          New-Item -ItemType Directory shots | Out-Null
+          python tests/windows_window.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" shots
+      - name: Make sure a big search opens no other windows
+        run: python tests/windows_search.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" shots
       - name: Make sure it can update itself
         run: python tests/windows_update.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" dist\RecipeBoxSetup.exe
+      - name: Make sure older ones update to this one, and what people see then
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          foreach ($v in 'v2.0.2', 'v2.1.0') {
+            gh release download $v -p RecipeBoxSetup.exe -D $v
+            if ($LASTEXITCODE) { exit 1 }
+            python tests/windows_from_old.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" "$v\RecipeBoxSetup.exe" dist\RecipeBoxSetup.exe shots
+            if ($LASTEXITCODE) { exit 1 }
+          }
       - name: Make sure the last release updates to this one, and every recipe is still there
         env: { GH_TOKEN: '${{ github.token }}', RECIPEBOX_NOWINDOW: '1' }
         run: |
@@ -139,6 +157,9 @@ jobs:
           python tests/windows_store.py
       - uses: actions/upload-artifact@v4
         with: { name: RecipeBoxStore, path: dist/RecipeBoxStore.msix }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Pictures of the window, path: shots, if-no-files-found: ignore }
   publish:
     needs: [linux, firefox, windows-tests, windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
