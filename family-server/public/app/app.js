@@ -294,7 +294,6 @@ async function fromWords(t,web='',seen=''){web=web||(t.match(/https?:\/\/\S+/)||
 const webGet=guard(async(text,leads='')=>{if(!text.trim())return toast('Paste a link first.');let url=text.match(/https?:\/\/[^\s<>"]+/i)?.[0]||text.trim();
   // the words of the post came along with the link, so there is nothing to fetch
   const more=text.replace(url,'').trim();if(more.length>80&&Post.read(more,{web:url}))return fromWords(more,url);
-  if(ONWEB&&homeFam()&&/^https?:/i.test(url)&&BLOCKS.test(Post.appOf(url)))return sendHome(url);
   if(!navigator.onLine&&/^https?:\/\/[^/\s]+\.[^/\s]+/i.test(url))return keepLink(url);
   if(!$('#ww'))webView();$('#wu').value=url;$('#wg').disabled=true;$('#ww').innerHTML='<p>Getting the recipe…</p><progress></progress>';
   try{const r=await Post.open(url);if(view!=='website')return;if(r.post){r.original=r.post;delete r.post}Txt.sortType(r,TYPES);use(Post.plain(r));touch();r.unsure||isPhone()?write():page();toast(r.unsure||isPhone()?'Here it is. Look it over, then save.':'Here it is. Choose Back to writing to change anything.')}

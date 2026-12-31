@@ -7,8 +7,8 @@ HELP = ' You can still copy the words from the page and use "paste a whole recip
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Safari/537.36'
 
 def says(url):
-    """Instagram shows a post to a program that says what it is, and asks one that calls itself a browser to sign in."""
-    if re.match(r'(?i)https?://(?:[a-z0-9-]+\.)*instagram\.com[/?#]', url): return {'User-Agent': 'RecipeBox/' + VERSION, 'Accept': '*/*'}
+    """Instagram and Threads show a post to a program that says what it is, and ask one that calls itself a browser to sign in."""
+    if re.match(r'(?i)https?://(?:[a-z0-9-]+\.)*(?:instagram\.com|threads\.(?:net|com))[/?#]', url): return {'User-Agent': 'RecipeBox/' + VERSION, 'Accept': '*/*'}
     return {'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9', 'Accept-Encoding': 'gzip, deflate'}
 
 def fetch(url):

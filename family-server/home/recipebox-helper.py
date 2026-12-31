@@ -19,8 +19,8 @@ VERSION = '2'
 APPS = ('instagram.com', 'threads.net', 'threads.com', 'facebook.com', 'fb.watch', 'tiktok.com', 'pinterest.com', 'pin.it', 'youtube.com', 'youtu.be', 'lemon8-app.com')
 UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Safari/537.36'
 def says(url):
-    """Instagram shows a post to a program that says what it is, and asks one that calls itself a browser to sign in."""
-    if re.match(r'(?i)https?://(?:[a-z0-9-]+\.)*instagram\.com[/?#]', url): return {'User-Agent': 'RecipeBox/1.24', 'Accept': '*/*'}
+    """Instagram and Threads show a post to a program that says what it is, and ask one that calls itself a browser to sign in."""
+    if re.match(r'(?i)https?://(?:[a-z0-9-]+\.)*(?:instagram\.com|threads\.(?:net|com))[/?#]', url): return {'User-Agent': 'RecipeBox/1.24', 'Accept': '*/*'}
     return {'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9', 'Accept-Encoding': 'gzip'}
 PLACE = os.environ.get('STATE_DIRECTORY') or os.path.expanduser('~/.recipebox-helper'); UNIT = '/etc/systemd/system/recipebox-helper.service'; PROGRAM = '/opt/recipebox-helper/recipebox-helper.py'
 TEST = os.environ.get('RECIPEBOX_TEST_APP', '')                # a stand-in for the apps, only used by the tests
@@ -141,11 +141,11 @@ def install(host):
     if not ok: sys.exit('It was set up, but it is not running. See why with: journalctl -u recipebox-helper -n 30')
     print('It is running, and starts by itself with this computer.'); tell(c)
 TRY = ('https://www.instagram.com/reel/DTA203ZEcq4/', 'https://www.facebook.com/natashaskitchen/videos/juicy-roast-chicken-how-to-bake-a-whole-chicken/419406425831840/', 'https://www.threads.com/@lindseyvonn/post/DC18Mg8vVY3',
-    'https://www.youtube.com/watch?v=6iFTwmZGKIw', 'https://www.tiktok.com/oembed?url=https://www.tiktok.com/@allrecipes/video/7625383623671155982', 'https://www.pinterest.com/pin/470555861091278302/')
+    'https://www.youtube.com/watch?v=6iFTwmZGKIw', 'https://www.tiktok.com/@allrecipes/video/7625383623671155982', 'https://www.pinterest.com/pin/470555861091278302/')
 def test_all():
     for u in TRY:
-        r = fetch(u); t = gzip.decompress(base64.b64decode(r['page'])).decode() if 'page' in r else ''; m = re.search(r'"shortDescription":"(.+?)"|(?i:og:description"[^>]*?content=")([^"]+)|"title":"([^"]+)', t)
-        print(('Yes  ' if m else 'No   ') + re.sub(r'^(www\.)|\.com$', '', urllib.parse.urlsplit(u).hostname).capitalize().ljust(11) + (html.unescape(next(x for x in m.groups() if x))[:70].replace('\n', ' ') if m else r.get('why') or 'It opened, but without the words of the post.'), flush=True)
+        r = fetch(u); t = gzip.decompress(base64.b64decode(r['page'])).decode() if 'page' in r else ''; m = re.search(r'"shortDescription":"((?:[^"\\]|\\.)+)' if 'youtube' in u else r'(?s)"itemStruct".*?"desc":"((?:[^"\\]|\\.)+)' if 'tiktok' in u else r'(?i)og:description"[^>]*?content="([^"]+)', t)
+        print(('Yes  ' if m else 'No   ') + re.sub(r'^(www\.)|\.com$', '', urllib.parse.urlsplit(u).hostname).capitalize().ljust(11) + (html.unescape(m[1])[:70].replace('\n', ' ') if m else r.get('why') or 'It opened, but without the words of the post.'), flush=True)
 def test(url):
     r = fetch(url)
     if 'page' not in r: sys.exit('No. ' + r['why'])

@@ -46,11 +46,15 @@ def ready(fa):
         time.sleep(.25)
     pytest.fail('the helper did not start')
 
+def shut(g):
+    """Instagram does not show the server anything, so the link goes to the helper."""
+    g.evaluate("window.apiR=api;api=async(p,q)=>{if(p==='web/page'&&/instagram/.test(q.url))throw Error('That page did not open.');return apiR(p,q)};0")
+
 def test_the_recipe_fills_itself_in(iphone, two, host, helper):
     a, b, fa, fb = two; g = iphone; url = 'https://www.instagram.com/reel/DTA203ZEcq4/?igsh=abc'
     assert not fa.ask('/v2/me')['home']
     with pytest.raises(ValueError): fa.ask('/v2/home', {'url': url})                                           # no helper yet
-    helper(); ready(fa); g.evaluate('syncNow().then(()=>home())'); until(g, "homeAwake()")
+    shut(g); helper(); ready(fa); g.evaluate('syncNow().then(()=>home())'); until(g, "homeAwake()")
     g.evaluate('u=>navigator.clipboard.writeText(u)', url); g.click('#add'); g.click('[data-way=copied]'); g.wait_for_selector('.r:has-text("Recipe from Instagram")')
     g.wait_for_selector('.r:has-text("Banana Bread")', timeout=25000); assert not g.locator('.r:has-text("Recipe from Instagram")').count()
     g.click('.r:has-text("Banana Bread") .n'); t = g.inner_text('.read'); assert '3 ripe bananas' in t and '1 1/2 cups' in t and 'Bake at 350' in t and 'likes' not in t and g.get_attribute('.src a', 'href').startswith('https://www.instagram.com/reel/DTA203ZEcq4')
@@ -103,7 +107,7 @@ def test_only_the_key_of_the_server_makes_a_helper(two, host, helper, tmp_path):
 def test_a_link_waits_until_the_server_can_be_reached(iphone, two, host, helper):
     """Without a signal, or while the helper is off, the link is saved, it says so, and the recipe comes later."""
     fa = two[2]; g = iphone; shot = lambda n: os.environ.get('SHOTS') and (g.wait_for_timeout(300), g.screenshot(path=f"{os.environ['SHOTS']}/{n}.png")); rows = lambda t: g.locator(f'.r:has-text("{t}")').count()
-    helper(); ready(fa); g.evaluate('syncNow().then(()=>home())'); until(g, 'homeAwake()'); g.evaluate('webView()'); g.wait_for_selector('.lst.on >> text=Connected'); shot('link-on')
+    shut(g); helper(); ready(fa); g.evaluate('syncNow().then(()=>home())'); until(g, 'homeAwake()'); g.evaluate('webView()'); g.wait_for_selector('.lst.on >> text=Connected'); shot('link-on')
     g.context.set_offline(True); g.wait_for_selector('.lst.away >> text=No contact with the server'); shot('link-away'); g.fill('#wu', 'https://www.instagram.com/reel/train1/'); g.click('#wg')
     g.wait_for_selector('.r:has-text("Recipe from Instagram"):has-text("Waiting for the server")'); assert 'link is saved' in g.inner_text('#toast'); shot('link-waits')
     g.evaluate(f"webGet('http://{FILES['outside']}/recipe')"); until(g, "Object.keys(later()).length===2")                      # an ordinary website too
