@@ -287,7 +287,7 @@ Finished work collects on `main` and goes out together, as one version. Each pie
 
 If you changed anything in `app/web`, run `python tools/web.py` first. It rebuilds the web version, and the tests fail if it is old.
 
-GitHub Actions then does the rest, and stops if any step fails:
+GitHub Actions then does the rest, all parts at the same time, and publishes nothing if any of them fails:
 
 - tests sharing against the real server code
 - clicks through every screen in Edge on Windows

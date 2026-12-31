@@ -8,4 +8,4 @@ Files: .github/workflows/build.yml, AGENTS.md, CLAUDE.md, PRIVACY.md, README.md,
 - Without a signal, or when the server cannot be reached, a link is saved all the same. The recipe fills itself in when there is contact again.
 - Fixed: once in a while, a saved post stayed only a link, although it had been read.
 - If you run a server: the helper is set up once, for everyone on it. Set it up again if you had one.
-- Recipe Box on a computer reads Instagram posts by itself more often.
+- Recipe Box can read Instagram and Threads posts by itself much more often.

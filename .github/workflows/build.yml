@@ -19,7 +19,8 @@ jobs:
           - { part: updates of a computer, tests: tests/test_upgrades.py -k every_release }
           - { part: updates of a server, tests: tests/test_upgrades.py -k "not every_release" }
           - { part: sharing, tests: tests/test_family.py tests/test_home.py tests/test_photo.py tests/test_helper.py }
-          - { part: everything else, tests: tests --ignore=tests/test_upgrades.py --ignore=tests/test_family.py --ignore=tests/test_home.py --ignore=tests/test_photo.py --ignore=tests/test_helper.py }
+          - { part: screens, tests: tests/test_screens.py tests/test_save.py tests/test_everyday.py }
+          - { part: everything else, tests: tests --ignore=tests/test_screens.py --ignore=tests/test_save.py --ignore=tests/test_everyday.py --ignore=tests/test_upgrades.py --ignore=tests/test_family.py --ignore=tests/test_home.py --ignore=tests/test_photo.py --ignore=tests/test_helper.py }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }                           # every release there has been, to test updates from each one
@@ -48,8 +49,15 @@ jobs:
         run: python -m pytest -q -rs tests/test_screens.py tests/test_save.py tests/test_reader.py
         env: { RECIPEBOX_TEST_IN: firefox }
   windows-tests:
+    name: windows tests (${{ matrix.part }})
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: screens, tests: tests/test_screens.py tests/test_save.py tests/test_everyday.py }
+          - { part: everything else, tests: tests --ignore=tests/test_screens.py --ignore=tests/test_save.py --ignore=tests/test_everyday.py }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -58,7 +66,7 @@ jobs:
         run: python tools/work.py trial
       - run: pip install -r requirements.txt pytest playwright              # uses the Edge that Windows already has
       - name: Test, including every screen in Edge
-        run: python -m pytest -q -rs
+        run: python -m pytest -q -rs ${{ matrix.tests }}
   windows:
     runs-on: windows-latest
     outputs: { version: '${{ steps.installer.outputs.version }}' }
