@@ -19,7 +19,8 @@ function syncSoon(now){clearTimeout(syncT);syncT=setTimeout(async()=>{try{const 
 let pressing=false;addEventListener('pointerdown',()=>{pressing=true},true);for(const k of['pointerup','pointercancel','dragend'])addEventListener(k,()=>{pressing=false},true);addEventListener('blur',e=>{if(e.target===window)pressing=false});
 const handsOn=()=>!atHome()||pressing||dirty||$('#menu')||$('#dlg').open||$('#q')?.value;
 async function freshList(){if(!atHome())return;if(handsOn())return void setTimeout(()=>freshList().catch(()=>{}),2500);await homeQuiet()}
-let quiet=false;async function homeQuiet(){if(quiet)return;quiet=true;const y=scrollY,p=paneY(),l=$('.lft')?.scrollTop;try{await home();clearTimeout(syncT);if(atHome()){scrollTo(0,y);paneY(p);if(l&&$('.lft'))$('.lft').scrollTop=l}}finally{quiet=false}}
+let quiet=false,quietNext=false;async function homeQuiet(){if(quiet)return void(quietNext=true);      /* something new came while the list was being drawn: once more after it */
+  quiet=true;const y=scrollY,p=paneY(),l=$('.lft')?.scrollTop;try{await home();clearTimeout(syncT);if(atHome()){scrollTo(0,y);paneY(p);if(l&&$('.lft'))$('.lft').scrollTop=l}}finally{quiet=false;if(quietNext){quietNext=false;freshList().catch(()=>{})}}}
 setInterval(()=>{if(set.joined&&!dirty)syncSoon(true)},5*60000);
 
 /* ---- updates and what's new ---- */

@@ -13,8 +13,8 @@ Plain words, one line each. The app shows these after an update.
 - Started on your phone? A new computer asks, and a short code from the phone opens the same recipes there.
 - Photos take less room, so a family can keep many more of them.
 - If you run your own server, scan a square to set up the 6-digit code on your phone. If your phone has no code, you can now start again from the same window.
-- Fixed: choosing a folder and pressing the button very quickly no longer uses the folder from before.
-- Fixed: if Windows is busy with a recipe's file when you save or delete, Recipe Box tries again by itself.
+- Fixed: pressing Follow along right after a recipe opened could press Add to shopping list instead.
+- Fixed: choosing a folder very quickly no longer uses the folder from before, and saving or deleting tries again by itself if Windows is busy with the file.
 
 ## 2.0.2 - 2026-12-31
 - Get your recipes on your phone in three steps: open Settings, then On your phone, and scan the square. There are steps for an iPhone and for Android, and the computer tells you when the phone is connected.

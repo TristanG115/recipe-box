@@ -22,7 +22,9 @@ function readView(){if(sideBy()&&!$('#pane'))return home(cur.demo?SAMPLE():undef
   ${ends}
   ${me.length||tags?`<section class="abt"><h2>About this recipe</h2>${me.map(x=>`<p>${esc(x)}</p>`).join('')}${tags}</section>`:''}</main>`;if(!pane){scrollTo(0,0);lookNow();shopCount();$('#rb').onclick=guard(async()=>{cur=r;await flush();await home()})}
   $('#re').onclick=()=>{cur=r;write()};$('#rf').onclick=()=>{cur=r;cook()};if($('#rs'))$('#rs').onclick=()=>shopFor(r);if($('#rp'))$('#rp').onclick=()=>{cur=r;fromRead=true;page()};$('#ri').onclick=()=>madeIt(r,()=>{cur=r;readView()});$('#rx').onclick=e=>pickSize(e,r,mult,m=>{const y=scrollY,p=paneY();mult=m;cur=r;readView();scrollTo(0,y);paneY(p)});
-  wireUnder(r);wireMade(r);nutWire(r);$('#rm').onclick=e=>menu(e.currentTarget,recipeMenu(r));if($('#ru'))$('#ru').onclick=()=>{cur=r;r.unsure=[];touch();readView()};const fx=$('.fx');if(!h.cal&&!r.est)estOf(r).then(e=>{const t=e&&calText({...r,est:e});if(t&&view==='read'&&cur===r&&$('.fx')===fx)fx.insertAdjacentHTML('beforeend',`<span>${esc(t)}</span>`)})}
+  wireUnder(r);wireMade(r);nutWire(r);$('#rm').onclick=e=>menu(e.currentTarget,recipeMenu(r));if($('#ru'))$('#ru').onclick=()=>{cur=r;r.unsure=[];touch();readView()};const fx=$('.fx');if(!h.cal&&!r.est&&r.ingredients?.some(i=>i.item&&i.amount)){
+    fx.insertAdjacentHTML('beforeend','<span class="soon">About 000 calories</span>');const s=fx.lastElementChild;      // keeps the room, so the buttons below do not move away from under a finger when the answer comes
+    estOf(r).then(e=>{const t=e&&calText({...r,est:e});if(t){s.textContent=t;s.className=''}})}}
 
 /* ---- follow along: first get everything out, then one step after another ---- */
 let lock=null;const awake=async()=>{try{lock=await navigator.wakeLock.request('screen')}catch{lock=null}};
