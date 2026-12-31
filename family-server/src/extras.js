@@ -151,9 +151,12 @@ export async function food(env, db, name, mine) {
   return L ? { foods: L.map(f => [fit(q, f), f]).filter(([s]) => s != null).sort((a, b) => a[0] - b[0]).slice(0, 10).map(([, f]) => f).map(f => ({ description: f.name, foodNutrients: [{ nutrientName: 'Energy', unitName: 'KCAL', value: energy(f.n) }], foodMeasures: f.m.map(([disseminationText, gramWeight]) => ({ disseminationText, gramWeight })) })) } : { ...(wait ? { wait: true } : {}), foods: [] };
 }
 /* ---- feedback, to the email or private channel of whoever runs the server. The address is a secret of the server: it is never shown to anyone, and nobody can send to another one. ---- */
-const canEmail = env => !!(env.RESEND_KEY && /^\s*[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+\s*$/.test(env.FEEDBACK_EMAIL || ''));
+const keyOf = env => String(env.RESEND_KEY || env.RESEND_API_KEY || '').trim();      // the second is the name Resend itself uses
+const canEmail = env => !!(keyOf(env) && /^\s*[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+\s*$/.test(env.FEEDBACK_EMAIL || ''));
 const canHook = env => /^https:\/\/(\w+\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(env.FEEDBACK_WEBHOOK || '') || !!env.TEST_HOSTS && !!env.FEEDBACK_WEBHOOK;
 export const canNote = env => canEmail(env) || canHook(env);
+/** What is still missing, by its name only. For the owner of the server. */
+export const needs = env => canNote(env) ? '' : [!keyOf(env) && 'RESEND_KEY is missing', !String(env.FEEDBACK_EMAIL || '').trim() ? 'FEEDBACK_EMAIL is missing' : !canEmail({ ...env, RESEND_KEY: 'x' }) && 'FEEDBACK_EMAIL is not an email address'].filter(Boolean).join(' and ');
 /* Feedback about the app goes to the person who makes it, from every family and every server. The project says where, in feedback.json, so it can move without a new version. */
 const WHERE = 'https://raw.githubusercontent.com/TristanG115/recipe-box/main/feedback.json'; let maker = { at: 0, to: '' };
 export async function makerAt(env) {
@@ -167,7 +170,7 @@ export async function sendNote(env, { text, info, image, who, family }) {
   const all = `${text}\n\n${info ? info + '\n' : ''}From: ${who}, ${family}`; let ok = false, why = '';
   if (canEmail(env)) {
     // without a domain name of your own, Resend delivers only to the address of your Resend account, which is all this needs
-    const r = await post(env.TEST_HOSTS && env.TEST_MAIL || 'https://api.resend.com/emails', { Authorization: 'Bearer ' + env.RESEND_KEY.trim() }, { from: env.MAIL_FROM || 'Recipe Box <onboarding@resend.dev>', to: [env.FEEDBACK_EMAIL.trim()], subject: `Recipe Box, ${who}: ${text.replace(/\s+/g, ' ').slice(0, 70)}`, text: all, ...(image ? { attachments: [{ filename: /^iVBOR/.test(image) ? 'screen.png' : 'screen.jpg', content: image }] } : {}) });
+    const r = await post(env.TEST_HOSTS && env.TEST_MAIL || 'https://api.resend.com/emails', { Authorization: 'Bearer ' + keyOf(env) }, { from: env.MAIL_FROM || 'Recipe Box <onboarding@resend.dev>', to: [env.FEEDBACK_EMAIL.trim()], subject: `Recipe Box, ${who}: ${text.replace(/\s+/g, ' ').slice(0, 70)}`, text: all, ...(image ? { attachments: [{ filename: /^iVBOR/.test(image) ? 'screen.png' : 'screen.jpg', content: image }] } : {}) });
     ok = !!r?.ok; if (!ok) why = r ? String((await r.json().catch(() => ({}))).message || r.status).slice(0, 200) : 'no answer';
   }
   if (canHook(env)) { const r = await post(env.FEEDBACK_WEBHOOK, {}, { content: ('**Recipe Box feedback**\n' + all).slice(0, 1900), allowed_mentions: { parse: [] } }); ok = ok || !!r?.ok; }

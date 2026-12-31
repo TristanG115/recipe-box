@@ -31,11 +31,14 @@ class Outside(BaseHTTPRequestHandler):
 REPLY = 'NAME: Garlic Pasta\nSERVES: 2\nING: 8 | oz | pasta\nING: 2 | cloves | garlic\nING: 1 | tsp | salt\nING: 1 | tbsp | oil\nING: 3 | cups | unicorn milk\nSTEP: Boil the pasta.\nSTEP: Toss with the garlic.'
 FILES = {}                                                 # where each test server's files are
 @pytest.fixture(scope='module')
-def host(tmp_path_factory):
-    d = tmp_path_factory.mktemp('server'); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copytree(os.path.join(HERE, 'public'), d / 'public'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
+def host(tmp_path_factory): yield from serve(tmp_path_factory.mktemp('server'), 'RESEND_KEY="k"\nFEEDBACK_EMAIL="owner@example.com"\nFEEDBACK_WEBHOOK="http://{OUT}/hook"\n')
+@pytest.fixture()
+def bare(tmp_path): yield from serve(tmp_path / 'server', 'TEST_MAKER="{ME}"\nFEEDBACK_EMAIL="owner@example.com"\n')
+def serve(d, extra):
+    d.mkdir(exist_ok=True); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copytree(os.path.join(HERE, 'public'), d / 'public'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
     web = HTTPServer(('127.0.0.1', 0), Outside); threading.Thread(target=web.serve_forever, daemon=True).start(); OUT = f'127.0.0.1:{web.server_port}'
-    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nFEEDBACK_WEBHOOK="http://{OUT}/hook"\nRESEND_KEY="k"\nCOUNT_ALL="1"\nFEEDBACK_EMAIL="owner@example.com"\nTEST_MAIL="http://{OUT}/mail"\nTEST_AI="http://{OUT}/ai"\nTEST_USDA="http://{OUT}/usda"\nFOOD_KEY="usda-secret"\n')
-    s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
+    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nCOUNT_ALL="1"\nTEST_MAIL="http://{OUT}/mail"\nTEST_AI="http://{OUT}/ai"\nTEST_USDA="http://{OUT}/usda"\nFOOD_KEY="usda-secret"\n')
+    s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close(); v = d / '.dev.vars'; v.write_text(v.read_text() + extra.replace('{OUT}', OUT).replace('{ME}', f'http://127.0.0.1:{port}'))
     p = subprocess.Popen([os.path.abspath(WR), 'dev', '--port', str(port), '--ip', '127.0.0.1', '--local'], cwd=d, stdout=open(d / 'log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false'}, start_new_session=True)
     for _ in range(60):
         try: urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=2); break
@@ -370,3 +373,19 @@ def test_foods_are_asked_for_once(two, host):
     # when the database says it has had enough, the server stops asking for a while, and what it knows still works
     d = fa.ask('/v2/nutrition', {'foods': [{'q': 'busy', 'kcal': 1}]}); assert d['wait'] and d['facts'] == [{'later': True}]; n = len(asked)
     d = fa.ask('/v2/nutrition', {'foods': [{'q': 'newthing', 'kcal': 1}, F[0]]}); assert d['wait'] and d['facts'][1]['name'] == 'Butter, salted' and len(asked) == n
+
+def test_what_feedback_still_needs(tmp_path):
+    """The owner of the server is told which secret is missing, by its name only. Anyone else is not."""
+    js = tmp_path / 't.mjs'; js.write_text("import {canNote, needs} from '%s'; const T=JSON.parse(process.argv[2]); console.log(JSON.stringify(T.map(e=>[canNote(e), needs(e)])))" % ('file:///' + os.path.join(HERE, 'src', 'extras.js').replace(os.sep, '/')))
+    go = lambda *T: json.loads(subprocess.run(['node', str(js), json.dumps(T)], check=True, capture_output=True, text=True).stdout)
+    r = go({}, {'RESEND_KEY': 're_SECRET'}, {'FEEDBACK_EMAIL': 'a@b.co'}, {'RESEND_KEY': 're_SECRET', 'FEEDBACK_EMAIL': 'SECRET'}, {'RESEND_KEY': 're_SECRET', 'FEEDBACK_EMAIL': ' a@b.co '}, {'RESEND_API_KEY': 're_SECRET', 'FEEDBACK_EMAIL': 'a@b.co'})
+    assert r == [[False, 'RESEND_KEY is missing and FEEDBACK_EMAIL is missing'], [False, 'FEEDBACK_EMAIL is missing'], [False, 'RESEND_KEY is missing'], [False, 'FEEDBACK_EMAIL is not an email address'], [True, ''], [True, '']], r
+def test_the_owner_hears_what_feedback_needs(bare, tmp_path):
+    """The secrets are not there, although the internet is. The owner is told which one, and nobody else is."""
+    import feedback as F; a, b = PC(tmp_path, 'Ann'), PC(tmp_path, 'Bob'); fa = a.join(f'{bare}/start/{CODE}', 'Bakers'); fb = b.join(invite(fa)); n = str(tmp_path / 'n'); F.keep(n, 'Hello', '', 'Home'); F._to[:] = time.time(), bare
+    try:
+        assert F.send_waiting(n, F.straight('Bob', ''), lambda q: fb.ask('/v2/feedback', q)) == 1 and not F.offline and 'RESEND' not in F.why
+        assert F.send_waiting(n, F.straight('Ann', ''), lambda q: fa.ask('/v2/feedback', q)) == 1 and not F.offline and 'cannot send feedback yet: RESEND_KEY is missing.' in F.why, F.why
+    finally: F._to[:] = 0, ''
+def test_an_update_keeps_what_was_typed_in_cloudflare():
+    assert re.search(r'^\s*"keep_vars": true,', open(os.path.join(HERE, 'wrangler.jsonc'), encoding='utf-8').read(), re.M)

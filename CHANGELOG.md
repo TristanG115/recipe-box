@@ -7,6 +7,11 @@ Plain words, one line each. The app shows these after an update.
 - Common foods work without the internet.
 - If you run a server, it now keeps what it learns about each food, so the food database is asked only once. Your own free key can be added in Cloudflare.
 
+## 1.24.1 - 2026-12-30
+- Fixed: Send feedback said it was waiting for the internet when something else was wrong. Your note is still kept and sent later.
+- If you run a server and it cannot send feedback yet, Recipe Box tells you which setting is missing.
+- Updating a server no longer removes settings typed in Cloudflare.
+
 ## 1.24.0 - 2026-12-30
 - Every shared recipe in the list says who it is from: the author or the website, and who added it. Older recipes had left that out.
 - On a phone, Buy me a coffee is at the top of Recipes, Shopping, Family and More, and nowhere else.
