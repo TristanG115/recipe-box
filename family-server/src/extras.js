@@ -32,6 +32,17 @@ export async function getPage(env, url) {
   return { status: 502, error: 'That page kept sending Recipe Box somewhere else.' };
 }
 
+/* the video of a post, so that the phone can take out what is said. Only from the places where Facebook and Instagram keep them. */
+const VIDEO = 40_000_000;
+export async function getVideo(env, url) {
+  let x; try { x = new URL(url); } catch { return null; } const test = env.TEST_HOSTS && env.TEST_HOSTS.split(',').includes(x.host);
+  if (!test && !(x.protocol === 'https:' && !x.port && !x.username && /\.(?:fbcdn\.net|cdninstagram\.com)$/.test(x.hostname))) return null;
+  let r; try { r = await fetch(x.href, { redirect: 'manual', headers: { 'User-Agent': NAMES[0] }, signal: AbortSignal.timeout(60000) }); } catch { return null; }
+  if (r.status !== 200 || !/^(?:video|audio)\//i.test(r.headers.get('Content-Type') || '') || Number(r.headers.get('Content-Length')) > VIDEO) return null;
+  let seen = 0; const cap = new TransformStream({ transform(c, t) { seen += c.byteLength; if (seen > VIDEO) t.error(new Error('too large')); else t.enqueue(c); } });
+  return new Response(r.body.pipeThrough(cap), { headers: { 'Content-Type': 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' } });
+}
+
 /* ---- messages to a closed phone (Web Push: RFC 8291 and RFC 8292) ---- */
 export const pushHost = (u, env = {}) => { let x; try { x = new URL(u); } catch { return false; } if (env.TEST_HOSTS && env.TEST_HOSTS.split(',').includes(x.host)) return true;
   return x.protocol === 'https:' && !x.port && /^(fcm\.googleapis\.com|android\.googleapis\.com|jmt17\.google\.com|web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)$/.test(x.hostname); };
@@ -166,7 +177,7 @@ export async function makerAt(env) {
   if (Date.now() - maker.at > 36e5) try { const to = String((await (await fetch(WHERE, { signal: AbortSignal.timeout(6000) })).json()).to || ''); maker = { at: Date.now(), to: /^https:\/\/[a-z0-9.-]+$/.test(to) ? to : '' }; } catch { maker = { at: Date.now() - 33e5, to: maker.to }; }
   return maker.to;
 }
-export async function passOn(to, note) { try { const r = await fetch(to + '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(note), signal: AbortSignal.timeout(20000) }); return r.ok; } catch { return false; } }
+export async function passOn(to, note, where = '/feedback') { try { const r = await fetch(to + where, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(note), signal: AbortSignal.timeout(20000) }); return r.ok; } catch { return false; } }
 const KINDS = new Map([['wrong', 'problem'], ['idea', 'idea'], ['other', 'feedback']]);
 const fileOf = s => { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i += 8192) o += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(o); };
 /** What can come with a note: what kind it is, its number, where to answer, and details that go along as a file. */
@@ -181,6 +192,24 @@ export async function sendNote(env, { text, info, image, who, family, kind = '',
   }
   if (canHook(env)) { const r = await post(env.FEEDBACK_WEBHOOK, {}, { content: ('**Recipe Box feedback**\n' + all).slice(0, 1900), allowed_mentions: { parse: [] } }); ok = ok || !!r?.ok; }
   return { ok, why };
+}
+
+/* ---- links that did not become a recipe. Each is kept once, without saying who had it, and its maker gets one list a day at most. ---- */
+export const missedOf = (n, env) => { let x; try { x = new URL(String(n?.link || '')); } catch { return null; }
+  if (!/^https?:$/.test(x.protocol) || x.username || x.password || x.href.length > 1500 || !env.TEST_HOSTS && !/\.[a-z][a-z0-9-]+$/i.test(x.hostname)) return null;
+  const s = (k, max) => String(n[k] || '').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max); return { link: x.href, why: s('why', 300), words: s('words', 3000), ver: s('ver', 20), how: s('how', 80) }; };
+export const keepMissed = (db, m) => db.prepare(`INSERT INTO missed (link, at, last, n, why, words, ver, how) VALUES (?1, ?2, ?2, 1, ?3, ?4, ?5, ?6)
+  ON CONFLICT (link) DO UPDATE SET n = n + 1, last = ?2, why = ?3, words = ?4, how = ?6, ver = ?5, sent = CASE WHEN ver = ?5 THEN sent ELSE '' END`).bind(m.link, new Date().toISOString(), m.why, m.words, m.ver, m.how).run();      // one that still fails in a newer version is told again
+let looked = 0;
+/** The list waits an hour for more to come. Whoever asks the server for anything next sets it off, so this needs no clock of its own. */
+export async function mailMissed(env, now = false) {
+  if (!canNote(env) || !now && (env.TEST_HOSTS || Date.now() - looked < 6e5)) return false; looked = Date.now(); const db = env.DB, t = new Date().toISOString(), ago = ms => new Date(Date.now() - ms).toISOString();
+  if (!await db.prepare("SELECT 1 FROM missed WHERE sent = '' AND last < ?1 LIMIT 1").bind(now ? '9' : ago(36e5)).first()) return false;
+  if (!(await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 1, ?2)').bind('missed:' + t.slice(0, 10), ago(-2 * 864e5)).run()).meta.changes) return false;      // one a day
+  const L = (await db.prepare("SELECT * FROM missed WHERE sent = '' ORDER BY n DESC, last DESC LIMIT 60").all()).results, one = L.length === 1, host = x => new URL(x.link).hostname.replace(/^(www|m)\./, '');
+  const r = await sendNote(env, { text: `${L.length} link${one ? '' : 's'} did not become a recipe.\n\n${L.map(x => `${x.link}\n  ${x.why}${x.n > 1 ? `\n  Tried ${x.n} times` : ''}`).join('\n\n')}\n\nThe words Recipe Box could read there are in the file. To have these looked into, give this email to Claude.`, info: '', who: 'sent by itself', family: 'without names', details: L.map(x => `Link: ${x.link}\nSite: ${host(x)}\nRecipe Box said: ${x.why}\nTimes: ${x.n}, first ${x.at}, last ${x.last}\nVersion: ${x.ver}, ${x.how}\n${x.words ? 'Words read there:\n' + x.words : 'No words were read there.'}`).join('\n\n--------\n\n').slice(0, 200_000) });
+  if (!r.ok) return false;      // it is tried again the next day
+  await db.batch([...L.map(x => db.prepare('UPDATE missed SET sent = ?1 WHERE link = ?2').bind(t, x.link)), db.prepare('DELETE FROM missed WHERE last < ?1').bind(ago(60 * 864e5))]); return true;
 }
 
 /* ---- a second reading of a post, by an open AI model that Cloudflare runs. The free plan includes some use every day, and the limits here stay inside it.

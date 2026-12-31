@@ -1,6 +1,8 @@
 /* Recipes from links: the second reading by the family's server, what is said in a video, and where a recipe came from. */
 const canRead=()=>!!(fam?.on&&fam.families.some(f=>f.ai));
 Post.useSecond(async q=>canRead()?(await api('post/read',q)).text:'');
+/* a video of up to 5 minutes. A longer one would use up most of what the server may listen to in a day. */
+Post.useEars(async url=>{if(!canRead())return'';const say=t=>{const p=$('#ww p');if(p&&$('#ww progress'))p.textContent=t};say('The recipe is not written down. Getting the video…');const v=await api('web/video',{url});return hear(v instanceof Blob?v:new Blob([Uint8Array.from(atob(v.data),c=>c.charCodeAt(0))]),say,300)});
 /* where a recipe came from, for the filter and for search */
 const WEBNAME={youtube:'YouTube',tiktok:'TikTok'};
 const cameFrom=r=>{const u=String(r.web||'').match(/https?:\/\/\S+/)?.[0]||(/^[\w-]+(\.[\w-]+)+(\/|$)/.test(r.web||'')?'https://'+r.web:'');if(!u)return'';const a=Post.appOf(u);if(a)return a;try{return new URL(u).hostname.replace(/^(www|m)\./,'')}catch{return''}};
@@ -13,10 +15,24 @@ const FROM={links:['Any link',r=>!!cameFrom(r)],posts:['A post or video',isPost]
 const fromOK=(r,v)=>FROM[v]?FROM[v][1](r):cameFrom(r)===v;
 const fromList=(L,count)=>[...Object.entries(FROM).map(([k,v])=>[k,`${v[0]} (${L.filter(v[1]).length})`]).filter(([,t])=>!/\(0\)$/.test(t)),...count(r=>cameFrom(r)?[[cameFrom(r),cameFrom(r)]]:[])];
 
+/* ---- a link that did not work, or was read wrong. One press tells the maker of the app, with what helps to find out why. Nothing is sent without that press. ---- */
+const reported=new Set,REPORT=t=>`<div class="row rpl"><button data-report>${t}</button><small>Sends this link, what Recipe Box could read there, and your name and family to the person who makes the app.</small></div>`;
+function reportable(at,url,why,more){const b=$('[data-report]',at);if(!b)return;const done=()=>{b.disabled=true;b.textContent='Reported. Thank you!'};if(reported.has(url))return done();
+  b.onclick=guard(async()=>{b.disabled=true;const was=b.textContent;b.textContent='Sending…';const no=[...crypto.getRandomValues(new Uint8Array(6))].map(x=>'23456789ABCDEFGHJKMNPQRSTUVWXYZ'[x%31]).join(''),{words='',recipe=null}=more?.()||{},f=homeFam();
+    const info=[`Screen: ${NAMES[view]||view}`,`Version: ${set.version||''}`,`Device: ${ONWEB?gadget()+', web app':'computer app'}`,`Helper: ${f?homeAwake()?'reading':'quiet':'none'}`].join('\n');
+    try{const r=await api('feedback',{text:`${recipe?'A link was read wrong':'A link did not work'}: ${url}\n\nRecipe Box said: ${why}`,screen:NAMES[view]||view,info,image:'',kind:'wrong',reply:'',no,details:[`Report ${no}`,`Link: ${url}`,`Kind: ${Post.appOf(url)||siteOf(url)}`,`Recipe Box said: ${why}`,words&&'What it could read there\n'+words.slice(0,6000),recipe&&'The recipe it made\n'+JSON.stringify({title:recipe.title,web:recipe.web,ingredients:recipe.ingredients,steps:recipe.steps},null,1)].filter(Boolean).join('\n\n')});
+      reported.add(url);done();toast(r.sent?'Sent. Thank you!':r.why||'Saved. It is sent later.')}catch(e){b.disabled=false;b.textContent=was;throw e}})}
+
+/* A link that did not become a recipe is told to the maker of the app by itself, without saying whose it was. What a link can say about a person, or let someone in with, is taken off first. */
+const bareLink=u=>{try{const x=new URL(u);if(!/^https?:$/.test(x.protocol)||!/\.[a-z][a-z0-9-]+$/i.test(x.hostname)||/\.(?:local|lan|home|internal)$/i.test(x.hostname))return'';x.username=x.password=x.hash='';for(const k of[...x.searchParams.keys()])if(/^(?:utm_.*|fbclid|gclid|igsh(?:id)?|mibextid|rdid|si|_r|_t|share_.*|sender.*|user.*|name|invite.*)$|mail|token|key|sig|auth|code|pass|session/i.test(k))x.searchParams.delete(k);return x.href.slice(0,1500)}catch{return''}};
+const canTell=(url,e)=>!!(opt('missed')&&bareLink(url)&&!noContact(e));
+function missed(url,e){if(!canTell(url,e))return;const f=homeFam();api('link/missed',{link:bareLink(url),why:String(e.message||'').slice(0,300),words:String(e.words||'').slice(0,3000),ver:set.version||'',how:`${ONWEB?'web app':'computer app'}, ${f?homeAwake()?'helper is on':'helper is off':'no helper'}`}).catch(()=>{})}
+const toldOr=(url,e)=>canTell(url,e)?'<p class="hint" data-told>Recipe Box tells the person who makes it that this link did not work, so it can be fixed. Your name is not sent. You can turn this off in Settings and help.</p>':REPORT('Report this link');
+
 /* ---- what is said in a video that someone has saved ---- */
-async function hear(file,say){if(file.size>400e6)throw Error('That video is too large. A video of up to 10 minutes works best.');say('Opening the video…');let b;
+async function hear(file,say,most=660){if(file.size>400e6)throw Error('That video is too large. A video of up to 10 minutes works best.');say('Opening the video…');let b;
   try{const A=window.OfflineAudioContext||window.webkitOfflineAudioContext;b=await new A(1,16000,16000).decodeAudioData(await file.arrayBuffer())}catch{throw Error('The sound of that file could not be opened. Try the original video, or paste the words instead.')}
-  if(b.duration>660)throw Error('That video is longer than 11 minutes. Paste its transcript instead.');if(b.duration<2)throw Error('There is no sound in that video.');
+  if(b.duration>most)throw Error('That video is longer than '+most/60+' minutes. Paste its transcript instead.');if(b.duration<2)throw Error('There is no sound in that video.');
   const A=window.OfflineAudioContext||window.webkitOfflineAudioContext,c=new A(1,Math.ceil(b.duration*16000),16000),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start();const x=(await c.startRendering()).getChannelData(0);
   const out=[];let at=0;while(at<x.length-3200){let end=Math.min(x.length,at+28*16000);
     // cut where it is quiet, so no word is split

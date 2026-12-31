@@ -33,3 +33,15 @@ def fetch(url):
     elif enc == 'deflate': b = zlib.decompress(b, -15 if b[:1] != b'\x78' else 15)
     try: return url, b.decode(cs) if cs else R.decode(b)
     except (LookupError, UnicodeDecodeError): return url, R.decode(b)
+
+VIDEO = 40_000_000
+def video(url):
+    """The video of a post, only from the places where Facebook and Instagram keep them. The window takes out what is said, and nothing is kept."""
+    if not re.match(r'https://[a-z0-9.-]+\.(?:fbcdn\.net|cdninstagram\.com)/', url): raise ValueError('The video could not be opened.')
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=names('https://www.facebook.com/')[0]), timeout=60) as f:
+            if not re.match(r'(?i)(?:video|audio)/', f.headers.get('Content-Type') or ''): raise ValueError('The video could not be opened.')
+            b = f.read(VIDEO + 1)
+    except (urllib.error.URLError, OSError): raise ValueError('The video could not be opened.')
+    if len(b) > VIDEO: raise ValueError('That video is too large.')
+    return b
