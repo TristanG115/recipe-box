@@ -1,19 +1,25 @@
-# Every push is tested on Windows. When VERSION in app/version.py goes up on main,
-# this also publishes a release, which is what installed copies update from.
+# Every pull request is tested on Linux and Windows, all parts at the same time. When VERSION in app/version.py goes up on main,
+# this also publishes a release, which is what installed copies update from. Nothing is published unless every part passes.
 name: Build
 on:
   push:
-    paths-ignore: ['work/**']                              # only says who is working on what
+    branches: [main]                                       # a branch is tested once it has a pull request
   pull_request:
-permissions:
-  contents: write
-  id-token: write
-  attestations: write
+permissions: { contents: read }
 concurrency: { group: 'build-${{ github.ref }}', cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}" }      # a release that is being built is never stopped by the next change
 jobs:
-  sharing:
+  linux:
+    name: linux (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: updates of a computer, tests: tests/test_upgrades.py -k every_release }
+          - { part: updates of a server, tests: tests/test_upgrades.py -k "not every_release" }
+          - { part: sharing, tests: tests/test_family.py tests/test_home.py tests/test_photo.py tests/test_helper.py }
+          - { part: everything else, tests: tests --ignore=tests/test_upgrades.py --ignore=tests/test_family.py --ignore=tests/test_home.py --ignore=tests/test_photo.py --ignore=tests/test_helper.py }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }                           # every release there has been, to test updates from each one
@@ -27,7 +33,7 @@ jobs:
         with: { node-version: 22 }
       - run: npm install --no-audit --no-fund
         working-directory: family-server
-      - run: pip install -r requirements.txt pytest playwright && python -m pytest -q -rs
+      - run: pip install -r requirements.txt pytest playwright && python -m pytest -q -rs --durations=8 ${{ matrix.tests }}
   firefox:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -41,9 +47,21 @@ jobs:
       - name: Every screen again, in Firefox
         run: python -m pytest -q -rs tests/test_screens.py tests/test_save.py tests/test_reader.py
         env: { RECIPEBOX_TEST_IN: firefox }
-  windows:
-    needs: [sharing, firefox]
+  windows-tests:
     runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Work that waits for a release is tested as the next version
+        run: python tools/work.py trial
+      - run: pip install -r requirements.txt pytest playwright              # uses the Edge that Windows already has
+      - name: Test, including every screen in Edge
+        run: python -m pytest -q -rs
+  windows:
+    runs-on: windows-latest
+    outputs: { version: '${{ steps.installer.outputs.version }}' }
     timeout-minutes: 20
     defaults: { run: { shell: pwsh } }
     steps:
@@ -52,18 +70,17 @@ jobs:
         with: { python-version: '3.12' }
       - name: Work that waits for a release is tested as the next version
         run: python tools/work.py trial
-      - run: pip install -r requirements.txt pytest playwright pyinstaller==6.16.0   # uses the Edge that Windows already has
-      - name: Test, including every screen in Edge
-        run: python -m pytest -q -rs
+      - run: pip install -r requirements.txt pytest playwright pyinstaller==6.16.0
       - name: Build the program
         run: |
           python installer/exe_details.py
           pyinstaller --noconfirm --windowed --version-file details.txt --name "Recipe Box" --icon installer/icon.ico --paths app --add-data "app/web;web" --add-data "app/licenses;licenses" --add-data "LICENSE;licenses" --add-data "NOTICE;licenses" --add-data "app/foods.txt;." --add-data "CHANGELOG.md;." app/app.py
           if (-not (Test-Path 'dist\Recipe Box\_internal\pypdfium2_raw\pdfium.dll')) { throw 'The part that draws a PDF is missing' }
       - name: Build the installer
+        id: installer
         run: |
           $v = python -c "import sys; sys.path.insert(0, 'app'); from version import VERSION; print(VERSION)"
-          "VERSION=$v" >> $env:GITHUB_ENV
+          "VERSION=$v" >> $env:GITHUB_ENV; "version=$v" >> $env:GITHUB_OUTPUT
           choco install innosetup -y --no-progress
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer\RecipeBox.iss
           if ($LASTEXITCODE) { exit 1 }
@@ -112,19 +129,35 @@ jobs:
           python tests/windows_store.py
       - uses: actions/upload-artifact@v4
         with: { name: RecipeBoxStore, path: dist/RecipeBoxStore.msix }
+  publish:
+    needs: [linux, firefox, windows-tests, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write, id-token: write, attestations: write }
+    env: { GH_TOKEN: '${{ github.token }}', BUILT: '${{ needs.windows.outputs.version }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is this a new version?
+        id: new
+        run: |
+          v=$(python3 -c "import sys; sys.path.insert(0, 'app'); from version import VERSION; print(VERSION)")
+          if [ "$v" != "$BUILT" ]; then echo "This waits for the next release"; exit 0; fi
+          if gh release view "v$v" > /dev/null 2>&1; then echo "v$v is already published"; exit 0; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.new.outputs.version
+        with: { name: RecipeBoxSetup, path: dist }
       # signed proof that this file was built from this code; GitHub offers it for public repositories
       - uses: actions/attest-build-provenance@v2
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private
+        if: steps.new.outputs.version && !github.event.repository.private
         with: { subject-path: dist/RecipeBoxSetup.exe }
-      - name: Publish a release if the version is new
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env: { GH_TOKEN: '${{ github.token }}' }
+      - name: Publish the release
+        if: steps.new.outputs.version
+        env: { VERSION: '${{ steps.new.outputs.version }}' }
         run: |
-          if (-not ((git show HEAD:app/version.py) -match [regex]::Escape('"' + $env:VERSION + '"'))) { "This waits for the next release"; exit 0 }
-          gh release view "v$env:VERSION" *> $null
-          if ($LASTEXITCODE -eq 0) { "v$env:VERSION is already published"; exit 0 }
-          $hash = (Get-FileHash dist\RecipeBoxSetup.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  RecipeBoxSetup.exe" | Out-File dist\RecipeBoxSetup.exe.sha256 -Encoding ascii
-          $news = python -c "import sys; sys.path.insert(0, 'app'); import updater; print('\n'.join('- ' + i for i in updater.news()[0]['items']))"
-          (@($news) + '' + '**Install:** download RecipeBoxSetup.exe and open it.' + '' + '[About signing](https://github.com/TristanG115/recipe-box#code-signing-policy) and [privacy](https://github.com/TristanG115/recipe-box/blob/main/PRIVACY.md)' + '' + "SHA-256: ``$hash``" + '' + "Built from $env:GITHUB_SHA") -join "`n" | Out-File notes.md -Encoding utf8
-          gh release create "v$env:VERSION" dist/RecipeBoxSetup.exe dist/RecipeBoxSetup.exe.sha256 --target $env:GITHUB_SHA --title "Recipe Box $env:VERSION" --notes-file notes.md
+          cd dist && sha256sum RecipeBoxSetup.exe > RecipeBoxSetup.exe.sha256 && cd ..
+          hash=$(cut -d' ' -f1 dist/RecipeBoxSetup.exe.sha256)
+          python3 -c "import sys; sys.path.insert(0, 'app'); import updater; print('\n'.join('- ' + i for i in updater.news()[0]['items']))" > notes.md
+          printf '\n**Install:** download RecipeBoxSetup.exe and open it.\n\n[About signing](https://github.com/TristanG115/recipe-box#code-signing-policy) and [privacy](https://github.com/TristanG115/recipe-box/blob/main/PRIVACY.md)\n\nSHA-256: `%s`\n\nBuilt from %s\n' "$hash" "$GITHUB_SHA" >> notes.md
+          gh release create "v$VERSION" dist/RecipeBoxSetup.exe dist/RecipeBoxSetup.exe.sha256 --target "$GITHUB_SHA" --title "Recipe Box $VERSION" --notes-file notes.md

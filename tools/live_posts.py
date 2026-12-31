@@ -3,7 +3,12 @@ import os, sys
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app')]
 import webimport as W
 from playwright.sync_api import sync_playwright
-LINKS = '''https://www.tiktok.com/@iheartveggies/video/7402229167657487662
+LINKS = '''https://www.instagram.com/reel/DTA203ZEcq4/
+https://www.threads.com/@grandmas.recipes_/post/DXFhHQygkMV/classic-banana-bread-recipe-ingredients-ripe-bananas-very-ripe-sweeter-better
+https://www.threads.com/@lindseyvonn/post/DC18Mg8vVY3?hl=en
+https://www.threads.com/@hunt4shredz/post/DYujbMHApDQ/video-the-only-banana-bread-recipe-you-need-save-this-because-youre-gonna-want-it/
+https://www.facebook.com/100057450128424/videos/ingredients-beef-1lb2-tbsp-oyster-sauce1-tbsp-soy-sauce1-tsp-fish-sauce-1-tsp-su/603227220402996/
+https://www.tiktok.com/@iheartveggies/video/7402229167657487662
 https://www.tiktok.com/@ellie_teale/video/7435316816869739818
 https://www.tiktok.com/@allrecipes/video/7625383623671155982
 https://www.tiktok.com/@ruhamasfood/video/7629490665986034957
@@ -47,7 +52,18 @@ def see(g, u):
     try: a, h = W.fetch(u)
     except Exception as e: print('SENT', type(e).__name__, str(e)[:80]); return
     import re; print('SENT', a[:110], 'captions listed:', g.evaluate("h=>['Facebook','YouTube'].map(a=>Post.captionLinks(a,h).length).join()+' '+(h.match(/captionTracks/g)||[]).length+' '+/exp=xpe/.test(h)", h), len(h), repr((re.findall(r'<title[^>]*>([^<]{0,80})', h) or [''])[0]), 'desc' if 'shortDescription' in h else '', 'links', list(dict.fromkeys(re.findall(r'"(\w*(?:link|url)\w*)":"https?:(?:\\?/){2}((?!i\.pinimg|www\.pinterest|s\.pinimg|v1\.pinimg)[\w.-]+)', h, re.I)))[:8])
+def names(u):
+    """Which name each app answers best: a browser, or a program that says what it is."""
+    import re, urllib.request
+    for n, h in (('browser', {'User-Agent': W.UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9'}), ('RecipeBox', {'User-Agent': 'RecipeBox/1.24', 'Accept': '*/*'})):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers=h), timeout=25) as f: t = f.read(8_000_000).decode('utf-8', 'replace'); m = re.search(r'"shortDescription":"(.{0,90})' if 'youtube' in u else r'og:description"[^>]*?content="([^"]{0,90})', t); print('NAME', n, u[:70], len(t), f.geturl()[:60], '|', m[1] if m else 'nothing')
+        except Exception as e: print('NAME', n, u[:70], str(e)[:80])
 def main():
+    seen = {}
+    for u in LINKS: seen.setdefault(u.split('/')[2], []).append(u)
+    for L in seen.values():
+        for u in L[:2]: names(u)
     n = 0
     with sync_playwright() as p:
         g = p.chromium.launch(channel=os.environ.get('BROWSER') or None).new_page(); g.set_content('<p>')

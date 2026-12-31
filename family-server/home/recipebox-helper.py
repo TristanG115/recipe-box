@@ -5,7 +5,8 @@ For the person who runs the server. The people who use Recipe Box have nothing t
 Some apps, such as Instagram, do not show their posts to a server like the one Recipe Box runs on. This program runs on another
 computer that is always on, asks the server "is there a link for me?", opens it, and sends the page back.
 
-  python3 recipebox-helper.py test https://www.instagram.com/reel/...    can this computer read posts at all? Try it first
+  python3 recipebox-helper.py test                                       can this computer read posts at all? Tries one of each app
+  python3 recipebox-helper.py test https://www.instagram.com/reel/...    or a post of your own
   python3 recipebox-helper.py install https://your-server                set it up, once (Linux with systemd; it asks for sudo)
   python3 recipebox-helper.py run https://your-server                    or just run it in this window
   python3 recipebox-helper.py remove                                     take it off again
@@ -139,6 +140,12 @@ def install(host):
     time.sleep(3); ok = subprocess.run(['systemctl', 'is-active', '--quiet', 'recipebox-helper']).returncode == 0
     if not ok: sys.exit('It was set up, but it is not running. See why with: journalctl -u recipebox-helper -n 30')
     print('It is running, and starts by itself with this computer.'); tell(c)
+TRY = ('https://www.instagram.com/reel/DTA203ZEcq4/', 'https://www.facebook.com/natashaskitchen/videos/juicy-roast-chicken-how-to-bake-a-whole-chicken/419406425831840/', 'https://www.threads.com/@lindseyvonn/post/DC18Mg8vVY3',
+    'https://www.youtube.com/watch?v=6iFTwmZGKIw', 'https://www.tiktok.com/oembed?url=https://www.tiktok.com/@allrecipes/video/7625383623671155982', 'https://www.pinterest.com/pin/470555861091278302/')
+def test_all():
+    for u in TRY:
+        r = fetch(u); t = gzip.decompress(base64.b64decode(r['page'])).decode() if 'page' in r else ''; m = re.search(r'"shortDescription":"(.+?)"|(?i:og:description"[^>]*?content=")([^"]+)|"title":"([^"]+)', t)
+        print(('Yes  ' if m else 'No   ') + re.sub(r'^(www\.)|\.com$', '', urllib.parse.urlsplit(u).hostname).capitalize().ljust(11) + (html.unescape(next(x for x in m.groups() if x))[:70].replace('\n', ' ') if m else r.get('why') or 'It opened, but without the words of the post.'), flush=True)
 def test(url):
     r = fetch(url)
     if 'page' not in r: sys.exit('No. ' + r['why'])
@@ -153,6 +160,7 @@ def remove():
     subprocess.run(['systemctl', 'daemon-reload']); print('It is gone.')
 def main(a):
     if a[:1] == ['install'] and len(a) == 2: return install(a[1])
+    if a == ['test']: return test_all()
     if a[:1] == ['test'] and len(a) == 2: return test(a[1])
     if a == ['remove']: return remove()
     if a[:1] == ['run'] and len(a) in (1, 2):

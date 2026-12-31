@@ -90,7 +90,7 @@ Instagram, and sometimes other apps, do not show every post to Recipe Box. Then 
 1. On that computer, see if it can read posts, and then set it up:
    ```
    curl -fsSLO https://your-server/app/recipebox-helper.py
-   python3 recipebox-helper.py test https://www.instagram.com/reel/...
+   python3 recipebox-helper.py test
    python3 recipebox-helper.py install https://your-server
    ```
 2. It shows a key. In Cloudflare, add it as a **Secret** named `HELPER_KEY`, and deploy.
