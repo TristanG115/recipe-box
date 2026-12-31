@@ -36,8 +36,8 @@ function wordRows(m){const s=Math.min(1,1100/Math.max(m.width,m.height)),W=Math.
       let n=0;for(const b of nx.keys()){if(has.has(b))continue;let k=1,e=b;const hs=[b[3]];while((e=nx.get(e))&&k<400){k++;hs.push(e[3])}if(k>=6)n+=k}best=Math.max(best,n)}}
   return best}
 /* reads the pictures of one thing that was found, and lets the computer keep the result */
-const readFound=f=>f.reading||=(async()=>{const P=[];let title='';for(let k=0;k<(f.pics||1);k++){let m;try{m=await foundPicture(f,k)}catch{continue}if(m.width<160||m.height<120)continue;const rows=wordRows(m)>=24;if(f.quiet&&!rows)continue;
-    const s=Math.min(m.width<1100?2.4:2,2560/Math.max(m.width,m.height)),c=document.createElement('canvas');c.width=m.width*s;c.height=m.height*s;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(m,0,0,c.width,c.height);try{const o=await ocr(c,()=>{},rows);P.push(o.ls);title||=o.title}catch(e){if(/missing/.test(e.message))throw e}}
+const readFound=f=>f.reading||=(async()=>{const P=[];let title='';for(let k=0;k<(f.pics||1);k++){let m;try{m=await foundPicture(f,k)}catch{continue}if(m.width<160||m.height<120){m.close();continue}const rows=wordRows(m)>=24;if(f.quiet&&!rows){m.close();continue}
+    const s=Math.min(m.width<1100?2.4:2,2560/Math.max(m.width,m.height)),c=document.createElement('canvas');c.width=m.width*s;c.height=m.height*s;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(m,0,0,c.width,c.height);m.close();/* a large photo takes 100 to 200 MB until then */try{const o=await ocr(c,()=>{},rows);P.push(o.ls);title||=o.title}catch(e){if(/missing/.test(e.message))throw e}}
   const text=pageWords(P);let post=null;try{const t=Post.bare(joined(text)),o=Post.isTold(t)?Post.spoken(t,{}):Post.read(t,{});if(o?.ingredients?.length)post=Post.plain(o)}catch{}
   Object.assign(f,await api('scan/read',{id:f.id,text,title,post}));return f})().finally(()=>{f.reading=null});
 const unread=f=>!f.read&&f.status==='new'&&(f.type==='picture'||f.reread);
