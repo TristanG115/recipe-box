@@ -298,8 +298,8 @@ def test_the_shopping_list_and_cookbooks_can_be_hidden(page):
 
 def test_settings_are_short(page):
     """One group at a time, and nothing about versions or paper sizes to choose."""
-    g = page; home(g); g.click('[data-go=help]'); g.wait_for_selector('[data-gr]:visible'); assert g.locator('[data-gr]:visible').count() == 1 and g.locator('[data-sg]').all_inner_texts() == ['Screen', 'Family', 'Adding recipes', 'Backups', 'Help']
-    for k in ('screen', 'family', 'adding', 'backups', 'help'): g.click(f'[data-sg={k}]'); assert g.locator('[data-gr]:visible').get_attribute('data-gr') == k and g.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    g = page; home(g); g.click('[data-go=help]'); g.wait_for_selector('[data-gr]:visible'); assert g.locator('[data-gr]:visible').count() == 1 and g.locator('[data-sg]').all_inner_texts() == ['Screen', 'Family', 'On your phone', 'Adding recipes', 'Backups', 'Help']
+    for k in ('screen', 'family', 'phone', 'adding', 'backups', 'help'): g.click(f'[data-sg={k}]'); assert g.locator('[data-gr]:visible').get_attribute('data-gr') == k and g.evaluate('document.documentElement.scrollWidth<=innerWidth')
     t = g.locator('main').text_content(); assert 'New versions arrive by themselves' in t and not re.search('paper size|earlier version|Food database key', t, re.I); home(g)
 
 def test_a_paper_size_can_be_saved_and_removed_where_it_is_used(page):

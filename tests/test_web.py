@@ -3,7 +3,7 @@ import json, os, sys, time, pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
 import web, rparser as P, calories as C, family as Y
 pw = pytest.importorskip('playwright.sync_api')
-from test_family import host, two, invite, change, PC, WR, FILES
+from test_family import host, bare, two, phone, CODE, invite, change, PC, WR, FILES
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 
 def test_it_is_up_to_date():
@@ -239,6 +239,36 @@ def test_the_phone_list_shows_what_was_asked_for(iphone, two):
     g.click(row + ' .n'); until(g, "document.querySelector('.fx')?.innerText.includes('calories')"); g.wait_for_timeout(1500); g.click('#rb')
     g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting)"); a.sync(); assert fa.box['recipes']['soup0001']['rev'] == before
     g.evaluate("keepOpt({listWho:false,listCal:false}).then(()=>home())"); g.wait_for_selector(row); g.wait_for_timeout(600); t = g.inner_text(row); assert 'Rose' not in t and 'calories' not in t and 'Serves 4' in t
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_the_computer_shows_how_to_get_it_on_a_phone(browser, bare, tmp_path):
+    """Someone with recipes, but no family. Two presses and a scan, and the computer says when the phone is in."""
+    import socket, subprocess, threading, urllib.request; from http.server import BaseHTTPRequestHandler, HTTPServer; pic = os.environ.get('RECIPEBOX_TEST_PICTURES')
+    class Where(BaseHTTPRequestHandler):
+        def log_message(s, *x): pass
+        def do_GET(s): t = json.dumps({'to': bare}).encode(); s.send_response(200); s.send_header('Content-Length', str(len(t))); s.end_headers(); s.wfile.write(t)
+    w = HTTPServer(('127.0.0.1', 0), Where); threading.Thread(target=w.serve_forever, daemon=True).start(); s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close(); url = f'http://127.0.0.1:{port}/'
+    P = subprocess.Popen([sys.executable, os.path.join(ROOT, 'app', 'app.py')], env={**os.environ, 'RECIPEBOX_DATA': str(tmp_path / 'pc'), 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_PORT': str(port), 'RECIPEBOX_CLOUDS': str(tmp_path), 'RECIPEBOX_UPDATE_API': 'http://127.0.0.1:1/', 'RECIPEBOX_FEEDBACK_AT': f'http://127.0.0.1:{w.server_port}/'})
+    api = lambda p, q={}: json.load(urllib.request.urlopen(urllib.request.Request(url + 'api/' + p, json.dumps(q).encode(), {'Content-Type': 'application/json'})))
+    def shot(g, n):
+        if pic: g.wait_for_timeout(400); g.screenshot(path=os.path.join(pic, n + '.png'))
+    try:
+        for _ in range(60):
+            try: urllib.request.urlopen(url + 'hello', timeout=1); break
+            except OSError: time.sleep(.3)
+        api('settings', {'toured': True}); api('save', {'title': 'Apple Pie', 'servings': '8 slices', 'ingredients': [{'amount': '6', 'unit': 'cup', 'item': 'apples'}], 'steps': ['Bake 50 minutes.']}); c = browser.new_context(viewport={'width': 1280, 'height': 800}, device_scale_factor=2 if pic else 1); g = c.new_page(); g.set_default_timeout(12000); bad = []; g.on('pageerror', lambda e: bad.append(str(e)))
+        # no server has room: it says what is needed, and does not make anything
+        g.goto(url); g.click('#phg'); g.wait_for_selector('#pc'); assert 'not in a family yet' in g.inner_text('#dlg') and not g.locator('#pg').count(); shot(g, 'no-room'); g.click('#px')
+        o = PC(tmp_path, 'Owner').join(f'{bare}/start/{CODE}', 'Mine'); o.ask('/v2/admin/open', {'most': 5}, more={'X-Admin-Session': o.ask('/v2/admin/login', {'code': phone(int(time.time() // 30))})['session']})
+        shot(g, 'note'); g.click('[data-go=help]'); g.click('[data-sg=phone]'); shot(g, 'settings'); g.click('#ph1'); g.wait_for_selector('#pg'); shot(g, 'first'); g.click('#pg'); assert 'Type your name' in g.inner_text('#de'); g.fill('#mn', 'Helen'); g.click('#pg'); g.wait_for_selector('.qr.scan svg')
+        assert g.locator('[data-p=iphone]:visible').count() == 1 and not g.locator('[data-p=android]:visible').count(); shot(g, 'iphone'); link = g.input_value('#il'); assert g.evaluate('l=>qrPath(l).d', link) == g.get_attribute('.qr path', 'd'); assert [f['name'] for f in api('family')['families']] == ['Helen’s recipes']
+        g.click('#pk [data-v=android]'); assert g.locator('[data-p=android]:visible').count() == 2 and not g.locator('[data-p=iphone]:visible').count(); shot(g, 'android'); g.click('#pk [data-v=iphone]')
+        k = browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, user_agent=IPHONE, device_scale_factor=2 if pic else 1); n = k.new_page(); n.set_default_timeout(12000); n.on('pageerror', lambda e: bad.append(str(e))); n.goto(link); shot(n, 'phone-1'); n.click('#i1'); n.wait_for_selector('.r:has-text("Apple Pie")', timeout=30000); assert 'Add to Home Screen' in n.inner_text('#up') and n.evaluate('document.documentElement.scrollWidth') <= 391; shot(n, 'phone-2')
+        g.wait_for_selector('#pst.ok:has-text("iPhone is connected")'); assert g.locator('[data-off]').count() == 1; shot(g, 'connected'); g.click('#px'); g.click('[data-go=home]'); g.wait_for_selector('.r'); g.wait_for_timeout(400); assert not g.locator('#phn').count() and api('settings')['tipOff'] is True
+        # the next time it goes straight to the square
+        g.click('[data-go=help]'); g.click('[data-sg=phone]'); g.click('#ph1'); g.wait_for_selector('.qr.scan svg'); g.set_viewport_size({'width': 700, 'height': 800}); assert g.evaluate("$('#dlg').scrollWidth<=$('#dlg').clientWidth"); shot(g, 'narrow')
+        k.close(); c.close(); assert not bad, bad
+    finally: P.kill(); w.shutdown()
 
 @pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 def test_a_code_connects_the_computer(iphone, browser, two, host, tmp_path):
