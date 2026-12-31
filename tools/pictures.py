@@ -43,7 +43,7 @@ def keep(name, data, radius=20, wide=1600):
     rounded(i, radius).save(DOCS / (name + '.webp'), quality=88, method=6); print(name, i.size, os.path.getsize(DOCS / (name + '.webp')) // 1000, 'KB')
 
 # for the Microsoft Store: the screens in their order
-SHOTS = ['home', 'phone', 'printed', 'cards', 'cook', 'print', 'cookbook', 'write', 'find', 'families']; HERO = 'Super hero art 3840 x 2160'
+SHOTS = ['home', 'phone', 'setup', 'printed', 'cards', 'cook', 'print', 'cookbook', 'write', 'find']; HERO = 'Super hero art 3840 x 2160'
 T = pathlib.Path(tempfile.mkdtemp()); S = T / 'server'; S.mkdir()
 for x in ('src', 'public'): shutil.copytree(R / 'family-server' / x, S / x)
 shutil.copy(R / 'family-server/wrangler.jsonc', S); (S / '.dev.vars').write_text(f'START_CODE="{CODE}"\n')
@@ -57,7 +57,7 @@ p = subprocess.Popen([sys.executable, str(R / 'app/app.py')], env={**os.environ,
 PATHS = r"""T=>{const w=document.createTreeWalker(document.body,4);let n;while(n=w.nextNode())if(n.data.includes(T))n.data=n.data.replaceAll(T+'/Documents','C:\\Users\\You\\Documents').replaceAll(T+'/Old computer','D:').replaceAll('/','\\')}"""
 try:
     wait(SRV); wait(APP)
-    call('settings', {'toured': True, 'me': 'Maria'})
+    call('settings', {'toured': True, 'tipOff': True, 'me': 'Maria'})
     call('family/join', {'link': f'{SRV}/start/{CODE}', 'me': 'Maria', 'name': 'The Millers', 'all': True})
     t, c, s, m, f, a, d = COOKIE; base = {'title': t, 'category': c, 'servings': s, 'time': m, 'pics': pic(f), 'author': 'Helen', 'made': '1962', 'notes': 'Best the next day, if they last that long.', 'steps': d.split('\n')}
     ck = call('save', {**base, 'ingredients': lines(a.format('1 1/4', '2 1/4')), 'session': 'a'})
@@ -118,7 +118,9 @@ try:
             h.goto(link); h.click('#i1'); h.wait_for_selector('.r .th'); h.click('text=Hide this'); h.wait_for_timeout(2500); ph()
             h.click('.r >> text=Pancakes'); h.wait_for_selector('#rf'); ph()
             h.click('#rf'); h.wait_for_selector('#cg'); h.click('#cg'); h.click('.st >> nth=0', position={'x': 20, 'y': 20}); ph()
-            if STORE:                                         # the same recipe on a computer and a phone
+            if STORE:                                         # the steps, with a square that opens the Store page if someone scans the picture
+                g.set_viewport_size({'width': W, 'height': H}); g.evaluate("document.querySelector('.qr svg').outerHTML=qrSvg('https://apps.microsoft.com/detail/9msq97hmgr5t')"); shot('setup')
+                                                              # the same recipe on a computer and a phone
                 url = lambda x: 'data:image/png;base64,' + base64.b64encode(x.read_bytes() if isinstance(x, pathlib.Path) else x).decode()
                 g.set_viewport_size({'width': W, 'height': H})
                 g.set_content(f'''<body style="margin:0;width:{W}px;height:{H}px;overflow:hidden;background:#c9d6c3;position:relative">
