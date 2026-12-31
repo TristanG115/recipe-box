@@ -2,6 +2,11 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 2.0.2 - 2026-12-31
+- Get your recipes on your phone in three steps: open Settings, then On your phone, and scan the square. There are steps for an iPhone and for Android, and the computer tells you when the phone is connected.
+- On a computer, the recipe list shows who made each recipe and when, and who changed it last and when. You can turn each one on or off in Settings, under Screen.
+- Fixed: once in a while, pressing a button did nothing, because the list was being refreshed at that moment.
+
 ## 2.0.1 - 2026-12-31
 - Above your recipes, choose all of them, only your own, or one family. Your own recipes no longer get lost among everyone else's.
 - On a phone, the recipe list is shorter and easier to read. To see everything there again, turn on Full details in More, Screen. Opening a recipe always shows it all.
