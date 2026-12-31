@@ -26,9 +26,10 @@ class Outside(BaseHTTPRequestHandler):
         s.send_response(200 if ok else 403); s.send_header('Content-Type', 'text/html; charset=iso-8859-1'); s.end_headers(); s.wfile.write(b if ok else b'')
     def do_POST(s):
         heard.append((time.time(), s.path, dict(s.headers), s.rfile.read(int(s.headers.get('Content-Length') or 0)))); b = b''
-        if s.path == '/ai': q = json.loads(heard[-1][3]); b = json.dumps({'text': 'Add two cups of flour.'} if 'audio' in q else {'response': REPLY}).encode()
+        if s.path == '/ai': q = json.loads(heard[-1][3]); b = json.dumps({'text': 'Add two cups of flour.'} if 'audio' in q else {'response': SAYS[0](q) if SAYS and 'You translate' in q['messages'][0]['content'] else REPLY}).encode()
         s.send_response(201); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b)
 REPLY = 'NAME: Garlic Pasta\nSERVES: 2\nING: 8 | oz | pasta\nING: 2 | cloves | garlic\nING: 1 | tsp | salt\nING: 1 | tbsp | oil\nING: 3 | cups | unicorn milk\nSTEP: Boil the pasta.\nSTEP: Toss with the garlic.'
+SAYS = []                                                  # how the stand-in for the AI translates, see test_translate.py
 FILES = {}                                                 # where each test server's files are
 @pytest.fixture(scope='module')
 def host(tmp_path_factory): yield from serve(tmp_path_factory.mktemp('server'), 'RESEND_KEY="k"\nFEEDBACK_EMAIL="owner@example.com"\nFEEDBACK_WEBHOOK="http://{OUT}/hook"\n')

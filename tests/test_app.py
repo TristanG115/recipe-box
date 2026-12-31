@@ -23,6 +23,10 @@ def test_fetching_a_page(site):
     with pytest.raises(ValueError, match='would not let'): W.fetch(site + '/blocked')
     with pytest.raises(ValueError, match='web address'): W.fetch('apple pie')
 
+def test_a_readable_copy_in_another_language():
+    """It runs the right way, and a foreign measure does not get an s."""
+    app.start(); r = app.save({'title': 'كعكة', 'ingredients': [{'amount': '2', 'unit': u, 'item': i} for u, i in (('أكواب', 'طحين'), ('koppar', 'mjöl'), ('msk', 'socker'), ('cup', 'flour'), ('scoop', 'ice'))], 'steps': ['اخبز.'], 'notes': ''}); t = open(os.path.join(app.MINE, r['file']), encoding='utf-8').read()
+    assert '<ul dir="auto">' in t and '<li>2 أكواب طحين</li><li>2 koppar mjöl</li><li>2 msk socker</li><li>2 cups flour</li><li>2 scoops ice</li>' in t; app.api('delete', {'id': r['id']})
 def test_saving_keeps_a_readable_copy():
     app.start(); mine = lambda: sorted(os.listdir(app.MINE))
     r = app.save({'title': 'Soup: "best"?', 'ingredients': [{'amount': '2', 'unit': 'cup', 'item': 'water'}], 'steps': ['Boil.'], 'notes': ''}); assert 'Soup best.html' in mine()

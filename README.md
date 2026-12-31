@@ -119,6 +119,17 @@ Choose **Cookbooks** on the first screen. Pick the recipes, what to show with th
 
 In a cookbook, press **Have it made into a book**. It makes PDF files of the whole book: one file for a print shop near you, or two (inside and cover) for an online book printer such as Lulu, in US Letter size, coil bound or paperback. Make them on a computer, and order one copy first.
 
+## Translate a recipe
+
+Open a recipe, then choose **Translate** in its menu (the three dots). On a computer there is also a button beside the recipe while you write it. Choose the language. The translation opens beside the first recipe, or on a phone one at a time, and you can print it or save it as a recipe of its own. The first recipe is never changed.
+
+There are 19 languages: English, Spanish, French, German, Italian, Portuguese, Dutch, Swedish, Norwegian, Danish, Polish, Ukrainian, Russian, Arabic, Hindi, Chinese, Japanese, Korean and Vietnamese.
+
+- **Your family's server does it**, with the same open AI model that reads posts, inside what Cloudflare gives for free each day. Without a family server, Edge and Chrome on a computer can often do it by themselves, and then the words stay on that computer.
+- **Numbers cannot change.** Amounts and the link are never sent to be translated. Every number, time and temperature in the directions is compared with the first recipe. If one is different, that part is asked for once more, and if it is still different it stays in the first language and Recipe Box tells you where.
+- **Measures come from a list**, not from the AI, so a tablespoon cannot become a teaspoon. Cups stay cups: amounts are not converted.
+- A computer can still choose a wrong word. Look a translation over before you cook from it.
+
 ## Save from any website
 
 Instagram, Facebook and TikTok often do not show a post to other programs, even when you are signed in. So the browser can do it instead. In **Settings and help**, press **Get the Save button** and drag it to your row of bookmarks. On any post, video or website, press it, and the recipe opens in Recipe Box.
@@ -310,6 +321,7 @@ Press **Send feedback** on any screen. It goes to the person who makes this app.
 | `app/web/post.js` | Finds the recipe in the words of a post or a video, and compares two readings |
 | `app/web/links.js` | The screens for that, and hearing a saved video |
 | `app/alarm.py` | Hands timers to Windows |
+| `app/web/translate.js` | A recipe in another language, and the check of its numbers |
 | `app/scan.py` | Searches drives, read-only |
 | `app/oldprogram.py` | Reads the cookbooks of The Recipe Processor |
 | `app/webimport.py` | Fetches a web page |
