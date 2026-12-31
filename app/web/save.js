@@ -76,7 +76,7 @@ async function takeIn(o){webView(o.web);$('#wg').disabled=true;$('#ww').innerHTM
   r.web=r.web||o.web;if(r.web!==o.web)r.seen=o.web;Txt.sortType(r,TYPES);use(Post.plain(r));touch();write();toast('Here it is. Look it over, then save.');offerPhotos(cur,o.web,o.pics)}
 
 /* how to get the button */
-const inApp=()=>!!window.chrome?.webview,plainWindow=()=>!ONWEB&&(inApp()||!(window.locationbar?.visible??true));
+const inApp=()=>!!window.chrome?.webview,plainWindow=()=>!ONWEB&&(inApp()||matchMedia('(display-mode: standalone),(display-mode: minimal-ui)').matches);
 // before 2.2 Edge drew the window. After an update that one is still there, so it makes way for the window that Recipe Box has now. Windows finds it by its title.
 async function makeWay(){if(ONWEB||inApp()||!plainWindow())return false;const t='Recipe Box '+Math.random().toString(36).slice(2,12);document.title=t;const r=await api('moved',{title:t,at:location.hash}).catch(()=>({}));if(!r.moved)document.title='Recipe Box';return!!r.moved}
 function buttonDialog(){const D=$('#dlg'),bar=/Mac/.test(navigator.platform)?'Command, Shift and B':'Ctrl, Shift and B',out=plainWindow();
