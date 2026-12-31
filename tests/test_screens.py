@@ -19,7 +19,9 @@ def page(tmp_path_factory):
         yield g
         g.wait_for_timeout(300); seen = list(errors); b.close()      # Firefox also reports what was still loading when the window closes
     p.kill(); assert not seen, seen
-def api(path, b={}): return json.load(urllib.request.urlopen(urllib.request.Request(URL + 'api/' + path, json.dumps(b).encode(), {'Content-Type': 'application/json'})))
+def api(path, b={}):
+    try: return json.load(urllib.request.urlopen(urllib.request.Request(URL + 'api/' + path, json.dumps(b).encode(), {'Content-Type': 'application/json'})))
+    except urllib.error.HTTPError as e: raise AssertionError(f'{path}: {e.code} {e.read().decode()}') from None      # what the app said, not only the number
 def home(g):
     if not g.locator('#ls').count(): g.locator('#se, [data-go=home]').first.click()
     g.wait_for_selector('#ls')

@@ -72,10 +72,17 @@ def jload(p, d=None):
         except OSError: pass
         return d
     except OSError: return d
+def swap(a, b):
+    """Windows refuses to move a file while something reads it, such as the list or a virus scanner. That takes a moment, so try again."""
+    for n in range(40):
+        try: return os.replace(a, b)
+        except PermissionError:
+            if n == 39: raise
+            time.sleep(.05)
 def jsave(p, o):
     t = p + '.tmp'
     with open(t, 'w', encoding='utf-8') as f: json.dump(o, f, indent=1, ensure_ascii=False); f.flush(); os.fsync(f.fileno())      # really on the drive before it takes the place of the old one
-    os.replace(t, p)
+    swap(t, p)
 def rid(s):
     if not re.fullmatch(r'[a-z0-9]{6,40}', s or ''): raise ValueError('Bad recipe id')
     return s
@@ -729,7 +736,7 @@ def decide(n, status, recipe=None, photos=()):
         except (ValueError, OSError): pass
     if status != 'accepted' and f.get('recipeId'):
         p = f.pop('recipeId') + '.json'
-        if os.path.exists(os.path.join(REC, p)): gone(jload(os.path.join(REC, p))); os.replace(os.path.join(REC, p), os.path.join(DEL, p))
+        if os.path.exists(os.path.join(REC, p)): gone(jload(os.path.join(REC, p))); swap(os.path.join(REC, p), os.path.join(DEL, p))
     (no.add if status == 'rejected' else no.discard)(f['hash'])
     f['status'] = status; jsave(REJ, sorted(no)); jsave(FOUND, job.found); return {'recipeId': f.get('recipeId')}
 
@@ -761,10 +768,10 @@ def api(path, q):
     if path == 'recipes': return recipes()
     if path == 'save': return save(q, True)
     if path == 'delete':
-        f = rid(q['id']) + '.json'; gone(jload(os.path.join(REC, f))); os.replace(os.path.join(REC, f), os.path.join(DEL, f)); os.utime(os.path.join(DEL, f)); return {}
+        f = rid(q['id']) + '.json'; gone(jload(os.path.join(REC, f))); swap(os.path.join(REC, f), os.path.join(DEL, f)); os.utime(os.path.join(DEL, f)); return {}
     if path == 'deleted': return deleted()
     if path == 'restore':
-        f = rid(q['id']) + '.json'; os.replace(os.path.join(DEL, f), os.path.join(REC, f)); save(jload(os.path.join(REC, f))); return {}
+        f = rid(q['id']) + '.json'; swap(os.path.join(DEL, f), os.path.join(REC, f)); save(jload(os.path.join(REC, f))); return {}
     if path == 'settings':
         if 'backupTo' in q and q['backupTo'] and not os.path.isdir(q['backupTo']): raise ValueError('That folder was not found.')
         for k in ('families', 'familyLink', 'rejoin', 'setup', 'pid'): q.pop(k, None)
