@@ -73,7 +73,7 @@ async function home(demo,keep){const two=sideBy(),stay=quiet&&two&&atHome(),was=
   <div class="hd2"><h1>Recipes</h1><label class="sb">${ICON.find}<input id="q" placeholder="Search my recipes" aria-label="Search my recipes"></label><button id="ff" aria-expanded="false">Filter and sort</button></div>${pickF}
   <div class="chips" id="tps" role="group" aria-label="Type of recipe"></div><div id="flt" hidden></div><div class="cards" id="ls"></div>
   <p class="hint ends"><span id="fs"></span> <span class="pc">Everything saves by itself in <button class="plain" id="of" title="Open this folder">${esc(set.mine)}</button></span></p></main>`;
-  updateNote();famLine();lookNow();cookingNote();showTimers();shopCount();loadThemes().catch(()=>{});
+  updateNote();phoneNote();famLine();lookNow();cookingNote();showTimers();shopCount();loadThemes().catch(()=>{});
   askNote();if($('#bkp'))$('#bkp').onclick=guard(saveCopy);if($('#of'))$('#of').onclick=guard(()=>api('show'));
   const here=new Map(all.map(r=>[r.id,r])),byId=id=>here.get(id)||fam.recipes.find(x=>x.id===id),load=r=>{const{by,at,rev,fams,online,lastBy,...x}=structuredClone(r);return use(x)};
   const draw=()=>{const w=$('#q').value.toLowerCase().split(/\s+/).filter(Boolean),show=F0.length?showing():fam.on?'both':'local',F=new Map(fam.recipes.map(r=>[r.id,r])),names=new Map(F0.map(f=>[f.id,f.name]));

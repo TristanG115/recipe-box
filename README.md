@@ -176,20 +176,26 @@ There is a web version for phones, tablets, Macs and anything else with a browse
 
 **Someone new**
 
-1. In your own Recipe Box, open **Family**, then **Add a person or a phone**, then **Someone else**.
+1. In your own Recipe Box, open **Family**, then press **Invite someone**. On a phone, press **Add a person or a phone**, then **Someone else**.
 2. They point their phone's camera at the square, open the link, and type their name. They are in, with everything the family shares.
 
-**Another phone or computer of your own:** choose **Me, on another phone or computer** instead. You stay one person.
+**Your own phone**
+
+1. In Recipe Box on the computer, open **Settings**, then **On your phone**, and press **Show me the steps**. If you are not in a family yet, it can make a private place for your recipes first, when the server has room.
+2. Point the phone's camera at the square (a QR code), open the link, and press **Open my recipes**. The computer says when the phone is connected.
+3. Add it to the home screen. The steps for an iPhone and for Android are beside the square.
+
+From another phone, choose **Family**, **Add a person or a phone**, then **Me, on another phone or computer**. You stay one person.
 
 **On a Windows computer,** or without a camera: press **Show a code** there. In Recipe Box on the other computer, open **Join a family** and type it, such as `K7M2-PQ4X`. A code for someone else works once within a day. A code for yourself works once within an hour, and your name, recipes, cookbooks, styles and shopping list are there right away. There is no account and no password.
 
 **Without a family:** open the web version, type your name and press **Start**. The recipes are kept on that phone only, so save a copy now and then. On an iPhone, add it to the Home Screen first and start from the new icon, because Safari and the icon keep their things apart. You can join a family later, and choose whether your recipes come along.
 
-**Add it to the home screen.** On an iPhone: **Share**, then **Add to Home Screen**. On Android: the browser's menu, then **Install app**.
+**Add it to the home screen.** On an iPhone: the three dots beside the address, then **Share**, then **Add to Home Screen**. Without the dots, press the Share button itself. On Android: the browser's menu, then **Install app**.
 
 Press a recipe to read it, then **Follow along**. First it lists everything to get out. Then it goes through the directions. Press a step when it is done, or an underlined word to see how much of it you need. To make another amount, press Half, Double or **Other**, where you can type a number, or say what you have, such as 1 egg. It keeps a copy of everything on the phone, so it opens without a signal and sends your changes later. New versions arrive by themselves.
 
-Each phone gets a key of its own. If one is lost, open the family on your computer, choose **Use on a phone**, and remove it from the list. A phone can invite people, but cannot delete a family or hand it over.
+Each phone gets a key of its own. If one is lost, open **Settings**, then **On your phone**, on your computer, and remove it from the list. A phone can invite people, but cannot delete a family or hand it over.
 
 ## Share recipes with family
 
