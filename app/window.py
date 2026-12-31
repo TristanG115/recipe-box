@@ -6,6 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); PARTS = os.path.join(HERE, 'w
 opened = []                                                # every window there is, also one that is still being made
 lock = threading.Lock(); N = None
 PAPER, INK = (0xf5, 0xf8, 0xf2), (0x2d, 0x45, 0x17)      # --desk and --leaf2 in app.css
+TESTED = os.environ.get('RECIPEBOX_WINDOW_TEST')            # a port, so that tests/windows_window.py can press things in the window
 GET = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703'       # Microsoft's own small installer for WebView2
 # saves what was just typed before the window goes. If that fails the window stays, so nothing is lost without a word.
 LEAVE = "(async()=>{let ok=true;try{await flush();ok=document.querySelector('#saved')?.textContent!=='Not saved'}catch{}chrome.webview.postMessage(ok?'bye':'stay')})()"
@@ -95,7 +96,7 @@ class Window:
         P.Controls.Add(L, 0, 1); P.Controls.Add(R, 0, 2); f.Controls.Add(P); f.Shown += safe(s.on_shown); f.FormClosing += safe(s.on_closing); s.slow = F.Timer(); s.end = F.Timer()
         if not engine(): return s.missing()
         s.say('Opening Recipe Box\u2026')
-        s.view = v = W.WebView2(); v.Dock = F.DockStyle.Fill; p = W.CoreWebView2CreationProperties(); p.UserDataFolder = folder(); v.CreationProperties = p; v.DefaultBackgroundColor = f.BackColor
+        s.view = v = W.WebView2(); v.Dock = F.DockStyle.Fill; p = W.CoreWebView2CreationProperties(); p.UserDataFolder = folder(); p.AdditionalBrowserArguments = f'--remote-debugging-port={int(TESTED)}' if TESTED else None; v.CreationProperties = p; v.DefaultBackgroundColor = f.BackColor
         f.Controls.Add(v); s.page.BringToFront(); s.slow.Interval = 12000; s.slow.Tick += safe(s.on_slow); s.slow.Start()
         s.end.Interval = 10000; s.end.Tick += safe(lambda *a: s.go())
         v.CoreWebView2InitializationCompleted += safe(s.on_ready); f.Load += safe(lambda *a: v.EnsureCoreWebView2Async(None))
@@ -106,7 +107,7 @@ class Window:
         if not s.seen: s.say('Recipe Box is not answering yet. It may be busy with a lot of files.\nYou can wait, or start it again. Your recipes are safe.', ('Start it again', start_again))
     def on_ready(s, _, e):
         if not e.IsSuccess: return s.broken(ValueError(str(e.InitializationException.Message)))
-        c = s.view.CoreWebView2; o = c.Settings; o.AreDevToolsEnabled = 'remote-debugging-port' in os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', ''); o.IsStatusBarEnabled = False
+        c = s.view.CoreWebView2; o = c.Settings; o.AreDevToolsEnabled = bool(TESTED); o.IsStatusBarEnabled = False
         c.NavigationStarting += safe(s.on_going); c.NavigationCompleted += safe(s.on_there); c.NewWindowRequested += safe(s.on_link); c.PermissionRequested += safe(s.on_may); c.WebMessageReceived += safe(s.on_word); c.ProcessFailed += safe(s.on_fall)
         c.Navigate(s.url)
     def on_there(s, _, e):

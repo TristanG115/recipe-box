@@ -39,7 +39,7 @@ def kill(): subprocess.run(['taskkill', '/f', '/im', 'Recipe Box.exe'], capture_
 
 def main():
     exe = sys.argv[1]; env = {k: v for k, v in os.environ.items() if k != 'RECIPEBOX_NOWINDOW'}; browsers = lambda: pids('msedge.exe') | pids('chrome.exe')
-    run = lambda *a, **e: subprocess.Popen([exe, *a], env={**env, **e}); DEV = {'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS': '--remote-debugging-port=9333'}
+    run = lambda *a, **e: subprocess.Popen([exe, *a], env={**env, **e}); DEV = {'RECIPEBOX_WINDOW_TEST': '9333'}
     if pids(): kill()
     before = browsers(); t = time.time(); run(**DEV); h = its_own(before); snap('0 opened'); print('opened after', round(time.time() - t, 1), 's; WebView2 programs:', len(pids('msedgewebview2.exe')))
     from playwright.sync_api import sync_playwright
