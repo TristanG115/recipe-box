@@ -134,7 +134,7 @@ def test_what_it_says_when_it_cannot(iphone):
     g = iphone; saved(g); speaks(SV); say = lambda: until(g, "!!document.querySelector('#de')?.textContent") or g.inner_text('#de')
     start(g); g.evaluate(STUCK); g.context.set_offline(True); g.click('#tlk'); assert 'no internet' in say(); g.context.set_offline(False)
     g.evaluate("SLOW9=500;window.api9=api;api=async(p,q)=>{if(p==='post/translate')throw Error('That is all for today. It works again tomorrow.');return api9(p,q)};0"); g.click('#tlk'); until(g, "/all for today/.test(document.querySelector('#de').textContent)"); g.evaluate('api=api9;0')
-    g.click('#tlx'); assert g.is_visible('.read'); g.evaluate("fam.families.forEach(f=>f.translate=false);delete window.Translator;window.Translator=undefined;0"); g.click('#rm'); g.click('#menu button:has-text("Translate")'); g.wait_for_selector('#dlg h2'); assert 'needs an update' in g.inner_text('#dlg') and not g.locator('#tlk').count()
+    g.click('#tlx'); assert g.is_visible('.read'); g.evaluate("window.old9=x=>{x.families.forEach(f=>f.translate=false);return x};old9(fam);window.api8=api;api=async(p,q)=>{const x=await api8(p,q);return p==='family'?old9(x):x};delete window.Translator;window.Translator=undefined;0"); g.click('#rm'); g.click('#menu button:has-text("Translate")'); g.wait_for_selector('#dlg h2'); assert 'needs an update' in g.inner_text('#dlg') and not g.locator('#tlk').count()
 @need
 def test_a_line_that_did_not_match_is_shown(iphone):
     g = iphone; speaks(SV, {'Let stand 2 days.': 'Låt stå i 3 dagar.'}); saved(g); start(g); g.click('#tlk'); g.wait_for_selector('.trs.on'); assert 'Step 3' in g.inner_text('.note') and 'Let stand 2 days.' in g.inner_text('.trs.on') and '3 dagar' not in g.inner_text('main')
@@ -193,6 +193,11 @@ def test_a_language_that_cannot_be_downloaded(pc):
     g.evaluate('SLOW9=700;0'); g.click('#tlk'); until(g, "/could not be downloaded/.test(document.querySelector('#de').textContent)", 20); assert g.evaluate('gone') == 1 and g.is_enabled('#tlk')
     # a slow one that does move is waited for
     g.evaluate("window.Translator.create=async o=>{const m=new EventTarget;o.monitor(m);for(let i=1;i<6;i++){await new Promise(y=>setTimeout(y,300));m.dispatchEvent(new Event('downloadprogress'))}return{translate:async t=>({flour:'mjöl'})[t]??t,destroy(){}}};0"); g.click('#tlk'); g.wait_for_selector('.trs.on'); assert 'mjöl' in g.inner_text('.trs.on'); g.evaluate('SLOW9=20000;0'); g.click('#tr1'); g.wait_for_selector('#ings')
+def test_a_translation_is_not_reported_as_read_wrong(pc):
+    """A recipe from a link can be reported, and compared with its video. A translation of it is something else."""
+    g = pc; write(g, {**CAKE, 'title': 'Plum Pie', 'web': 'https://www.instagram.com/p/made-up-1/', 'unsure': ['Look at the amounts.']}); assert g.is_visible('[data-report]') and g.is_visible('#vid')
+    g.evaluate("W=>{window.Translator={availability:async()=>'available',create:async()=>({translate:async t=>W[t]??t,destroy(){}})}}", {**SV, 'Plum Pie': 'Plommonpaj'}); g.click('#tr0'); g.wait_for_selector('#tl2'); g.select_option('#tl1', 'sv'); g.click('#tlk'); g.wait_for_selector('.trs.on'); g.click('#tr2'); g.wait_for_selector('#ings')
+    assert g.input_value('.title') == 'Plommonpaj' and 'by a computer' in g.inner_text('.note') and not g.locator('[data-report]').count() and not g.locator('#vid').count()
 def printed(g, r): return g.evaluate("r=>{const x=ready({...fresh(),...structuredClone(r)}),k={...defLook(),style:'cookbook'};window.L9=sheets(x,k,false);const d=document.createElement('div');d.id='p9';d.style.cssText='position:absolute;left:0;top:0;z-index:99';document.querySelector('#p9')?.remove();d.innerHTML=L9.sheets[0];document.body.append(d);return L9.sheets.length}", r)
 def test_printing(pc):
     g = pc; AI = [{**i, 'item': AR.get(i['item'], i['item']), 'unit': {'cup': 'أكواب', 'tablespoon': 'ملعقة كبيرة'}.get(i['unit'], '')} for i in CAKE['ingredients']]; arab = {**CAKE, 'title': AR['Plum Cake'], 'intro': '', 'notes': '', 'servings': '8 شرائح', 'time': '45 دقيقة', 'ingredients': AI, 'steps': [AR[s] for s in CAKE['steps']]}
