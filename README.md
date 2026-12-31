@@ -95,6 +95,8 @@ Instagram, and sometimes other apps, do not show every post to Recipe Box. Then 
    ```
 2. It shows a key. In Cloudflare, add it as a **Secret** named `HELPER_KEY`, and deploy.
 
+To update the helper later, do step 1 again. It keeps its key, so there is nothing to change in Cloudflare.
+
 The [helper](family-server/home/recipebox-helper.py) asks your server for links and opens nothing else: only posts on the apps in its list, never anything on your own network. It does not sign in anywhere and opens no ports. It reads one post at a time, and stops for half an hour if an app says no. The apps have their own rules about reading posts this way, so whether to use it is up to you.
 
 ## Timers

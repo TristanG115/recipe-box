@@ -2,6 +2,13 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.25.4 - 2026-12-30
+- Facebook links work much better: links from the Share button, posts in public groups, and long posts to their end.
+- When a recipe is in the comments of a Facebook or Instagram post, Recipe Box finds it there.
+- Recipes in the words under YouTube videos are read on phones too.
+- Short Pinterest links open, and more recipe websites let Recipe Box in.
+- Recipes from Instagram no longer get names such as 5,871 likes.
+
 ## 1.25.3 - 2026-12-30
 - Recipe Box can now read most Instagram and Threads posts by itself. Paste the link, and the recipe is filled in.
 - If a post does not open, the link is saved, and a helper on your family's server can fill it in. There is nothing to set up in the app any more, so Read posts at home is gone from the menu.
