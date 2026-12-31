@@ -2,6 +2,19 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 2.1.0 - 2026-12-31
+- If you run your own server, scan a square to set up the 6-digit code on your phone. If your phone has no code, you can now start again from the same window.
+- Fixed: choosing a folder and pressing the button very quickly no longer uses the folder from before.
+- Get a recipe from a link, and pick one or more photos from that page. The first one shows in your list.
+- Accept an old recipe that is a picture, and that picture becomes its photo. The original file stays with the recipe: press See the original at any time.
+- Look for old recipes again, and Recipe Box knows the ones you already have. It adds their originals, tells you which ones, and marks them in the list.
+- Fit or fix a photo: move it, turn it, make it larger or lighter. All photos get the same shape.
+- Add photos when you press I made this. The recipe shows everyone's photos, scores and notes over the years.
+- No photo yet? Press Add a photo to look for free photos of similar dishes.
+- Photos take less room, so a family can keep many more of them.
+- Share Recipe Box from your phone: press More, then Share Recipe Box, and anyone can scan the square. They do not join your family.
+- Started on your phone? A new computer asks, and a short code from the phone opens the same recipes there.
+
 ## 2.0.2 - 2026-12-31
 - Get your recipes on your phone in three steps: open Settings, then On your phone, and scan the square. There are steps for an iPhone and for Android, and the computer tells you when the phone is connected.
 - On a computer, the recipe list shows who made each recipe and when, and who changed it last and when. You can turn each one on or off in Settings, under Screen.
