@@ -4,14 +4,15 @@ from ctypes import wintypes
 U = 'http://127.0.0.1:8737/'; u32 = ctypes.windll.user32; EACH = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM); u32.SendMessageW.restype = ctypes.c_ssize_t
 def pids(name='Recipe Box.exe'): return {int(l.split('","')[1]) for l in subprocess.run(['tasklist', '/fi', f'imagename eq {name}', '/fo', 'csv', '/nh'], capture_output=True, text=True).stdout.splitlines() if name.lower() in l.lower()}
 def text(h): b = ctypes.create_unicode_buffer(500); u32.GetWindowTextW(h, b, 500); return b.value
-def windows():
-    """Every window that people can see and that belongs to a program called Recipe Box."""
-    P, out = pids(), []
+def windows(*names):
+    """Every window that people can see and that belongs to a program called Recipe Box, or to the ones that are named."""
+    P, out = set().union(*(pids(n) for n in names or ['Recipe Box.exe'])), []
     def one(h, _):
         i = wintypes.DWORD(); u32.GetWindowThreadProcessId(h, ctypes.byref(i))
         if i.value in P and u32.IsWindowVisible(h) and text(h): out.append((h, text(h)))
         return True
     u32.EnumWindows(EACH(one), 0); return out
+def browsers(): return {h for h, _ in windows('msedge.exe', 'chrome.exe', 'firefox.exe')}
 def inside(h):
     out = []; u32.EnumChildWindows(h, EACH(lambda c, _: (u32.IsWindowVisible(c) and text(c) and out.append((c, text(c)))) or True), 0); return out
 def until(f, n=60, why=''):
@@ -30,7 +31,7 @@ def api(p, b={}): return json.load(urllib.request.urlopen(urllib.request.Request
 def its_own(before):
     """There is one window, called Recipe Box, with a picture, and no browser was opened for it."""
     W = until(windows, 60, 'a window'); time.sleep(3); W = windows(); assert len(W) == 1 and W[0][1] == 'Recipe Box', W
-    assert u32.SendMessageW(W[0][0], 0x7F, 1, 0), 'the window has no picture'; new = (pids('msedge.exe') | pids('chrome.exe')) - before; assert not new, f'a browser was opened: {new}'
+    assert u32.SendMessageW(W[0][0], 0x7F, 1, 0), 'the window has no picture'; new = browsers() - before; assert not new, f'a browser was opened: {[text(h) for h in new]}'
     return W[0][0]
 def snap(name):
     if len(sys.argv) > 2 and os.path.isdir(sys.argv[2]):
@@ -38,7 +39,7 @@ def snap(name):
 def kill(): subprocess.run(['taskkill', '/f', '/im', 'Recipe Box.exe'], capture_output=True); until(lambda: not pids(), 20, 'stopping it'); time.sleep(1)
 
 def main():
-    exe = sys.argv[1]; env = {k: v for k, v in os.environ.items() if k != 'RECIPEBOX_NOWINDOW'}; browsers = lambda: pids('msedge.exe') | pids('chrome.exe')
+    exe = sys.argv[1]; env = {k: v for k, v in os.environ.items() if k != 'RECIPEBOX_NOWINDOW'}
     run = lambda *a, **e: subprocess.Popen([exe, *a], env={**env, **e}); DEV = {'RECIPEBOX_WINDOW_TEST': '9333'}
     if pids(): kill()
     before = browsers(); t = time.time(); run(**DEV); h = its_own(before); snap('0 opened'); print('opened after', round(time.time() - t, 1), 's; WebView2 programs:', len(pids('msedgewebview2.exe')))
