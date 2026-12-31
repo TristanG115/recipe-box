@@ -754,7 +754,10 @@ def api(path, q):
     if path == 'scan': return {**job.state(int(q.get('since', 0))), 'late': len(late()) if not job.running else 0} if job else {'running': False, 'files': 0, 'total': 0, 'shown': 0, 'late': 0, 'found': []}
     if path == 'scan/original': return job.original(job.found[int(q['id'])])
     if path == 'scan/read':                                # the words in a picture, read on the screen
-        f = job.learn(job.found[int(q['id'])], str(q.get('text') or '')[:200_000], str(q.get('title') or ''), q.get('post')); jsave(FOUND, job.found); return f
+        f = job.learn(job.found[int(q['id'])], str(q.get('text') or '')[:200_000], str(q.get('title') or ''), q.get('post'))
+        if q.get('text') or not f.get('quiet'):
+            with lock: jsave(FOUND, job.found)             # nothing to keep of a photo without words
+        return f
     if path == 'scan/late':
         if 'ids' not in q: return late()
         n = 0
@@ -926,6 +929,7 @@ def main():
     while idle < 20 or (job and job.running) or Y.state['busy']: time.sleep(30); idle += 1   # quits about 10 minutes after the window closes
 
 if __name__ == '__main__':
+    import multiprocessing; multiprocessing.freeze_support()      # a helper of a big search starts here too, and never gets past this line
     try: main()
     except Exception:
         import traceback
