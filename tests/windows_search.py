@@ -3,11 +3,11 @@ Usage: windows_search.py "Recipe Box.exe" [folder for pictures]"""
 import os, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import odd_files as Q, picture_files as F
-from windows_window import answers, api, its_own, kill, pids, snap, until, windows
+from windows_window import answers, api, browsers, its_own, kill, pids, snap, until, windows
 
 def look(exe, d, bad=''):
     """Opens the app, searches, and gives the answer, the most programs at one time, and every number of windows there was."""
-    browsers = lambda: pids('msedge.exe') | pids('chrome.exe'); before = browsers(); env = {k: v for k, v in os.environ.items() if k != 'RECIPEBOX_NOWINDOW'}
+    before = browsers(); env = {k: v for k, v in os.environ.items() if k != 'RECIPEBOX_NOWINDOW'}
     subprocess.Popen([exe], env={**env, **({'RECIPEBOX_TEST_APART': bad} if bad else {})}); h = its_own(before); alone = len(pids()); api('scan/start', {'roots': [d]}); most, seen, end = 0, set(), time.time() + 240
     while True:
         s = api('scan', {'since': 0}); most = max(most, len(pids())); seen.add(tuple(w for w, _ in windows()))
