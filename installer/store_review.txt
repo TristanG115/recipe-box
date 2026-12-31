@@ -1,4 +1,4 @@
-No account or sign-in is needed. When it opens, Recipe Box shows its screens in a window of its own, drawn by Microsoft Edge (or the default browser), from http://127.0.0.1:8737. This address is only on that computer and cannot be reached from the network.
+No account or sign-in is needed. Recipe Box opens in a window of its own. The window uses Microsoft Edge WebView2, which is part of Windows, to show screens that come from http://127.0.0.1:8737. This address is only on that computer and cannot be reached from the network. On a computer without WebView2, the window offers to get it from Microsoft when the user presses Get it now.
 
 To try it: press Add a recipe, then Write it myself. Type a name, a few ingredients and a step. Press Print to see the page and its styles. Press Save and exit. Open the recipe and choose Follow along.
 

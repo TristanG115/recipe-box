@@ -178,7 +178,7 @@ Instagram, Facebook and TikTok often do not show a post to other programs, even 
 - It is not made for a list of websites. It looks for the smallest part of the page that holds most of the amounts, so it works on ones it has never seen.
 - If you select words first, it takes exactly those. If a transcript or captions are open, it checks the amounts against what is said.
 
-On a computer, Recipe Box opens in a window of its own. The Save button works in the browser you normally use, and brings the recipe to that window.
+On a computer, Recipe Box opens in a window of its own, and you can pin it to the taskbar. The window is drawn by WebView2, a part of Windows. If a computer does not have it, Recipe Box offers to get it from Microsoft. The Save button works in the browser you normally use, and brings the recipe to that window.
 
 ## Use it on a phone
 

@@ -7,6 +7,7 @@ It connects to the internet only for these things:
 | When | Where | What is sent | Turn it off |
 |---|---|---|---|
 | Recipe Box opens, or you check for a newer version | GitHub | A request for the newest version. GitHub sees your internet address, as any website does. | Work offline. Choosing "Stay on this version" stops asking, not looking. |
+| A computer does not have WebView2, the part of Windows that shows the screens, and you press Get it now | Microsoft | A request for its installer. Recipe Box installs it for you. | Do not press it, and use Recipe Box in your browser |
 | A recipe has a food the app does not know | The United States food database (FoodData Central) | The name of the food | Settings, Adding recipes, Look up foods it does not know |
 | You look at the nutrition of a recipe | Your family's server, or without one the server of the person who makes this app. It asks the United States food database for foods it does not know yet. Common foods come with the app and are not sent. | The names of the foods. The server keeps what it learns about a food, not who asked. | Settings, Adding recipes, Calories and nutrition |
 | You get a recipe from a link | That website or app, and for a pin, the page it leads to | An ordinary request for the page. On a phone, your family's server, or without a family the server the web version came from, asks for the page and passes it to you without keeping it. | Do not use it |
