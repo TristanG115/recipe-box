@@ -73,6 +73,17 @@ def test_into_english_the_measures_work_again(js):
 def test_a_long_recipe_goes_in_parts(js):
     r = {'title': 'Big', 'ingredients': [], 'steps': [f'Stir it {n} times. ' + 'Go on. ' * 60 for n in range(30)], 'notes': ''}; x = run(js, r, 'sv', {}, {'Big': 'Stor'}); assert len(x['asked']) > 2 and all(sum(map(len, a)) < 6000 for a in x['asked']) and ' '.join([t for a in x['asked'] for t in a][1:]) == ' '.join(s.strip() for s in r['steps'])
 
+# one very long step, a short one, and a note as the last step: Txt.clear would make more steps of these, and fewer
+LONG = {'title': 'Big Stew', 'intro': '', 'servings': '', 'time': '', 'ingredients': ING(('2', 'cup', 'peas')), 'notes': 'Good cold.',
+        'steps': [' '.join(f'Stir the pot {n} times. Bake it for {n + 20} minutes. Remove it from the oven and let it stand.' for n in range(1, 9)), 'Serve it.', 'Note: Keep it in a cold place.']}
+def rör(t): return t.replace('Stir the pot', 'Rör i grytan').replace('times', 'gånger').replace('Bake it for', 'Grädda i').replace('minutes', 'minuter').replace('Remove it from the oven and let it stand', 'Ta ut den ur ugnen och låt den stå').replace('Serve it', 'Servera').replace('Keep it in a cold place', 'Förvara den kallt').replace('Big Stew', 'Stor gryta').replace('peas', 'ärtor').replace('Good cold', 'God kall')
+def same_steps(new):
+    assert new['steps'] == [rör(x) for x in LONG['steps']] and len(new['steps'][0]) > 320 and new['notes'] == 'God kall.'
+def test_a_very_long_step_stays_one_step(js):
+    """It is sent in parts, and comes back as one step. Only Split it into shorter steps may change that."""
+    js.expose_function('say9', lambda L: [rör(t) for t in L]); x = js.evaluate("async r=>{const asked=[],o=await Lang.translate(r,'sv',async L=>{asked.push(...L);return say9(L.map(l=>l.t))});return{...o,asked}}", LONG)
+    assert not x['left'] and len([l for l in x['asked'] if l['k'] == 'step']) > 3; same_steps(x['recipe'])
+
 # ---------------------------------------------------------------- the family's server
 @need
 def test_the_server_translates(two, host):
@@ -129,6 +140,11 @@ def test_a_line_that_did_not_match_is_shown(iphone):
     g = iphone; speaks(SV, {'Let stand 2 days.': 'Låt stå i 3 dagar.'}); saved(g); start(g); g.click('#tlk'); g.wait_for_selector('.trs.on'); assert 'Step 3' in g.inner_text('.note') and 'Let stand 2 days.' in g.inner_text('.trs.on') and '3 dagar' not in g.inner_text('main')
     g.click('#tr2'); g.wait_for_selector('.read h1:has-text("Plommonkaka")'); assert any('Step 3' in u for u in g.evaluate('cur.unsure'))
 @need
+def test_a_long_step_is_not_split_on_a_phone(iphone):
+    g = iphone; SAYS[:] = [lambda q: '\n'.join(f'{n} | {rör(t)}' for n, k, t in lines(q))]; id = saved(g, LONG); n = g.evaluate('Txt.clear(structuredClone(cur)).steps.length'); assert n > 3          # it could be split
+    start(g); g.click('#tlk'); g.wait_for_selector('.trs.on'); assert [g.locator('.trs').nth(i).locator('.rol li').count() for i in (0, 1)] == [3, 3]
+    g.click('#tr2'); g.wait_for_selector('.read h1:has-text("Stor gryta")'); assert g.locator('.rol li').count() == 3; same_steps(g.evaluate('cur')); assert g.evaluate("async i=>{const F=await api('family'),L=[...await api('recipes'),...F.recipes];return L.find(r=>r.id===i).steps}", id) == LONG['steps']
+@need
 def test_right_to_left(iphone):
     g = iphone; speaks(AR); saved(g); start(g, 'ar'); g.click('#tlk'); g.wait_for_selector('.trs.on'); assert g.evaluate("getComputedStyle(document.querySelector('.trs.on')).direction") == 'rtl' and 'كعكة البرقوق' in g.inner_text('.trs.on')
     if os.environ.get('SHOTS'): g.screenshot(path=os.environ['SHOTS'] + '/tr-ar.png')
@@ -161,6 +177,12 @@ def test_the_browser_can_do_it_by_itself(pc):
     if os.environ.get('SHOTS'): g.wait_for_timeout(300); g.screenshot(path=os.environ['SHOTS'] + '/tr-pc.png')
     g.click('#tr2'); g.wait_for_selector('#ings'); assert g.input_value('.title') == 'Plommonkaka' and g.evaluate('cur.id') != id and g.input_value('.ing[data-n="0"] [data-c=unit]') == 'koppar'
     L = g.evaluate("api('recipes')"); assert {r['title'] for r in L} >= {'Plum Cake', 'Plommonkaka'} and next(r for r in L if r['id'] == id)['steps'] == CAKE['steps']
+def test_a_long_step_is_not_split_on_a_computer(pc):
+    """Saved, opened to write, changed and opened again: as many steps as the first recipe. The offer to split it is there, and does nothing by itself."""
+    g = pc; id = write(g, LONG); assert g.is_visible('#cuts button'); g.expose_function('say8', rör); g.evaluate("()=>{window.Translator={availability:async()=>'available',create:async()=>({translate:t=>say8(t),destroy(){}})}}")
+    g.click('#tr0'); g.wait_for_selector('#tl2'); g.select_option('#tl2', 'en'); g.select_option('#tl1', 'sv'); g.click('#tlk'); g.wait_for_selector('.trs h1:has-text("Stor gryta")'); assert [g.locator('.trs').nth(i).locator('.rol li').count() for i in (0, 1)] == [3, 3]
+    g.click('#tr2'); g.wait_for_selector('#ings'); assert g.input_value('.title') == 'Stor gryta' and g.locator('.step').count() == 3; new = g.evaluate('cur.id'); g.fill('[data-f=servings]', '4') if g.locator('[data-f=servings]').count() else g.fill('.title', 'Stor gryta'); g.evaluate('flush()')
+    L = {r['id']: r for r in g.evaluate("api('recipes')")}; same_steps(L[new]); assert L[id]['steps'] == LONG['steps'] and L[id]['notes'] == LONG['notes']
 def printed(g, r): return g.evaluate("r=>{const x=ready({...fresh(),...structuredClone(r)}),k={...defLook(),style:'cookbook'};window.L9=sheets(x,k,false);const d=document.createElement('div');d.id='p9';d.style.cssText='position:absolute;left:0;top:0;z-index:99';document.querySelector('#p9')?.remove();d.innerHTML=L9.sheets[0];document.body.append(d);return L9.sheets.length}", r)
 def test_printing(pc):
     g = pc; AI = [{**i, 'item': AR.get(i['item'], i['item']), 'unit': {'cup': 'أكواب', 'tablespoon': 'ملعقة كبيرة'}.get(i['unit'], '')} for i in CAKE['ingredients']]; arab = {**CAKE, 'title': AR['Plum Cake'], 'intro': '', 'notes': '', 'servings': '8 شرائح', 'time': '45 دقيقة', 'ingredients': AI, 'steps': [AR[s] for s in CAKE['steps']]}
