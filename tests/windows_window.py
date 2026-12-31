@@ -15,12 +15,13 @@ def windows():
 def inside(h):
     out = []; u32.EnumChildWindows(h, EACH(lambda c, _: (u32.IsWindowVisible(c) and text(c) and out.append((c, text(c)))) or True), 0); return out
 def until(f, n=60, why=''):
-    for _ in range(n * 4):
+    end = time.time() + n
+    while time.time() < end:
         try: got = f()
         except OSError: got = None
         if got: return got
         time.sleep(.25)
-    f = os.path.expanduser(r'~\Documents\Recipe Box\App data\problem.txt')
+    f = os.path.expanduser(r'~\Documents\Recipe Box\App data\problem.txt'); snap('it went wrong'); print(subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe' or Name='Recipe Box.exe'\"|%{$_.CommandLine};Get-NetTCPConnection -State Listen|?{$_.LocalPort -in 8737,9333}|Out-String"], capture_output=True, text=True).stdout[:6000])
     sys.exit(f'{why}: did not happen. Windows: {[(t, inside(h)) for h, t in windows()]}. {api("about")["text"][-2500:] if answers() else ""} {open(f, encoding="utf8").read()[-2000:] if os.path.exists(f) else ""}')
 def answers():
     try: return urllib.request.urlopen(U + 'hello', timeout=2).read()
@@ -40,7 +41,7 @@ def main():
     exe = sys.argv[1]; env = {k: v for k, v in os.environ.items() if k != 'RECIPEBOX_NOWINDOW'}; browsers = lambda: pids('msedge.exe') | pids('chrome.exe')
     run = lambda *a, **e: subprocess.Popen([exe, *a], env={**env, **e}); DEV = {'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS': '--remote-debugging-port=9333'}
     if pids(): kill()
-    before = browsers(); t = time.time(); run(**DEV); h = its_own(before); print('opened after', round(time.time() - t, 1), 's; WebView2 programs:', len(pids('msedgewebview2.exe')))
+    before = browsers(); t = time.time(); run(**DEV); h = its_own(before); snap('0 opened'); print('opened after', round(time.time() - t, 1), 's; WebView2 programs:', len(pids('msedgewebview2.exe')))
     from playwright.sync_api import sync_playwright
     with sync_playwright() as w:
         until(lambda: urllib.request.urlopen('http://127.0.0.1:9333/json/version', timeout=2).read(), 30, 'the page'); b = w.chromium.connect_over_cdp('http://127.0.0.1:9333'); g = b.contexts[0].pages[0]; g.wait_for_selector('#add')

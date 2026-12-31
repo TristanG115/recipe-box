@@ -106,7 +106,7 @@ class Window:
         if not s.seen: s.say('Recipe Box is not answering yet. It may be busy with a lot of files.\nYou can wait, or start it again. Your recipes are safe.', ('Start it again', start_again))
     def on_ready(s, _, e):
         if not e.IsSuccess: return s.broken(ValueError(str(e.InitializationException.Message)))
-        c = s.view.CoreWebView2; o = c.Settings; o.AreDevToolsEnabled = False; o.IsStatusBarEnabled = False
+        c = s.view.CoreWebView2; o = c.Settings; o.AreDevToolsEnabled = 'remote-debugging-port' in os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', ''); o.IsStatusBarEnabled = False
         c.NavigationStarting += safe(s.on_going); c.NavigationCompleted += safe(s.on_there); c.NewWindowRequested += safe(s.on_link); c.PermissionRequested += safe(s.on_may); c.WebMessageReceived += safe(s.on_word); c.ProcessFailed += safe(s.on_fall)
         c.Navigate(s.url)
     def on_there(s, _, e):
