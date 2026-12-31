@@ -1,5 +1,6 @@
 # Scan a square to set up the 6-digit code for My server, and a way to start over without the code
-Status: working
-Files: app/web/family.js, app/web/app.css, README.md, tests/test_web.py
+Status: done
+Files: README.md, app/web/family.js, tests/test_screens.py
 
 ## What's new
+- If you run your own server, scan a square to set up the 6-digit code on your phone. If your phone has no code, you can now start again from the same window.
