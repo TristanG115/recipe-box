@@ -718,7 +718,7 @@ def api(path, q):
     if path == 'web/video': return {'data': base64.b64encode(W.video(str(q['url']))).decode()}
     if path == 'web/page': url, page = W.fetch(q['url']); return {'url': url, 'html': page}
     if path == 'update':
-        u = U.check(q.get('force')); o = option(); how = o.get('updates', 'ask')
+        u = U.check(q.get('force')); o = option(); how = o.get('updates', 'auto')
         u['auto'] = bool(u['newer']) and how == 'auto' and o.get('tried') != u['newer']
         u['ask'] = bool(u['newer']) and (how == 'ask' and o.get('skipped') != u['newer'] or how == 'auto' and not u['auto']); u['items'] = U.lines(u['notes'])
         return u

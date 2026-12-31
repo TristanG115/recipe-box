@@ -282,7 +282,7 @@ async function handle(req, env) {
     return page(`<h1>${start ? 'Start your own family' : `Join ${html(i.name)}`}</h1><p>${i ? html(i.by) + ' invited you to ' : 'You can '}${start ? 'start a private place for your family\u2019s recipes.' : 'share recipes in Recipe Box.'}</p>${handy ? `
       <a href="${web}" style="${b1}background:#3e5c22;color:#fff">${start ? 'Start the family' : 'Join the family'}</a><p>It opens right here. There is nothing to install.</p><p style="color:#55604f;font-size:16px">Do you also have a Windows computer? Join here first. Then ask for another invitation, and open it on the computer.</p>` : `
       <a href="${html(go)}" style="${b1}background:#3e5c22;color:#fff">Open in Recipe Box on Windows</a><p><b>On a phone, a Mac, or anything else?</b> Use it right here in the browser. Nothing to install.</p><a href="${web}" style="${b1}border:2px solid #3e5c22;color:#2d4517">Use it in the browser</a><p><b>New to Recipe Box on Windows?</b> It is free. Install it first, then come back to this page and press the green button.</p><a href="${APP}" style="${b1}border:2px solid #3e5c22;color:#2d4517">Get Recipe Box</a>
-      <p style="color:#55604f;font-size:16px">If the button does nothing, copy this page\u2019s address. In Recipe Box, open Settings and help, choose Join a family, and paste it there.</p>`}`);
+      <p style="color:#55604f;font-size:16px">If the button does nothing, copy this page\u2019s address. In Recipe Box, press Family, then Join a family, and paste it there.</p>`}`);
   }
   // anyone who uses the app can write to its maker, also without a family. Only a server with feedback set up answers here, only its owner gets the notes, and the numbers are limited.
   if (post && p === '/feedback') {
