@@ -175,13 +175,13 @@ def test_the_browser_can_do_it_by_itself(pc):
     g.select_option('#tl1', 'hi'); g.click('#tlk'); until(g, "/cannot translate from English to Hindi/.test(document.querySelector('#de').textContent)"); assert 'under Family' in g.inner_text('#de'); g.select_option('#tl1', 'sv'); g.click('#tlk'); g.wait_for_selector('.trs h1:has-text("Plommonkaka")')
     assert g.evaluate('made') == [['en', 'sv']] and not sent; a, b = (g.locator(f'.trs h1:has-text("{t}")').bounding_box() for t in ('Plum Cake', 'Plommonkaka')); assert abs(a['y'] - b['y']) < 3 and abs(a['x'] - b['x']) > 400                # beside each other
     if os.environ.get('SHOTS'): g.wait_for_timeout(300); g.screenshot(path=os.environ['SHOTS'] + '/tr-pc.png')
-    g.click('#tr2'); g.wait_for_selector('#ings'); assert g.input_value('.title') == 'Plommonkaka' and g.evaluate('cur.id') != id and g.input_value('.ing[data-n="0"] [data-c=unit]') == 'koppar'
+    g.click('#tr2'); g.wait_for_selector('.rs'); g.click('#re'); g.wait_for_selector('#ings'); assert g.input_value('.title') == 'Plommonkaka' and g.evaluate('cur.id') != id and g.input_value('.ing[data-n="0"] [data-c=unit]') == 'koppar'
     L = g.evaluate("api('recipes')"); assert {r['title'] for r in L} >= {'Plum Cake', 'Plommonkaka'} and next(r for r in L if r['id'] == id)['steps'] == CAKE['steps']
 def test_a_long_step_is_not_split_on_a_computer(pc):
     """Saved, opened to write, changed and opened again: as many steps as the first recipe. The offer to split it is there, and does nothing by itself."""
     g = pc; id = write(g, LONG); assert g.is_visible('#cuts button'); g.expose_function('say8', rör); g.evaluate("()=>{window.Translator={availability:async()=>'available',create:async()=>({translate:t=>say8(t),destroy(){}})}}")
     g.click('#tr0'); g.wait_for_selector('#tl2'); g.select_option('#tl2', 'en'); g.select_option('#tl1', 'sv'); g.click('#tlk'); g.wait_for_selector('.trs h1:has-text("Stor gryta")'); assert [g.locator('.trs').nth(i).locator('.rol li').count() for i in (0, 1)] == [3, 3]
-    g.click('#tr2'); g.wait_for_selector('#ings'); assert g.input_value('.title') == 'Stor gryta' and g.locator('.step').count() == 3; new = g.evaluate('cur.id'); g.fill('[data-f=servings]', '4') if g.locator('[data-f=servings]').count() else g.fill('.title', 'Stor gryta'); g.evaluate('flush()')
+    g.click('#tr2'); g.wait_for_selector('.rs'); g.click('#re'); g.wait_for_selector('#ings'); assert g.input_value('.title') == 'Stor gryta' and g.locator('.step').count() == 3; new = g.evaluate('cur.id'); g.fill('[data-f=servings]', '4') if g.locator('[data-f=servings]').count() else g.fill('.title', 'Stor gryta'); g.evaluate('flush()')
     L = {r['id']: r for r in g.evaluate("api('recipes')")}; same_steps(L[new]); assert L[id]['steps'] == LONG['steps'] and L[id]['notes'] == LONG['notes']
 # what Chrome does without internet: it says the language can be downloaded, and then never answers
 STUCK = "window.gone=0;window.Translator={availability:async()=>'downloadable',create:o=>new Promise((_,no)=>{window.bar=o.monitor;o.signal?.addEventListener('abort',()=>{gone++;no(o.signal.reason)})})};0"
@@ -196,7 +196,7 @@ def test_a_language_that_cannot_be_downloaded(pc):
 def test_a_translation_is_not_reported_as_read_wrong(pc):
     """A recipe from a link can be reported, and compared with its video. A translation of it is something else."""
     g = pc; write(g, {**CAKE, 'title': 'Plum Pie', 'web': 'https://www.instagram.com/p/made-up-1/', 'unsure': ['Look at the amounts.']}); assert g.is_visible('[data-report]') and g.is_visible('#vid')
-    g.evaluate("W=>{window.Translator={availability:async()=>'available',create:async()=>({translate:async t=>W[t]??t,destroy(){}})}}", {**SV, 'Plum Pie': 'Plommonpaj'}); g.click('#tr0'); g.wait_for_selector('#tl2'); g.select_option('#tl1', 'sv'); g.click('#tlk'); g.wait_for_selector('.trs.on'); g.click('#tr2'); g.wait_for_selector('#ings')
+    g.evaluate("W=>{window.Translator={availability:async()=>'available',create:async()=>({translate:async t=>W[t]??t,destroy(){}})}}", {**SV, 'Plum Pie': 'Plommonpaj'}); g.click('#tr0'); g.wait_for_selector('#tl2'); g.select_option('#tl1', 'sv'); g.click('#tlk'); g.wait_for_selector('.trs.on'); g.click('#tr2'); g.wait_for_selector('.rs'); g.click('#re'); g.wait_for_selector('#ings')
     assert g.input_value('.title') == 'Plommonpaj' and 'by a computer' in g.inner_text('.note') and not g.locator('[data-report]').count() and not g.locator('#vid').count()
 def printed(g, r): return g.evaluate("r=>{const x=ready({...fresh(),...structuredClone(r)}),k={...defLook(),style:'cookbook'};window.L9=sheets(x,k,false);const d=document.createElement('div');d.id='p9';d.style.cssText='position:absolute;left:0;top:0;z-index:99';document.querySelector('#p9')?.remove();d.innerHTML=L9.sheets[0];document.body.append(d);return L9.sheets.length}", r)
 def test_printing(pc):

@@ -302,4 +302,4 @@ def test_a_paper_size_can_be_saved_and_removed_where_it_is_used(page):
 
 def test_after_an_update_one_quiet_line(page):
     g = page; home(g); api('settings', {'seen': '1.25.0'}); g.reload(); g.wait_for_selector('#nwb'); assert 'Recipe Box has been updated.' in g.inner_text('#nwb') and 'just as they' not in g.inner_text('main') and not g.locator('#dlg[open]').count()
-    g.click('[data-go=help]'); home(g); g.click('#nws'); g.wait_for_selector('.news li'); g.click('#nk'); g.wait_for_selector('#nwb', state='detached'); g.wait_for_timeout(300); assert api('settings')['seen'] == api('settings')['version']; g.reload(); g.wait_for_selector('.cards .r'); g.wait_for_timeout(500); assert not g.locator('#nwb').count()
+    g.click('[data-go=help]'); g.wait_for_selector('.sgn'); home(g); g.click('#nws'); g.wait_for_selector('.news li'); g.click('#nk'); g.wait_for_selector('#nwb', state='detached'); g.wait_for_timeout(300); assert api('settings')['seen'] == api('settings')['version']; g.reload(); g.wait_for_selector('#ls'); g.wait_for_timeout(500); assert not g.locator('#nwb').count()

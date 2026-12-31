@@ -53,7 +53,7 @@ p = subprocess.Popen([sys.executable, str(R / 'app/app.py')], env={**os.environ,
 PATHS = r"""T=>{const w=document.createTreeWalker(document.body,4);let n;while(n=w.nextNode())if(n.data.includes(T))n.data=n.data.replaceAll(T+'/Documents','C:\\Users\\You\\Documents').replaceAll(T+'/Old computer','D:').replaceAll('/','\\')}"""
 try:
     wait(SRV); wait(APP)
-    call('settings', {'toured': True, 'me': 'Maria', 'listCal': True})
+    call('settings', {'toured': True, 'me': 'Maria'})
     call('family/join', {'link': f'{SRV}/start/{CODE}', 'me': 'Maria', 'name': 'The Millers', 'all': True})
     t, c, s, m, f, a, d = COOKIE; base = {'title': t, 'category': c, 'servings': s, 'time': m, 'pics': pic(f), 'author': 'Helen', 'made': '1962', 'notes': 'Best the next day, if they last that long.', 'steps': d.split('\n')}
     ck = call('save', {**base, 'ingredients': lines(a.format('1 1/4', '2 1/4')), 'session': 'a'})
@@ -69,13 +69,13 @@ try:
             if want and n not in want: return
             g.wait_for_timeout(900); g.evaluate("document.querySelector('#toast').style.display='none'"); g.evaluate(PATHS, str(T)); keep(n, g.screenshot(**k))
         def home(): g.goto(APP + '/'); g.wait_for_selector('.r .th')
-        def opened(t): home(); g.click(f'.r:has-text("{t}") >> text=Open'); g.wait_for_timeout(500)
-        home(); shot('home')
+        def opened(t): home(); g.click(f'.r:has-text("{t}") .n'); g.wait_for_timeout(500)
+        home(); shot('home'); opened('Chocolate Chip'); shot('read'); g.click('[data-go=help]'); g.wait_for_timeout(300); shot('settings')
         opened('Chocolate Chip'); g.evaluate('write()'); shot('write')
         g.evaluate('page()'); g.wait_for_timeout(500); g.click('text=Scrapbook'); shot('print')
         g.evaluate('cook()'); g.wait_for_selector('#cx'); shot('cook'); g.click('#cx')
-        home(); g.click('.r:has-text("Chocolate Chip") >> text=More'); g.click('#menu >> text=istory'); g.wait_for_timeout(500); g.evaluate("(document.querySelector('main')||0).style.paddingTop='14px'"); shot('history')
-        home(); g.click('[data-go=help]'); g.wait_for_timeout(4000); shot('families')
+        home(); g.click('.r:has-text("Chocolate Chip") [data-m]'); g.click('#menu >> text=istory'); g.wait_for_timeout(500); g.evaluate("(document.querySelector('main')||0).style.paddingTop='14px'"); shot('history')
+        home(); g.click('[data-go=fam]'); g.wait_for_timeout(4000); shot('families')
         home(); g.click('#add'); g.click('[data-way=find]'); g.click('#st'); g.wait_for_selector('.fr'); g.wait_for_timeout(1500); shot('find')
         home(); g.click('[data-go=book]'); g.click('#bn1'); g.wait_for_timeout(600); g.click('#kv'); g.wait_for_selector('.kpages .holder'); g.wait_for_timeout(1500); shot('cookbook')
         if not want or 'styles' in want:
@@ -84,7 +84,7 @@ try:
               const H=HOMEMADE.slice(0,6).map((k,i)=>layout(at(W[i]),{...defLook(),style:k,size:'letter'},false).pages[0]);document.body.innerHTML='<div id="all" style="display:grid;grid-template-columns:repeat(3,816px);gap:30px;background:#dde5da;padding:30px;width:max-content">'+H.map(h=>'<div>'+h+'</div>').join('')+'</div>'}""")
             g.wait_for_timeout(1500); keep('styles', g.locator('#all').screenshot())
         if not want or 'phone' in want:
-            g.set_viewport_size({'width': 1280, 'height': 800}); home(); g.click('[data-go=help]'); g.click('[data-do=phone]'); g.wait_for_selector('.qr'); link = g.input_value('#il')
+            g.set_viewport_size({'width': 1280, 'height': 800}); home(); g.click('[data-go=fam]'); g.click('[data-do=phone]'); g.wait_for_selector('.qr'); link = g.input_value('#il')
             h = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True, user_agent=IPHONE).new_page(); h.set_default_timeout(15000); h.on('pageerror', lambda e: print('ERR', e)); P = []
             def ph(): h.wait_for_timeout(1200); P.append(rounded(Image.open(io.BytesIO(h.screenshot())), 70))
             h.goto(link); h.click('#i1'); h.wait_for_selector('.r .th'); h.evaluate('keepOpt({listWho:true,listMakes:true,listTime:true}).then(()=>home())'); h.wait_for_timeout(2500); ph()
