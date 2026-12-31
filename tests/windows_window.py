@@ -44,7 +44,7 @@ def main():
     before = browsers(); t = time.time(); run(**DEV); h = its_own(before); snap('0 opened'); print('opened after', round(time.time() - t, 1), 's; WebView2 programs:', len(pids('msedgewebview2.exe')))
     from playwright.sync_api import sync_playwright
     with sync_playwright() as w:
-        until(lambda: urllib.request.urlopen('http://127.0.0.1:9333/json/version', timeout=2).read(), 30, 'the page'); b = w.chromium.connect_over_cdp('http://127.0.0.1:9333'); g = b.contexts[0].pages[0]; g.wait_for_selector('#add')
+        until(lambda: any(x['type'] == 'page' and x['url'].startswith(U) for x in json.load(urllib.request.urlopen('http://127.0.0.1:9333/json/list', timeout=2))), 60, 'the page'); b = w.chromium.connect_over_cdp('http://127.0.0.1:9333'); g = b.contexts[0].pages[0]; g.wait_for_selector('#add'); print('the recipes were there after', round(time.time() - t, 1), 's'); time.sleep(1)
         assert not [t for _, t in inside(h) if 'Opening' in t], 'the words are still in front of the page'
         api('settings', {'toured': True, 'onPhone': 'no'}); g.reload(); g.wait_for_selector('#add'); time.sleep(1); snap('1 its own window')
         print('inside:', g.evaluate("({agent:navigator.userAgent,size:[innerWidth,innerHeight,devicePixelRatio],translator:typeof Translator,plain:plainWindow()})"))
