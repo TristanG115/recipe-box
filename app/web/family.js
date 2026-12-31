@@ -110,8 +110,8 @@ const phoneStart=guard(async()=>{await flush();fam=await api('family');const F=f
 /* once, on the first screen of the computer, until it is hidden or a phone is connected */
 let phoneAsked=false;async function phoneNote(){const can=()=>!ONWEB&&set.toured&&!set.tipOff&&!NEWS&&all.length&&atHome()&&$('#tour').hidden&&$('#up')&&!$('#phn');if(!can())return;
   if(!phoneAsked){const f=fam.families.find(f=>f.web&&!f.error);if(f)try{if((await famDo(f,'devices')).devices.length)return void await keepOpt({tipOff:true})}catch{return}phoneAsked=true;if(!can())return}
-  $('#up').insertAdjacentHTML('beforeend',`<div class="note done" id="phn"><span class="grow"><b>Your recipes can be on your phone too.</b></span><button id="phh">Hide this</button><button class="go" id="phg">Show me how</button></div>`);
-  $('#phg').onclick=()=>phoneStart();$('#phh').onclick=guard(async()=>{await keepOpt({tipOff:true});$('#phn')?.remove();toast('It is also in Settings, under On your phone.')})}
+  $('#up').insertAdjacentHTML('beforeend',`<div class="note done" id="phn"><span class="grow"><b>Your recipes can be on your phone too.</b></span><button id="phh">Hide this</button><button id="phc">It is already there</button><button class="go" id="phg">Show me how</button></div>`);
+  $('#phg').onclick=()=>phoneStart();$('#phc').onclick=()=>codeFromPhone(()=>home());$('#phh').onclick=guard(async()=>{await keepOpt({tipOff:true});$('#phn')?.remove();toast('It is also in Settings, under On your phone.')})}
 
 /* people */
 const peopleIn=guard(async(f,then)=>{const P=await famDo(f,'people'),boss=P.creator?P.creator===P.you:false,own=f.folder?boss:f.role==='owner',may=p=>own&&p.id!==P.you&&p.id!==P.creator&&(p.role!=='owner'||boss||!P.creator),b=(p,w,t,c='')=>`<button class="${c}" data-who="${esc(p.id)}" data-nm="${esc(p.name)}" data-w2="${w}">${t}</button>`;

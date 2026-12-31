@@ -22,7 +22,7 @@ def page(tmp_path_factory):
             for _ in range(60):
                 try: urllib.request.urlopen(URL + 'hello', timeout=1); break
                 except OSError: time.sleep(.5)
-            g = b.new_page(viewport={'width': 1440, 'height': 900}); g.set_default_timeout(20000); g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann',toured:true})"); g.evaluate("document.querySelector('#tour').hidden=true;document.querySelector('#tour').innerHTML=''")
+            g = b.new_page(viewport={'width': 1440, 'height': 900}); g.set_default_timeout(20000); g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL); g.click('#ap2'); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann',toured:true})"); g.evaluate("document.querySelector('#tour').hidden=true;document.querySelector('#tour').innerHTML=''")
             g.evaluate("api('scan/start',{roots:%s}).then(()=>results())" % json.dumps([str(old), str(d / 'Papers')])); g.wait_for_selector('.fr:has-text("Plum Cake")'); g.wait_for_function("!document.querySelector('#rdn')&&[...document.querySelectorAll('.fr')].length===4", timeout=30000); yield g
         finally: b.close(); p.kill()
     assert not errors, errors

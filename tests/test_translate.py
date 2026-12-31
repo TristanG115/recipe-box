@@ -161,7 +161,7 @@ def pc(tmp_path_factory, browser):
     for _ in range(60):
         try: urllib.request.urlopen(url + 'hello', timeout=1); break
         except OSError: time.sleep(.5)
-    g.goto(url); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann',toured:true})"); g.reload(); g.wait_for_selector('#add, [data-way=new]'); yield g
+    g.goto(url); g.click('#ap2'); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann',toured:true})"); g.reload(); g.wait_for_selector('#add, [data-way=new]'); yield g
     g.close(); p.kill(); assert not bad, bad
 def write(g, r=CAKE):
     id = g.evaluate("async r=>(await api('save',{...fresh(),...r})).id", r); g.evaluate("async id=>{await home();use(structuredClone(all.find(r=>r.id===id)));write()}", id); g.wait_for_selector('#ings'); return id
