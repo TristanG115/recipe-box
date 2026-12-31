@@ -2,6 +2,14 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.25.3 - 2026-12-30
+- Recipe Box can now read most Instagram and Threads posts by itself. Paste the link, and the recipe is filled in.
+- If a post does not open, the link is saved, and a helper on your family's server can fill it in. There is nothing to set up in the app any more, so Read posts at home is gone from the menu.
+- The screen for a link shows if posts can be read right now, on a computer and on a phone.
+- Without a signal, or when the server cannot be reached, a link is saved all the same. The recipe fills itself in when there is contact again.
+- Fixed: once in a while, a saved post stayed only a link, although it had been read.
+- If you run a server: the helper is now set up once, for everyone on it. Set it up again if you had one.
+
 ## 1.25.0 - 2026-12-30
 - Find old recipes now looks in many more kinds of files: old Excel, PowerPoint, Publisher and Works files, saved mail and the files in it, e-books, exports of other recipe apps, scans from old scanners, packed folders, and files with a wrong name or none.
 - Recipes written in unusual ways are read: amounts behind the name, numbers as words, two columns, everything in one paragraph, and recipes in German, French, Spanish, Italian and Swedish.
