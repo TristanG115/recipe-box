@@ -14,6 +14,7 @@ PAGE = f'https://partner.microsoft.com/dashboard/products/{PRODUCT}/overview'
 KEYS = ('STORE_TENANT_ID', 'STORE_CLIENT_ID', 'STORE_CLIENT_SECRET')
 WITH_MICROSOFT = ('CommitStarted', 'PreProcessing', 'Certification', 'PendingPublication', 'Release', 'Publishing')
 NOTES = 1500                                                # the most letters the Store takes for What's new
+HELD = {(2, 1, 0)}                                         # not sent: looking through thousands of photos can freeze it, and the version after it would have to wait
 WAIT = 20                                                   # seconds between two looks at how it is going
 class Stop(Exception): pass
 
@@ -22,6 +23,7 @@ def http(method, url, body=None, headers={}, timeout=120):
 
 class Store:
     def __init__(s, tenant, client, secret):
+        s.head = {'TenantId': tenant, 'User-Agent': 'recipe-box'}      # Microsoft's own tool sends the first, and its Python example the second
         form = urllib.parse.urlencode({'grant_type': 'client_credentials', 'client_id': client, 'client_secret': secret, 'resource': 'https://manage.devcenter.microsoft.com'}).encode()
         try: s.token = json.loads(http('POST', f'{LOGIN}/{urllib.parse.quote(tenant, safe="")}/oauth2/token', form))['access_token']
         except urllib.error.HTTPError as e:
@@ -29,9 +31,17 @@ class Store:
             raise Stop(f'Microsoft did not accept the sign-in ({code[0] if code else e.code}). The key may have run out: make a new one in Partner Center, and put it in the secret STORE_CLIENT_SECRET.')
     def __call__(s, method, path='', body=None):
         data = b'' if body is None and method == 'POST' else None if body is None else json.dumps(body).encode()
-        try: r = http(method, f'{STORE}/v1.0/my/applications/{PRODUCT}{path}', data, {'Authorization': 'Bearer ' + s.token, 'Content-Type': 'application/json'})
-        except urllib.error.HTTPError as e: raise Stop(f'The Store answered {e.code} to {method} {path or "/"}: {e.read().decode(errors="replace")[:600]}')
+        try: r = http(method, f'{STORE}/v1.0/my/applications/{PRODUCT}{path}', data, {**s.head, 'Authorization': 'Bearer ' + s.token, 'Content-Type': 'application/json'})
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403) and method == 'GET' and not path: raise Stop(s.refused(e))
+            raise Stop(f'The Store answered {e.code} to {method} {path or "/"}: {e.read().decode(errors="replace")[:600]}')
         return json.loads(r) if r.strip() else {}
+    def refused(s, e):
+        """Why the Store may have said no. Anyone can read what GitHub prints, so no names or numbers of the account are in it."""
+        said = e.read().decode(errors='replace')[:300].replace(s.head['TenantId'], '(tenant)'); by = {k: v for k, v in e.headers.items() if k.lower() in ('server', 'ms-correlationid', 'request-id', 'x-ms-request-id', 'x-azure-ref')}
+        try: L = json.loads(http('GET', f'{STORE}/v1.0/my/applications?top=50', None, {**s.head, 'Authorization': 'Bearer ' + s.token})); more = 'It shows this account ' + str(len(L.get('value') or [])) + ' apps, ' + ('and Recipe Box is one of them.' if any(a.get('id', '').upper() == PRODUCT for a in L.get('value') or []) else 'and Recipe Box is not one of them.')
+        except urllib.error.HTTPError as x: more = f'It does not show the list of apps either ({x.code}).'
+        return f'Microsoft accepted the sign-in, but the Store refused to show Recipe Box ({e.code}). {more}\nThe application needs the role Manager in Partner Center, and a new one can take a while to work.\nIt said: {said or "nothing"} {by}'
 
 def newest(sub):
     """The highest version in a submission, such as 2.0.1"""
@@ -87,6 +97,7 @@ def send(store, look=False):
         raise Stop(f'An update is open in Partner Center and was not sent. Send it or delete it there, and {show(want)} goes by itself after that: {PAGE}')
     notes = whats_new(show(have), want)
     if look: return f'The Store has {show(have)}, and {show(want)} would be sent now, with this:\n\n{notes}'
+    if want in HELD: return f'{show(want)} is not sent to the Store. The version after it is.'
     msix = package(want); right(msix, want); file = f'RecipeBoxStore-{show(want)}.msix'
     sub = store('POST', '/submissions'); at = f"/submissions/{sub['id']}"
     try:
@@ -112,7 +123,7 @@ def send(store, look=False):
 def main(argv=None):
     p = argparse.ArgumentParser(); p.add_argument('--look', action='store_true'); a = p.parse_args(argv); K = [os.environ.get(k, '').strip() for k in KEYS]
     try:
-        if not any(K): t, code = 'Sending to the Microsoft Store is not set up yet. README.md says how.', 0
+        if not any(K): t, code = 'Sending to the Microsoft Store is not set up yet. README.md says how.', int(os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch')      # someone who presses the button should see that nothing happened
         elif not all(K): raise Stop('These secrets are missing: ' + ', '.join(k for k, v in zip(KEYS, K) if not v))
         else: t, code = send(Store(*K), a.look), 0
     except Stop as e: t, code = str(e), 1

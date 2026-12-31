@@ -13,7 +13,7 @@ def sub(v, status='Published'):
 
 @pytest.fixture
 def shop(monkeypatch):
-    class S: subs = {'1': sub('2.0.0.0')}; app = {'id': T.PRODUCT, 'lastPublishedApplicationSubmission': {'id': '1'}}; calls = []; ends = ['CommitStarted', 'PreProcessing']; blob = None; upload = 201; login = 200
+    class S: subs = {'1': sub('2.0.0.0')}; app = {'id': T.PRODUCT, 'lastPublishedApplicationSubmission': {'id': '1'}}; calls = []; ends = ['CommitStarted', 'PreProcessing']; blob = None; upload = 201; login = 200; app_code = 200
     S.calls = []; S.subs = copy.deepcopy(S.subs); S.app = dict(S.app); S.ends = list(S.ends)
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(s, *a): pass
@@ -21,9 +21,10 @@ def shop(monkeypatch):
             b = s.rfile.read(int(s.headers.get('Content-Length') or 0)); p = s.path; m = s.command; out, code = {}, 200
             if p.endswith('/oauth2/token'): out, code = ({'access_token': 'tok'} if S.login == 200 else {'error_description': 'AADSTS7000222: expired'}), S.login
             elif p.startswith('/blob'): S.blob = (b, s.headers); code = S.upload
+            elif p == '/v1.0/my/applications?top=50': out = {'value': [{'id': 'OTHER'}]}
             else:
-                assert s.headers['Authorization'] == 'Bearer tok'; S.calls.append((m, p[len(APP):])); q = p[len(APP):].split('/')
-                if m == 'GET' and q == ['']: out = S.app
+                assert s.headers['Authorization'] == 'Bearer tok' and s.headers['TenantId'] == 'x' and 'urllib' not in s.headers['User-Agent']; S.calls.append((m, p[len(APP):])); q = p[len(APP):].split('/')
+                if m == 'GET' and q == ['']: out, code = S.app, S.app_code
                 elif m == 'POST' and len(q) == 2: S.subs['2'] = {**copy.deepcopy(S.subs['1']), 'id': '2', 'status': 'PendingCommit', 'fileUploadUrl': f'http://127.0.0.1:{srv.server_port}/blob?sig=a+b'}; out = S.subs['2']
                 elif m == 'POST' and q[-1] == 'commit': out = {'status': 'CommitStarted'}
                 elif q[-1] == 'status': out = {'status': S.ends.pop(0), 'statusDetails': {'errors': [{'code': 'PackageValidationFailed', 'details': 'too old'}]}}
@@ -36,6 +37,7 @@ def shop(monkeypatch):
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
     here = f'http://127.0.0.1:{srv.server_port}'; monkeypatch.setattr(T, 'STORE', here); monkeypatch.setattr(T, 'LOGIN', here); monkeypatch.setattr(T, 'WAIT', 0)
     monkeypatch.setattr(T, 'released', lambda: (2, 0, 2)); monkeypatch.setattr(T, 'package', lambda v: msix('2.0.2.0')); monkeypatch.delenv('GITHUB_STEP_SUMMARY', raising=False)
+    monkeypatch.delenv('GITHUB_EVENT_NAME', raising=False)
     for k in T.KEYS: monkeypatch.setenv(k, 'x')
     yield S
     srv.shutdown(); srv.server_close()
@@ -73,3 +75,9 @@ def test_the_secrets(shop, monkeypatch, capsys):
     monkeypatch.delenv('STORE_CLIENT_ID'); assert T.main([]) == 1 and 'missing: STORE_CLIENT_ID' in capsys.readouterr().out
     for k in T.KEYS: monkeypatch.delenv(k, raising=False)
     assert T.main([]) == 0 and 'not set up yet' in capsys.readouterr().out
+    monkeypatch.setenv('GITHUB_EVENT_NAME', 'workflow_dispatch'); assert T.main([]) == 1             # not green when someone pressed the button and nothing happened
+
+def test_the_store_says_no(shop, capsys):
+    shop.app_code = 403; assert T.main([]) == 1 and not writes(shop); out = capsys.readouterr().out; assert '(403)' in out and '1 apps, and Recipe Box is not one of them' in out and 'role Manager' in out
+def test_a_version_that_is_held_back(shop, monkeypatch, capsys):
+    monkeypatch.setattr(T, 'HELD', {(2, 0, 2)}); assert T.main([]) == 0 and not writes(shop) and 'is not sent' in capsys.readouterr().out
