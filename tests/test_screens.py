@@ -286,6 +286,20 @@ def test_a_recipe_opens_to_be_read(page):
     g.click('#rm'); assert not {'Print it', 'Change it', 'Follow along'} & set(g.locator('#menu button').all_inner_texts()); g.keyboard.press('Escape')
     g.click('#rs'); g.click('#kd1'); g.wait_for_function("document.querySelector('#shb').textContent==='Shopping list (2)'"); g.click('#shb'); g.wait_for_selector('.buyl >> text=Flour'); g.click('#kz1'); g.wait_for_function("document.querySelector('#shb').textContent==='Shopping list'"); look(g, homeAs='side')
 
+def test_the_list_says_who_made_it_and_when(page):
+    """Both looks on a computer: who made it and when, who changed it last and when, unless that is turned off."""
+    g = page; i = api('save', {'title': 'Sunday Dumplings', 'author': 'Rose', 'made': '1962', 'updated': 'May 4, 2026', 'editors': [{'name': 'Bob', 'date': 'May 4, 2026'}], 'ingredients': [{'amount': '2', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Mix.']})['id']; row = '#ls .r:has-text("Sunday Dumplings")'
+    r = next(x for x in api('recipes') if x['id'] == i); last = f"Last changed by {r['editors'][-1]['name']}, {r['updated']}"
+    for k in ('side', 'cards'):
+        said = lambda: (g.wait_for_selector(row), g.locator(row + ' .who span').all_inner_texts())[1]
+        look(g, homeAs=k, listWho=True, listChanged=True); assert said() == ['By Rose, Written down by Ann, 1962', last]
+        assert g.evaluate("[...document.querySelectorAll('#ls .who span')].every(e=>e.scrollWidth<=e.clientWidth+1)")      # nothing is cut off
+        look(g, listChanged=False); assert said() == ['By Rose, Written down by Ann, 1962']
+        look(g, listWho=False, listChanged=True); assert said() == [last]
+        look(g, listChanged=False); assert said() == []
+    group(g, 'screen'); g.check('[data-opt=listWho]'); g.check('[data-opt=listChanged]'); home(g); g.wait_for_selector(row); assert said()[1] == last
+    look(g, homeAs='side', listWho=True); api('delete', {'id': i}); look(g)
+
 def test_types_to_press(page):
     g = page; look(g, homeAs='cards'); n = g.locator('.cards .r').count(); g.click('#tps >> text=Soup'); assert g.locator('.cards .nm').all_inner_texts() == ['Bean Soup'] and g.get_attribute('#tps >> text=Soup', 'aria-pressed') == 'true'; g.click('#tps >> text=All'); assert g.locator('.cards .r').count() == n; look(g, homeAs='side')
 
