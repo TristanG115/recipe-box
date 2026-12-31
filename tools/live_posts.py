@@ -1,5 +1,5 @@
 """Opens real posts the way someone would who pastes a link, and says how much of a recipe came out. Needs the internet. Sites change, so this never fails a build."""
-import os, sys
+import os, re, sys
 from concurrent.futures import ThreadPoolExecutor
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app')]
 import webimport as W
@@ -134,7 +134,7 @@ def see(g, u):
     """What the site really sent, in short."""
     try: a, h = W.fetch(u)
     except Exception as e: print('SENT', type(e).__name__, str(e)[:80]); return
-    import re; print('SENT', a[:110], 'captions listed:', g.evaluate("h=>['Facebook','YouTube'].map(a=>Post.captionLinks(a,h).length).join()+' '+(h.match(/captionTracks/g)||[]).length+' '+/exp=xpe/.test(h)", h), len(h), repr((re.findall(r'<title[^>]*>([^<]{0,80})', h) or [''])[0]), 'desc' if 'shortDescription' in h else '', 'links', list(dict.fromkeys(re.findall(r'"(\w*(?:link|url)\w*)":"https?:(?:\\?/){2}((?!i\.pinimg|www\.pinterest|s\.pinimg|v1\.pinimg)[\w.-]+)', h, re.I)))[:8])
+    print('SENT', a[:110], 'captions listed:', g.evaluate("h=>['Facebook','YouTube'].map(a=>Post.captionLinks(a,h).length).join()+' '+(h.match(/captionTracks/g)||[]).length+' '+/exp=xpe/.test(h)", h), len(h), repr((re.findall(r'<title[^>]*>([^<]{0,80})', h) or [''])[0]), 'desc' if 'shortDescription' in h else '', 'links', list(dict.fromkeys(re.findall(r'"(\w*(?:link|url)\w*)":"https?:(?:\\?/){2}((?!i\.pinimg|www\.pinterest|s\.pinimg|v1\.pinimg)[\w.-]+)', h, re.I)))[:8])
 def main():
     # opened a few at a time beforehand, and read one after another
     def early(u):
@@ -157,5 +157,6 @@ def main():
             app = g.evaluate('u=>Post.appOf(u)', u); c = count.setdefault(app, [0, 0]); c[1] += 1; c[0] += 'e' not in r
             if 'e' in r: print('NO  ', u, '|', r['e'], '|', g.evaluate("async u=>{try{const w=await Post.words(u);return JSON.stringify([w.title,w.text.length,w.text.slice(0,260),w.link||''])}catch(e){return 'ERR '+e.message}}", u)); see(g, u)
             else: n += 1; print('YES ', u, '|', r['t'][:60], '|', len(r['i']), 'ingredients,', r['s'], 'steps |', '; '.join(r['i'][:4]), '|', r['w'][:70], 'HEARD' if r['h'] else '')
+            if 'e' not in r and re.search(r'^(Untitled|Subtitles)|\blikes\b|^\W*\d+\W*$|\b(and|is)$', r['t']): print('NAME?', g.evaluate("async u=>{const w=await Post.words(u);return JSON.stringify([w.title,w.text.slice(0,170),w.text.slice(-30)])}", u))
     print(f'POSTS {n} of {len(LINKS)} gave a recipe: ' + ', '.join(f'{a} {x} of {y}' for a, (x, y) in count.items()))
 if __name__ == '__main__': main()
