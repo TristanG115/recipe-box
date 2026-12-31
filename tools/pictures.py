@@ -1,13 +1,15 @@
 """Takes the pictures in the README again, from the real app with made-up recipes and people.
 
     WRANGLER=path/to/wrangler python3 tools/pictures.py [name ...]
+    WRANGLER=path/to/wrangler python3 tools/pictures.py store
 
 Needs Playwright with Chrome, Pillow, and wrangler for the family server (it runs on this computer only).
-Without names, it takes all of them. The photos are in docs/photos, with where they come from."""
+Without names, it takes all of them. "store" takes the ones for the Microsoft Store instead, in the sizes it asks for,
+and puts them in dist/store-pictures. The photos are in docs/photos, with where they come from."""
 import base64, io, json, os, pathlib, shutil, subprocess, sys, tempfile, time, urllib.request
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
-R = pathlib.Path(__file__).resolve().parent.parent; DOCS = R / 'docs'; want = set(sys.argv[1:])
+R = pathlib.Path(__file__).resolve().parent.parent; DOCS = R / 'docs'; want = set(sys.argv[1:]); STORE = 'store' in want; OUT = R / 'dist/store-pictures'
 APP, SRV, CODE = 'http://127.0.0.1:8791', 'http://127.0.0.1:8996', 'made-up-code-for-pictures-1234'
 IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1'
 
@@ -40,6 +42,8 @@ def keep(name, data, radius=20, wide=1600):
     if i.width > wide: i = i.resize((wide, round(i.height * wide / i.width)), Image.LANCZOS)
     rounded(i, radius).save(DOCS / (name + '.webp'), quality=88, method=6); print(name, i.size, os.path.getsize(DOCS / (name + '.webp')) // 1000, 'KB')
 
+# for the Microsoft Store: the screens in their order
+SHOTS = ['home', 'phone', 'printed', 'cards', 'cook', 'print', 'cookbook', 'write', 'find', 'families']; HERO = 'Super hero art 3840 x 2160'
 T = pathlib.Path(tempfile.mkdtemp()); S = T / 'server'; S.mkdir()
 for x in ('src', 'public'): shutil.copytree(R / 'family-server' / x, S / x)
 shutil.copy(R / 'family-server/wrangler.jsonc', S); (S / '.dev.vars').write_text(f'START_CODE="{CODE}"\n')
@@ -65,33 +69,64 @@ try:
     call('family/sync'); time.sleep(2)
     with sync_playwright() as pw:
         b = pw.chromium.launch(channel='chrome'); g = b.new_page(viewport={'width': 1280, 'height': 800}, device_scale_factor=2); g.set_default_timeout(15000); g.on('pageerror', lambda e: print('ERR', e))
-        def shot(n, **k):
-            if want and n not in want: return
-            g.wait_for_timeout(900); g.evaluate("document.querySelector('#toast').style.display='none'"); g.evaluate(PATHS, str(T)); keep(n, g.screenshot(**k))
+        def tidy(): g.wait_for_timeout(900); g.evaluate("document.querySelector('#toast')?.style.setProperty('display','none')"); g.evaluate(PATHS, str(T))
+        def done(n, i): f = OUT / f'Screenshot {SHOTS.index(n) + 1:02} {n}.png'; i.convert('RGB').resize((W * 2, H * 2), Image.LANCZOS).save(f, optimize=True); print(f.name)
+        def shot(n):
+            if STORE:
+                if n in SHOTS: tidy(); done(n, Image.open(io.BytesIO(g.screenshot())))
+            elif not want or n in want: tidy(); keep(n, g.screenshot())
         def home(): g.goto(APP + '/'); g.wait_for_selector('.r .th')
         def opened(t): home(); g.click(f'.r:has-text("{t}") .n'); g.wait_for_timeout(500)
-        opened('Chocolate Chip'); shot('home'); g.evaluate("(async()=>{await keepOpt({tabsAt:'side',homeAs:'cards'});await home()})()"); g.wait_for_timeout(600); shot('cards'); g.evaluate("(async()=>{await keepOpt({tabsAt:'top',homeAs:'side'});await home()})()"); g.wait_for_timeout(400); g.click('[data-go=help]'); g.wait_for_timeout(300); shot('settings')
-        opened('Chocolate Chip'); g.evaluate('write()'); shot('write')
-        g.evaluate('page()'); g.wait_for_timeout(500); g.click('text=Scrapbook'); shot('print')
-        g.evaluate('cook()'); g.wait_for_selector('#cx'); shot('cook'); g.click('#cx')
-        home(); g.click('.r:has-text("Chocolate Chip") .n'); g.click('#rm'); g.click('#menu >> text=istory'); g.wait_for_timeout(500); g.evaluate("(document.querySelector('main')||0).style.paddingTop='14px'"); shot('history')
+        def looks(tabs, how): g.evaluate("([t,h])=>keepOpt({tabsAt:t,homeAs:h}).then(()=>home())", [tabs, how]); g.wait_for_timeout(600)
+        W, H = (1440, 810) if STORE else (1280, 800); g.set_viewport_size({'width': W, 'height': H}); OUT.mkdir(parents=True, exist_ok=True)
+        opened('Honey Walnut'); shot('home'); looks('side', 'cards'); shot('cards'); looks('top', 'side'); g.click('[data-go=help]'); g.wait_for_timeout(300); shot('settings')
+        opened('Honey Walnut'); g.evaluate('cook()'); g.wait_for_selector('#cx'); g.click('.st >> nth=0', position={'x': 20, 'y': 20}); shot('cook'); g.click('#cx')
+        opened('Lemon Loaf'); g.evaluate('write()'); shot('write')
+        opened('Pumpkin Soup'); g.evaluate('write()'); g.evaluate('page()'); g.wait_for_timeout(500); g.click('text=Scrapbook'); shot('print')
+        opened('Chocolate Chip'); g.click('#rm'); g.click('#menu >> text=istory'); g.wait_for_timeout(500); g.evaluate("(document.querySelector('main')||0).style.paddingTop='14px'"); shot('history')
         home(); g.click('[data-go=fam]'); g.wait_for_timeout(4000); shot('families')
         home(); g.click('#add'); g.click('[data-way=find]'); g.click('#st'); g.wait_for_selector('.fr'); g.wait_for_timeout(1500); shot('find')
-        home(); g.click('[data-go=book]'); g.click('#bn1'); g.wait_for_timeout(600); g.click('#kv'); g.wait_for_selector('.kpages .holder'); g.wait_for_timeout(1500); shot('cookbook')
+        home(); g.click('[data-go=book]'); g.click('#bn1'); g.wait_for_timeout(600); g.click('#kv'); g.wait_for_selector('.kpages .holder'); g.evaluate("document.querySelectorAll('.kpages .holder')[4].scrollIntoView()"); g.wait_for_timeout(1500); shot('cookbook')      # two pages with photos
+        # the banners
+        F = {n: 'data:image/jpeg;base64,' + base64.b64encode((DOCS / 'photos' / (n + '.jpg')).read_bytes()).decode() for n in ('pie', 'cake', 'cookies', 'pancakes', 'lemon', 'pasta', 'soup')}
+        SEEN = ['95% 50%', '45% 50%', '62% 50%', '0% 50%', '72% 50%', '35% 60%', '50% 50%']
+        FAN = [('pie', -190, 330, -25), ('soup', 190, 330, 25), ('cake', -150, 395, -15), ('pasta', 150, 395, 15), ('lemon', -88, 465, -7), ('cookies', 88, 465, 7), ('pancakes', 0, 330, 0, 290)]
+        def art(name, w, h, scale=2, **o):
+            if STORE != (name == HERO) or not STORE and want and name not in want: return
+            home(); g.set_viewport_size({'width': w, 'height': h}); g.evaluate("Promise.all([...document.fonts].map(f=>f.load()))")
+            g.evaluate((R / 'tools/art.js').read_text(encoding='utf-8'), {'w': w, 'h': h, 'check': 45, 'at': SEEN, 'cards': [[F[c[0]], *c[1:]] for c in FAN], **o}); g.wait_for_timeout(500)
+            i = Image.open(io.BytesIO(g.locator('#art').screenshot())).convert('RGB')
+            if STORE: i.save(OUT / (name + '.png'), optimize=True); print(name, i.size)
+            else: keep(name, i, 24)
+        art('banner', 1280, 520, x=940, y=338, s=.64, title={'x': 80, 'y': 150, 'size': 128, 'sub': 'Your family\u2019s recipes, in one simple place.', 'align': 'left'}, doodles=[('whisk', 520, 92, 96, 20), ('strawberry', 100, 440, 84, -10), ('sprig', 215, 445, 80, 12), ('lemon', 330, 445, 80, -8)])
+        art(HERO, 1920, 1080, x=960, y=690, s=1.42, doodles=[('whisk', 190, 210, 190, -18), ('apple', 1720, 210, 170, 12), ('lemon', 170, 560, 160, -10), ('strawberry', 1760, 560, 165, 10), ('mitt', 215, 900, 200, -12), ('pot', 1715, 905, 210, 6)])
+        if STORE: Image.open(R / 'app/web/icon-512.png').convert('RGB').resize((300, 300), Image.LANCZOS).save(OUT / 'Logo 300 x 300.png')
         if not want or 'styles' in want:
             home(); g.set_viewport_size({'width': 2600, 'height': 1000}); g.evaluate("Promise.all([...document.fonts].map(f=>f.load()))")
             g.evaluate("""async()=>{const R=(await api('recipes')).map(r=>ready(r)),at=t=>R.find(r=>r.title===t),W=['Honey Walnut Pancakes','Lemon Loaf','Pumpkin Soup','Apple Pie','Cinnamon Muffins','Chocolate Cake'];
               const H=HOMEMADE.slice(0,6).map((k,i)=>layout(at(W[i]),{...defLook(),style:k,size:'letter'},false).pages[0]);document.body.innerHTML='<div id="all" style="display:grid;grid-template-columns:repeat(3,816px);gap:30px;background:#dde5da;padding:30px;width:max-content">'+H.map(h=>'<div>'+h+'</div>').join('')+'</div>'}""")
             g.wait_for_timeout(1500); keep('styles', g.locator('#all').screenshot())
-        if not want or 'phone' in want:
+        if STORE:                                             # three printed pages next to each other
+            home(); g.set_viewport_size({'width': 2600, 'height': 1500}); g.evaluate("Promise.all([...document.fonts].map(f=>f.load()))")
+            g.evaluate("""async()=>{const R=(await api('recipes')).map(r=>ready(r)),H=[['berry','Apple Pie',-2],['garden','Lemon Loaf',0],['stitch','Chocolate Cake',2]].map(([k,t,d])=>`<div style="transform:rotate(${d}deg);box-shadow:0 4px 8px #1d271933,0 24px 50px #1d271940">${layout(R.find(r=>r.title===t),{...defLook(),style:k,size:'letter'},false).pages[0]}</div>`);
+              document.body.innerHTML=`<div id="all" style="display:flex;justify-content:center;align-items:center;gap:34px;width:2600px;height:1462px;background:#c9d6c3">${H.join('')}</div>`}""")
+            g.wait_for_timeout(1500); done('printed', Image.open(io.BytesIO(g.locator('#all').screenshot())))
+        if not want or 'phone' in want or STORE:
             g.set_viewport_size({'width': 1280, 'height': 800}); home(); g.click('[data-go=fam]'); g.click('[data-do=phone]'); g.wait_for_selector('.qr'); link = g.input_value('#il')
-            h = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True, user_agent=IPHONE).new_page(); h.set_default_timeout(15000); h.on('pageerror', lambda e: print('ERR', e)); P = []
-            def ph(): h.wait_for_timeout(1200); P.append(rounded(Image.open(io.BytesIO(h.screenshot())), 70))
-            h.goto(link); h.click('#i1'); h.wait_for_selector('.r .th'); h.evaluate('keepOpt({listWho:true,listMakes:true,listTime:true}).then(()=>home())'); h.wait_for_timeout(2500); ph()
+            h = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True, user_agent=IPHONE).new_page(); h.set_default_timeout(15000); h.on('pageerror', lambda e: print('ERR', e)); P, shown = [], []
+            def ph(): h.wait_for_timeout(1200); shown.append(h.screenshot()); P.append(rounded(Image.open(io.BytesIO(shown[-1])), 70))
+            h.goto(link); h.click('#i1'); h.wait_for_selector('.r .th'); h.click('text=Hide this'); h.wait_for_timeout(2500); ph()
             h.click('.r >> text=Pancakes'); h.wait_for_selector('#rf'); ph()
             h.click('#rf'); h.wait_for_selector('#cg'); h.click('#cg'); h.click('.st >> nth=0', position={'x': 20, 'y': 20}); ph()
+            if STORE:                                         # the same recipe on a computer and a phone
+                url = lambda x: 'data:image/png;base64,' + base64.b64encode(x.read_bytes() if isinstance(x, pathlib.Path) else x).decode()
+                g.set_viewport_size({'width': W, 'height': H})
+                g.set_content(f'''<body style="margin:0;width:{W}px;height:{H}px;overflow:hidden;background:#c9d6c3;position:relative">
+                  <img src="{url(OUT / 'Screenshot 01 home.png')}" style="position:absolute;left:60px;top:80px;width:1120px;border-radius:16px;box-shadow:0 4px 8px #1d271933,0 24px 50px #1d271940">
+                  <img src="{url(shown[1])}" style="position:absolute;left:1050px;top:66px;width:310px;border-radius:46px;border:9px solid #1d2719;box-shadow:0 6px 12px #1d271944,0 30px 60px #1d271966"></body>''')
+                g.wait_for_timeout(600); done('phone', Image.open(io.BytesIO(g.screenshot())))
             i = Image.new('RGB', (3 * 780 + 4 * 60, 1688 + 120), '#c9d6c3')
             for k, x in enumerate(P): i.paste(x, (60 + k * 840, 60), x)
-            keep('phone', i, 24)
+            if not STORE: keep('phone', i, 24)
 finally:
     p.kill(); os.killpg(w.pid, 15)
