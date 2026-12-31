@@ -21,6 +21,7 @@ class Outside(BaseHTTPRequestHandler):
     def do_GET(s):
         if s.path.startswith('/usda?'):
             q = urllib.parse.parse_qs(s.path[6:]); asked.append(q); w = q['query'][0]; b = json.dumps({'foods': USDA.get(w, [])}).encode(); s.send_response(429 if w == 'busy' else 200); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b); return
+        if s.path == '/clip': s.send_response(200); s.send_header('Content-Type', 'video/mp4'); s.send_header('Content-Length', '5'); s.end_headers(); s.wfile.write(b'VIDEO'); return
         if s.path == '/away': s.send_response(302); s.send_header('Location', '/recipe'); s.end_headers(); return
         if s.path == '/inside': s.send_response(302); s.send_header('Location', 'http://169.254.169.254/secret'); s.end_headers(); return
         ok = s.path == '/recipe'; b = '<html lang="de"><h1>Apfelkuchen</h1><h2>Zutaten</h2><ul><li>200 g Mehl</li><li>2 EL Zucker</li><li>3 Äpfel</li></ul><h2>Zubereitung</h2><ol><li>Alles gut mischen.</li><li>45 Minuten backen.</li></ol></html>'.encode('latin-1')
@@ -340,6 +341,16 @@ def test_links_that_did_not_work(host, two):
     assert post({'link': 'https://b.example/2', 'why': 'Refused', 'now': True}) == {'mailed': True}; m = mails()[-1]; assert len(mails()) == n + 1 and m['to'] == ['owner@example.com'] and '2 links did not become a recipe' in m['subject']
     assert 'https://www.food.example/r/1' in m['text'] and 'Tried 2 times' in m['text'] and 'https://b.example/2' in m['text'] and 'Ann' not in m['text'] + m['subject'] and 'Smith' not in m['text']; d = base64.b64decode(m['attachments'][0]['content']).decode(); assert 'Look at\nthis' in d and '1.30.0' in d
     assert post({'link': 'https://c.example/3', 'now': True}) == {'mailed': False} and len(mails()) == n + 1      # no second one on the same day
+
+def test_the_video_of_a_post(two, host):
+    a, b, fa, fb = two; key = lambda f: f.conf()['key'] if callable(getattr(f, 'conf', None)) else a.c[f.id]['key']
+    def get(u, k):
+        r = urllib.request.Request(host + '/v2/video', json.dumps({'url': u}).encode(), {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + k, 'User-Agent': 'RecipeBox/1'})
+        try:
+            with urllib.request.urlopen(r, timeout=20) as f: return f.read()
+        except urllib.error.HTTPError as e: return e.code
+    o = 'http://' + FILES['outside']; assert get(o + '/clip', key(fa)) == b'VIDEO' and get(o + '/clip', 'nobody') in (401, 403)
+    for bad in (o + '/recipe', o + '/away', 'https://www.example.com/a.mp4', 'https://fbcdn.net.evil.example/a.mp4', 'http://x.fbcdn.net/a.mp4', 'nonsense'): assert get(bad, key(fa)) == 502
 
 def test_a_second_reading(two, host):
     a, b, fa, fb = two; assert fa.ask('/v2/me')['ai'] is True

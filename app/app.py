@@ -698,6 +698,7 @@ def api(path, q):
         if path == 'home/list': return f.ask('/v2/home')
         if path == 'home/clear': return f.ask('/v2/home/clear', {'id': q['id']})
         if path == 'home/page': d = f.ask('/v2/home/' + rid(q['id'])); return {'url': d.get('final') or d['url'], 'html': unpacked(d['page'])}
+    if path == 'web/video': return {'data': base64.b64encode(W.video(str(q['url']))).decode()}
     if path == 'web/page': url, page = W.fetch(q['url']); return {'url': url, 'html': page}
     if path == 'update':
         u = U.check(q.get('force')); o = option(); how = o.get('updates', 'ask')

@@ -5,7 +5,7 @@
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
 import { VERSION } from './version.js';
-import { KitchenTimer, getPage, pushKeys, pushHost, food, nutrition, canNote, needs, sendNote, extraOf, makerAt, passOn, missedOf, keepMissed, mailMissed, canAI, readPost, listen, readPhotos, purse } from './extras.js';
+import { KitchenTimer, getPage, getVideo, pushKeys, pushHost, food, nutrition, canNote, needs, sendNote, extraOf, makerAt, passOn, missedOf, keepMissed, mailMissed, canAI, readPost, listen, readPhotos, purse } from './extras.js';
 export { KitchenTimer };
 const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 7;
 const PIC_SIZE = 900_000, PICS_PER_RECIPE = 30, PICS_PER_FAMILY = 800;      // the free database holds 500 MB
@@ -453,6 +453,7 @@ async function handle(req, env) {
   if (post && p === '/v2/nutrition') return json(await nutrition(env, db, b.foods, n => some(db, 'food:' + me.id, n, 300)));
   // reading a post a second time, and hearing what is said in a video. The day's limits are for the whole server, so it stays inside what Cloudflare gives for free.
   const shared = async (what, max) => { const id = `${what}:all${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
+  if (post && p === '/v2/video') { if (!canAI(env)) return fail(404, 'This server cannot do that yet.'); if (!await spare('video', 20)) return fail(429, 'That is all for today. It works again tomorrow.'); return await getVideo(env, clean(b.url, 3000)) || fail(502, 'The video could not be opened.'); }
   if (post && (p === '/v2/read' || p === '/v2/listen' || p === '/v2/see')) {
     if (!canAI(env)) return fail(404, 'This server cannot do that yet.'); const ear = p === '/v2/listen', eye = p === '/v2/see', used = 'That is all for today. It works again tomorrow.';
     if (eye ? !Array.isArray(b.images) || !b.images.length || b.images.length > 4 || !b.images.every(x => typeof x === 'string' && /^\/9j\/[A-Za-z0-9+/]{100,}=*$/.test(x)) : ear ? !/^[A-Za-z0-9+/]{200,}=*$/.test(b.audio || '') : !clean(b.written, 9000) && !clean(b.spoken, 15000)) return fail(400, 'There is nothing to read.');

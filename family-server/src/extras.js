@@ -32,6 +32,17 @@ export async function getPage(env, url) {
   return { status: 502, error: 'That page kept sending Recipe Box somewhere else.' };
 }
 
+/* the video of a post, so that the phone can take out what is said. Only from the places where Facebook and Instagram keep them. */
+const VIDEO = 40_000_000;
+export async function getVideo(env, url) {
+  let x; try { x = new URL(url); } catch { return null; } const test = env.TEST_HOSTS && env.TEST_HOSTS.split(',').includes(x.host);
+  if (!test && !(x.protocol === 'https:' && !x.port && !x.username && /\.(?:fbcdn\.net|cdninstagram\.com)$/.test(x.hostname))) return null;
+  let r; try { r = await fetch(x.href, { redirect: 'manual', headers: { 'User-Agent': NAMES[0] }, signal: AbortSignal.timeout(60000) }); } catch { return null; }
+  if (r.status !== 200 || !/^(?:video|audio)\//i.test(r.headers.get('Content-Type') || '') || Number(r.headers.get('Content-Length')) > VIDEO) return null;
+  let seen = 0; const cap = new TransformStream({ transform(c, t) { seen += c.byteLength; if (seen > VIDEO) t.error(new Error('too large')); else t.enqueue(c); } });
+  return new Response(r.body.pipeThrough(cap), { headers: { 'Content-Type': 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' } });
+}
+
 /* ---- messages to a closed phone (Web Push: RFC 8291 and RFC 8292) ---- */
 export const pushHost = (u, env = {}) => { let x; try { x = new URL(u); } catch { return false; } if (env.TEST_HOSTS && env.TEST_HOSTS.split(',').includes(x.host)) return true;
   return x.protocol === 'https:' && !x.port && /^(fcm\.googleapis\.com|android\.googleapis\.com|jmt17\.google\.com|web\.push\.apple\.com|[a-z0-9-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.push\.services\.mozilla\.com|[a-z0-9.-]+\.notify\.windows\.com)$/.test(x.hostname); };

@@ -128,7 +128,7 @@ const api=async(p,q={})=>{await start;switch(p){
   case'themes':{const have=new Set(S.themes.map(t=>t.id)),names=new Map(S.confs.map(c=>[c.id,c.name]));return structuredClone([...S.themes.map(t=>({...t,share:S.shelf.items?.['theme/'+t.id]?.share||[]})),...Object.entries(S.shelf.others||{}).filter(([f])=>names.has(f)).flatMap(([f,T])=>Object.values(T).filter(x=>!have.has(x.data.id)).map(x=>({...x.data,from:names.get(f),by:x.by})))])}
   case'theme/share':{const i=(S.shelf.items??={})['theme/'+q.id]??={home:S.confs[0]?.id||'',sent:{},share:[]};i.share=[...i.share.filter(f=>f!==q.family),...(q.on?[q.family]:[])];await keep('shelf');syncAll();return{}}
   case'lists':return structuredClone(S.lists);case'list':S.lists=[{id:'shopping01',items:q.items.slice(0,500)}];await keep('lists');return{};
-  case'web/page':return fetchPage(q.url);case'export':return exportAll();case'import':return bringIn(q);
+  case'web/page':return fetchPage(q.url);case'web/video':{const r=await fetch('/v2/video',{method:'POST',headers:{Authorization:'Bearer '+conf(helper('ai')).key,'Content-Type':'application/json'},body:JSON.stringify({url:q.url}),cache:'no-store'});if(!r.ok)throw Error('The video could not be opened.');return r.blob()}case'export':return exportAll();case'import':return bringIn(q);
   case'push/key':return ask(helper('timers'),'/v2/push');case'timer/set':return ask(helper('timers'),'/v2/timers',q);case'timer/stop':return call('/v2/timers/stop',q);
   case'post/read':return ask(helper('ai'),'/v2/read',{written:q.written,spoken:q.spoken});case'post/see':return ask(helper('ai'),'/v2/see',{images:q.images});case'post/listen':return ask(helper('ai'),'/v2/listen',{audio:q.audio});
   case'link/missed':await call('/missed',q);return{};

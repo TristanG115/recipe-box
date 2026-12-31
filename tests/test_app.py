@@ -220,3 +220,6 @@ def test_tries_its_own_name_where_a_browser_is_turned_away():
         with pytest.raises(ValueError, match='not found'): W.fetch(u + '/gone')
         assert len(seen) == 1
     finally: h.shutdown()
+def test_a_video_only_comes_from_where_posts_keep_them():
+    for u in ('https://a.example/v.mp4', 'http://x.fbcdn.net/v.mp4', 'https://fbcdn.net.evil.example/v.mp4', 'file:///etc/passwd'):
+        with pytest.raises(ValueError, match='could not be opened'): W.video(u)

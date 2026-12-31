@@ -1,6 +1,8 @@
 /* Recipes from links: the second reading by the family's server, what is said in a video, and where a recipe came from. */
 const canRead=()=>!!(fam?.on&&fam.families.some(f=>f.ai));
 Post.useSecond(async q=>canRead()?(await api('post/read',q)).text:'');
+/* a video of up to 5 minutes. A longer one would use up most of what the server may listen to in a day. */
+Post.useEars(async url=>{if(!canRead())return'';const say=t=>{const p=$('#ww p');if(p&&$('#ww progress'))p.textContent=t};say('The recipe is not written down. Getting the video…');const v=await api('web/video',{url});return hear(v instanceof Blob?v:new Blob([Uint8Array.from(atob(v.data),c=>c.charCodeAt(0))]),say,300)});
 /* where a recipe came from, for the filter and for search */
 const WEBNAME={youtube:'YouTube',tiktok:'TikTok'};
 const cameFrom=r=>{const u=String(r.web||'').match(/https?:\/\/\S+/)?.[0]||(/^[\w-]+(\.[\w-]+)+(\/|$)/.test(r.web||'')?'https://'+r.web:'');if(!u)return'';const a=Post.appOf(u);if(a)return a;try{return new URL(u).hostname.replace(/^(www|m)\./,'')}catch{return''}};
@@ -28,9 +30,9 @@ function missed(url,e){if(!canTell(url,e))return;const f=homeFam();api('link/mis
 const toldOr=(url,e)=>canTell(url,e)?'<p class="hint" data-told>Recipe Box tells the person who makes it that this link did not work, so it can be fixed. Your name is not sent. You can turn this off in Settings and help.</p>':REPORT('Report this link');
 
 /* ---- what is said in a video that someone has saved ---- */
-async function hear(file,say){if(file.size>400e6)throw Error('That video is too large. A video of up to 10 minutes works best.');say('Opening the video…');let b;
+async function hear(file,say,most=660){if(file.size>400e6)throw Error('That video is too large. A video of up to 10 minutes works best.');say('Opening the video…');let b;
   try{const A=window.OfflineAudioContext||window.webkitOfflineAudioContext;b=await new A(1,16000,16000).decodeAudioData(await file.arrayBuffer())}catch{throw Error('The sound of that file could not be opened. Try the original video, or paste the words instead.')}
-  if(b.duration>660)throw Error('That video is longer than 11 minutes. Paste its transcript instead.');if(b.duration<2)throw Error('There is no sound in that video.');
+  if(b.duration>most)throw Error('That video is longer than '+most/60+' minutes. Paste its transcript instead.');if(b.duration<2)throw Error('There is no sound in that video.');
   const A=window.OfflineAudioContext||window.webkitOfflineAudioContext,c=new A(1,Math.ceil(b.duration*16000),16000),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start();const x=(await c.startRendering()).getChannelData(0);
   const out=[];let at=0;while(at<x.length-3200){let end=Math.min(x.length,at+28*16000);
     // cut where it is quiet, so no word is split
