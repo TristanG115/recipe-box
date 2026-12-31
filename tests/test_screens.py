@@ -17,8 +17,8 @@ def page(tmp_path_factory):
         b = w.firefox.launch() if os.environ.get('RECIPEBOX_TEST_IN') == 'firefox' else w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); g = b.new_page(viewport={'width': 1440, 'height': 900}); g.set_default_timeout(15000)
         g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann'})")
         yield g
-        b.close()
-    p.kill(); assert not errors, errors
+        g.wait_for_timeout(300); seen = list(errors); b.close()      # Firefox also reports what was still loading when the window closes
+    p.kill(); assert not seen, seen
 def api(path, b={}): return json.load(urllib.request.urlopen(urllib.request.Request(URL + 'api/' + path, json.dumps(b).encode(), {'Content-Type': 'application/json'})))
 def home(g):
     if not g.locator('#add').count(): g.locator('#se, [data-go=home]').first.click()
@@ -104,6 +104,16 @@ def test_feedback_shows_what_is_sent(page):
     note = g.evaluate("api('feedback',{text:'x',info:'I',image:''}).then(r=>r.folder)"); d = os.path.dirname(note); n = sorted(os.listdir(d))[0]
     with open(os.path.join(d, n, 'note.txt'), encoding='utf-8') as f: assert 'Window:' in f.read()
     with open(os.path.join(d, n, 'picture.png'), 'rb') as f: assert f.read(2) == b'\xff\xd8'
+def test_feedback_has_what_it_takes_to_fix_it(page):
+    """The buttons and where it went wrong, but never the name of a recipe unless that recipe is sent, and nothing that was typed."""
+    g = page; g.evaluate("api('save',{title:'Hidden Pie',ingredients:[{amount:'1',unit:'cup',item:'flour'}],steps:['Bake.']}).then(()=>home())"); g.click('.r:has-text("Hidden Pie") .n'); g.wait_for_selector('#ings'); g.evaluate("guard(()=>api('nothing-here'))()"); g.wait_for_function('troubles.some(t=>t.asked)')
+    g.click('.fbk >> visible=true'); g.wait_for_selector('#ft2'); g.click('#fs2'); assert g.locator('.fbd').is_visible(); t = g.locator('.fbd').text_content(); assert '(asked for nothing-here)' in t and 'app.js:' in t and 'app.py:' in t and 'The recipe that was open' in t and 'flour' in t
+    g.uncheck('#fr2'); t = g.locator('.fbd').text_content(); assert 'flour' not in t and 'Hidden Pie' not in t.split('Pressed before this')[1]
+    g.click('[data-k=idea]'); assert g.is_hidden('#fo2') and g.is_visible('#fe2'); g.click('[data-k=other]'); assert g.is_hidden('#fe2'); g.click('[data-k=wrong]')
+    g.fill('#ft2', 'It broke'); g.fill('#fe2', 'It should work'); g.select_option('#fo2', 'Sometimes'); g.fill('#fa2', 'not an address'); g.click('#fg'); g.wait_for_selector('#toast:has-text("does not look right")'); g.fill('#fa2', 'ann@example.com')
+    g.evaluate("()=>{window.api2=api;api=(p,q)=>p==='feedback'?(window.sentNote=q,Promise.resolve({sent:true})):api2(p,q)}"); g.click('#fg'); g.wait_for_function("window.sentNote&&!document.querySelector('#dlg').open"); q = g.evaluate('sentNote'); g.evaluate('api=api2;0')
+    assert q['text'] == 'It broke\n\nWhat should have happened?\nIt should work\n\nDoes it happen every time? Sometimes' and (q['kind'], q['reply']) == ('wrong', 'ann@example.com') and q['no'] in q['details'] and 'flour' not in q['details']
+    g.evaluate("localStorage.removeItem('recipe-box-answer-to');flush().then(()=>home())"); g.wait_for_selector('#add')
 def test_feedback_says_why_it_waits(page):
     """Only a note that nobody answered waits for the internet."""
     g = page

@@ -67,9 +67,15 @@ Press **Add a recipe**, then **Get it from a link**. Paste the link of a post, o
 
 After reading a post, choose **Check it against the video**. Paste the transcript (on YouTube: **more**, then **Show transcript**), or choose a video that you saved. Recipe Box fills in amounts that are missing and tells you where the video and the post differ. A recipe that is only spoken can be made the same way.
 
+**From a photo**
+
+Press **Add a recipe**, then **Take or choose a photo**. A recipe card, a page of a cookbook or a screenshot will do, and up to 4 photos of one recipe can go together. On a computer you can also drag photos in. Your phone or computer reads printed words by itself. Handwriting, and photos that are hard to read, are read by your family's server, if you are in a family on one. The photo stays beside the recipe while you check it.
+
 **The second reading**
 
 If you are in a family on a server, the server reads each post a second time with an open AI model that Cloudflare runs. Recipe Box then checks every ingredient and number in that answer against the words of the post. Something that is not in the post is left out or marked for you to check. Hearing a saved video uses the server too. Both stay inside what Cloudflare gives for free each day. When that is used up, Recipe Box goes on with its own reading.
+
+The server keeps its own count of the free AI use and stops at 9,000 of the 10,000 units Cloudflare gives each day. On Cloudflare's free plan there is nothing to pay in any case: past the free part, it only stops working until the next day. The count does not include other AI programs you run in the same Cloudflare account.
 
 **Find them again:** choose **Filter and sort**, then **Came from**.
 
@@ -220,7 +226,7 @@ A server updates itself, with the web version, once the file [`update.yml`](fami
 
 **Hear what people think, from phones too**
 
-Feedback goes to one person: whoever makes this app. Anyone who uses it can press **Send feedback**, on a computer or a phone, with or without a family, and on any family's server. The maker gets it by email with the picture. This part is only for the maker, or for someone running their own version of the app. You do not need a domain name.
+Feedback goes to one person: whoever makes this app. Anyone who uses it can press **Send feedback**, on a computer or a phone, with or without a family, and on any family's server. The maker gets it by email, with the picture and a file of details that help to find a problem. If the person typed an email address, pressing Reply answers them. This part is only for the maker, or for someone running their own version of the app. You do not need a domain name.
 
 1. Make a free account at [Resend](https://resend.com) **with the email address that should get the feedback**. Without a domain, Resend delivers only to that address.
 2. In Resend, open **API Keys**, choose **Create API Key**, and copy it.
@@ -228,7 +234,7 @@ Feedback goes to one person: whoever makes this app. Anyone who uses it can pres
 
 4. Put the address of that server, such as `https://name.account.workers.dev`, in [`feedback.json`](feedback.json) in this project. Every copy of the app looks there, so nothing else has to change.
 
-Keep the key and the email address out of the code, because the copy of the server in your GitHub account may be public. If the first email is missing, look in the spam folder. Or, for a private Discord channel, add the secret `FEEDBACK_WEBHOOK` with its webhook link. To keep junk away, one internet connection can send 12 a day without a family, one person in a family 20, and everyone without a family together 80.
+Keep the key and the email address out of the code, because the copy of the server in your GitHub account may be public. If the first email is missing, look in the spam folder. Or, for a private Discord channel, add the secret `FEEDBACK_WEBHOOK` with its webhook link. The picture and the details come only by email. To keep junk away, one internet connection can send 12 a day without a family, one person in a family 20, and everyone without a family together 80.
 
 **Look after every family on your server**
 
@@ -292,6 +298,7 @@ Press **Send feedback** on any screen. It goes to the person who makes this app.
 | File | Does |
 |---|---|
 | `app/app.py` | Local server, storage, backups |
+| `app/web/nutrition.js` | Protein, vitamins and the rest. `app/web/nutrients.json` holds the common foods, written by `tools/nutrients.py` |
 | `app/web/kitchen.js` | Scores, calories, pictures, choosing and moving folders |
 | `app/web/art.js`, `theme.js` | The homemade styles, and making your own |
 | `app/web/kit.js` | Timers, the shopping list, sharing styles, and book files |
@@ -313,9 +320,18 @@ Press **Send feedback** on any screen. It goes to the person who makes this app.
 | `app/web/sizes.js` | Any other size, or as much as there is of one thing |
 | `app/web/app.js`, `more.js`, `family.js`, `book.js` | The screens |
 
-## Calories
+## Calories and nutrition
 
 Estimates come from the list in `app/foods.txt`, based on public USDA figures. For other foods the app can ask the USDA's [FoodData Central](https://fdc.nal.usda.gov/), sending only the name of the food. They are a rough guide, not nutrition advice.
+
+Protein, carbs, fat, vitamins and minerals come from FoodData Central too. For the common foods in `foods.txt` they come with the app, in `app/web/nutrients.json`, so nobody has to ask. `tools/nutrients.txt` says which USDA listing each one is. Any other food is asked for through a family server. The server keeps every answer in its own database, in the table `pantry`, and all families on it share them. So each food is asked for once, and again after a year. Apps keep the answers as well.
+
+**Your own USDA key.** Without one, the server can only ask about 25 new foods an hour. With one, 900.
+
+1. Get a free key at [fdc.nal.usda.gov](https://fdc.nal.usda.gov/api-key-signup.html).
+2. In Cloudflare, open your server's Worker, then **Settings**, then **Variables and Secrets**. Add `FOOD_KEY`, of the type **Secret**, paste the key, and press **Deploy**. The variables under **Build** are something else.
+
+Or from a terminal: `npx wrangler secret put FOOD_KEY`. The key stays on the server. Never put it in this project, because anyone can read that.
 
 ## Privacy
 

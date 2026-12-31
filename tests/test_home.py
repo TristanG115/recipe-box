@@ -84,7 +84,11 @@ def test_the_share_button_and_who_may_do_what(iphone, two, host, helper):
     H = fa.ask('/v2/helpers')['helpers']; assert len(H) == 1; fa.ask('/v2/helpers', {'remove': H[0]['id']}); assert not fa.ask('/v2/me')['home']; assert p.wait(40) and 'removed' in p.stdout.read()
 
 def test_the_helper_keeps_its_key_to_itself(two, host, helper, tmp_path):
-    fa = two[2]; c = fa.ask('/v2/helpers', {})['code']; p = helper(c); ready(fa); f = tmp_path / 'state' / 'settings.json'; key = json.loads(f.read_text())['key']
+    fa = two[2]; c = fa.ask('/v2/helpers', {})['code']; p = helper(c); ready(fa); f = tmp_path / 'state' / 'settings.json'
+    for _ in range(40):                                         # the server counts it as ready a moment before it has saved its settings
+        if f.exists(): break
+        time.sleep(.25)
+    key = json.loads(f.read_text())['key']
     if os.name != 'nt': assert f.stat().st_mode & 0o077 == 0
     with pytest.raises(ValueError): Y.call(host, '/v2/recipes?after=0', key=key)
     with pytest.raises(ValueError): Y.call(host, '/v2/helper/join', {'code': c, 'name': 'x'})

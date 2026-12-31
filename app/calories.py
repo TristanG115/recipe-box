@@ -20,7 +20,7 @@ def load():
         for l in f:
             if l.strip() and l[0] != '#':
                 p = [x.strip() for x in l.split('|')] + [''] * 4; v = [float(x) if x else 0 for x in p[1:5]]; names = [n.strip() for n in p[0].split(',')]
-                for n in names: FOODS[tuple(split(n))] = {'name': n, 'kcal': v[0], 'cup': v[1], 'one': v[2], 'can': v[3]}
+                for n in names: FOODS[tuple(split(n))] = {'name': n, 'base': names[0], 'kcal': v[0], 'cup': v[1], 'one': v[2], 'can': v[3]}
 load()
 
 def match(name):
@@ -79,8 +79,11 @@ class Finder:
 
 def label(i): return ' '.join(x for x in (i.get('amount', '').strip(), i.get('unit', '').strip(), i.get('item', '').strip()) if x).lower()
 def ingredient(i, finder, fixed):
-    k = label(i); row = {'key': k, 'kcal': None, 'food': '', 'sure': True, 'why': '', 'by': ''}
-    if k in fixed: return {**row, 'kcal': fixed[k], 'by': 'you'}
+    """kcal is its calories. g and foods are its weight and what it is, for nutrition: known even when someone typed the calories."""
+    k = label(i); r = worked_out(i, k, finder)
+    return {**r, 'kcal': fixed[k], 'food': '', 'sure': True, 'why': '', 'by': 'you'} if k in fixed else r
+def worked_out(i, k, finder):
+    row = {'key': k, 'kcal': None, 'food': '', 'sure': True, 'why': '', 'by': '', 'g': None, 'foods': []}
     item = i.get('item', ''); size = re.search(r'(\d+(?:\.\d+)?)\s*-?\s*(ounces?|oz|pounds?|lbs?|grams?|g)\b\.?', item + ' ' + i.get('unit', ''))
     name = re.sub(r'\d+(?::\d+)?', ' ', re.sub(r'\(.*?\)|\(.*$', ' ', item).split(',')[0])
     foods = []; sure = True; web = False
@@ -89,14 +92,14 @@ def ingredient(i, finder, fixed):
         f, exact = match(part)
         if not f or not exact:
             g = finder.find(part) if finder else None
-            if g: f, web = g, True
+            if g: f, web = {**g, 'q': ' '.join(x for x in split(part) if x not in WORDS)[:80]}, True      # asked for by our own word, not by the USDA's title
         if f: foods.append(f); sure = sure and (exact or web)
         else: sure = False
     if not foods: return {**row, 'sure': False, 'why': 'Not a food I know'}
     if len(foods) > 1: sure = False
-    f = {x: sum(g[x] for g in foods) / len(foods) for x in ('kcal', 'cup', 'one', 'can')}; row.update(food=' and '.join(dict.fromkeys(g['name'] for g in foods)), by='USDA' if web else 'list')
-    n = number(i.get('amount', '')); u = i.get('unit', '').strip().lower(); g = None
-    if f['kcal'] == 0: return {**row, 'kcal': 0, 'sure': sure}
+    f = {x: sum(g[x] for g in foods) / len(foods) for x in ('kcal', 'cup', 'one', 'can')}; row.update(food=' and '.join(dict.fromkeys(g['name'] for g in foods)), by='USDA' if web else 'list', foods=[{'q': g.get('q') or g['name'], 'base': g.get('base') or g.get('q') or g['name'], 'kcal': g['kcal']} for g in foods])
+    sure0 = sure; n = number(i.get('amount', '')); u = i.get('unit', '').strip().lower(); g = None
+    if n is None and f['kcal'] == 0: return {**row, 'kcal': 0, 'sure': sure}
     if n is None: return {**row, 'kcal': 0 if f['cup'] and f['cup'] < 60 else None, 'sure': False, 'why': 'No amount'}
     if u in GRAM: g = n * GRAM[u]
     elif u in CUP:
@@ -111,6 +114,8 @@ def ingredient(i, finder, fixed):
     elif u == 'bunch' and f['cup']: g = n * f['cup'] * 1.5
     elif u in ('', 'each', 'slice', 'head') and f['one']:
         s = item.lower(); big = 1 if 'egg' in s else 1.25 if re.search(r'\blarge\b', s) else .7 if re.search(r'\bsmall\b', s) else 1; g = n * f['one'] * big
+    if g is not None: row['g'] = int(g * 100 + .5) / 100
+    if f['kcal'] == 0: return {**row, 'kcal': 0, 'sure': bool(sure0)}
     if g is None: return {**row, 'sure': False, 'why': 'I could not tell how much that weighs'}
     return {**row, 'kcal': round(g * f['kcal'] / 100), 'sure': sure}
 
