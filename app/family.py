@@ -8,7 +8,7 @@ TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutri
 LATER = ('intro', 'sub', 'calories', 'cal', 'pics', 'seen', 'wrote', 'wid')               # fields added over time; empty ones do not count as a change
 ID = re.compile(r'[0-9a-f]{16}')                           # the number of a person
 LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{8,200})/?', re.I)
-SERVER = 6                                                 # the newest server this app knows; older ones still work
+SERVER = 7                                                 # the newest server this app knows; older ones still work
 state = {'busy': False, 'again': False, 'last': 0}
 _lock = threading.Lock()
 
@@ -52,7 +52,7 @@ def call(host, path, body=None, key='', method=None, more=None):
     q = urllib.request.Request(host + path, (body if pic else json.dumps(body)).encode() if body is not None else None, method=method or ('POST' if body is not None else 'GET'),
         headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/' + VERSION, **(more or {})})
     try:
-        with urllib.request.urlopen(q, timeout=90 if path in ('/v2/read', '/v2/listen') else 20) as f: return f.read(1_000_000).decode('ascii', 'replace') if pic and body is None else json.load(f)
+        with urllib.request.urlopen(q, timeout=90 if path in ('/v2/read', '/v2/listen', '/v2/see') else 20) as f: return f.read(1_000_000).decode('ascii', 'replace') if pic and body is None else json.load(f)
     except urllib.error.HTTPError as e:
         try: d = json.load(e)
         except ValueError: d = {}
