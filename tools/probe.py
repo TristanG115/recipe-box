@@ -21,3 +21,13 @@ L=open('tools/probe.txt').read().split()
 W=[(n,h,u) for u in L for n,h in (('B',B),('R',R),('S',S))]
 with C.ThreadPoolExecutor(6) as p:
     for r in p.map(one,W): print(r.replace('\n',' '),flush=True)
+
+# where the whole text of a post stands
+for u in ('https://www.facebook.com/groups/MamasFavoriteRecipes/posts/2655606097922503/','https://www.facebook.com/share/p/1BnQnnH1P9','https://www.facebook.com/share/r/1EEqnqoyUT','https://www.facebook.com/share/r/19RQPfQTMP','https://www.facebook.com/share/p/18XSQ5KQyN'):
+    c,e,t=get(u,S); o=re.sub(r'\W+','',og(t).rstrip('. '))[:30]
+    for m in re.finditer(r'"text":"((?:[^"\\]|\\.)*)"',t):
+        x=uj(m[1])
+        if len(x)>60: print('WHERE',u[25:60],'SAME' if re.sub(r'\W+','',x).startswith(o) and o else 'other',len(x),'|',re.sub(r'"[^"]{60,}"','"..."',t[max(0,m.start()-220):m.start()]).replace('\n',' ')[-190:],'|',repr(x[:30]))
+c,e,t=get('https://www.youtube.com/watch?v=6iFTwmZGKIw',S)
+print('YT',re.findall(r'"playabilityStatus":\{.{0,300}',t)[:1],[k for k in ('attributedDescription','shortDescription','videoDescriptionRuns','structuredDescription','expandableVideoDescriptionBodyRenderer') if k in t])
+for m in list(re.finditer(r'"attributedDescription(?:BodyText)?":\{"content":"((?:[^"\\]|\\.)*)"',t))[:2]: print('YTD',len(m[1]),m[1][:80])
