@@ -298,6 +298,7 @@ Press **Send feedback** on any screen. It goes to the person who makes this app.
 | File | Does |
 |---|---|
 | `app/app.py` | Local server, storage, backups |
+| `app/web/nutrition.js` | Protein, vitamins and the rest. `app/web/nutrients.json` holds the common foods, written by `tools/nutrients.py` |
 | `app/web/kitchen.js` | Scores, calories, pictures, choosing and moving folders |
 | `app/web/art.js`, `theme.js` | The homemade styles, and making your own |
 | `app/web/kit.js` | Timers, the shopping list, sharing styles, and book files |
@@ -319,9 +320,18 @@ Press **Send feedback** on any screen. It goes to the person who makes this app.
 | `app/web/sizes.js` | Any other size, or as much as there is of one thing |
 | `app/web/app.js`, `more.js`, `family.js`, `book.js` | The screens |
 
-## Calories
+## Calories and nutrition
 
 Estimates come from the list in `app/foods.txt`, based on public USDA figures. For other foods the app can ask the USDA's [FoodData Central](https://fdc.nal.usda.gov/), sending only the name of the food. They are a rough guide, not nutrition advice.
+
+Protein, carbs, fat, vitamins and minerals come from FoodData Central too. For the common foods in `foods.txt` they come with the app, in `app/web/nutrients.json`, so nobody has to ask. `tools/nutrients.txt` says which USDA listing each one is. Any other food is asked for through a family server. The server keeps every answer in its own database, in the table `pantry`, and all families on it share them. So each food is asked for once, and again after a year. Apps keep the answers as well.
+
+**Your own USDA key.** Without one, the server can only ask about 25 new foods an hour. With one, 900.
+
+1. Get a free key at [fdc.nal.usda.gov](https://fdc.nal.usda.gov/api-key-signup.html).
+2. In Cloudflare, open your server's Worker, then **Settings**, then **Variables and Secrets**. Add `FOOD_KEY`, of the type **Secret**, paste the key, and press **Deploy**. The variables under **Build** are something else.
+
+Or from a terminal: `npx wrangler secret put FOOD_KEY`. The key stays on the server. Never put it in this project, because anyone can read that.
 
 ## Privacy
 

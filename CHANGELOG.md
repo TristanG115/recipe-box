@@ -8,6 +8,9 @@ Plain words, one line each. The app shows these after an update.
 - Handwriting, and photos that are hard to read, are read by your family's server, if your family has one that can. It does not keep the photo.
 - The photo stays beside the recipe while you check it.
 - If you run a server: it now counts how much of Cloudflare's free AI use is gone each day, and stops before the free part ends.
+- See what is in a recipe: protein, carbs, fat, fiber, vitamins and minerals, for one serving or all of it. Press Nutrition on a recipe.
+- Common foods work without the internet.
+- If you run a server, it now keeps what it learns about each food, so the food database is asked only once. Your own free key can be added in Cloudflare.
 - Find old recipes now reads recipes that are only a picture: screenshots kept in a Word file, scanned PDFs, and photos of a printed page. Your computer reads them itself. Handwriting is not read.
 - Preview shows the original file on the left, the way it really looks, and every part of the recipe on the right. Words that are not in the recipe are marked. Press them to put them in, type over anything, and then accept it.
 - The type of recipe and the notes at the start are filled in too, when the file says enough.

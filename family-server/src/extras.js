@@ -74,13 +74,81 @@ export class KitchenTimer {
   }
 }
 
-/* ---- a food the built-in list does not have ---- */
-export async function food(env, q) {
+/* ---- what is in a food, from the USDA's FoodData Central ----
+   Everything it says about a food is kept in this server's own database, in the table pantry, and shared by every family here. So a food is asked for once,
+   and again after a year. The key is the secret FOOD_KEY in Cloudflare. It stays on the server: no answer to an app ever has it. */
+const USDA = 'https://api.nal.usda.gov/fdc/v1/foods/search', DAY = 864e5, HITS = 25, AT_ONCE = 8, FOODS_KEPT = 5000;
+const usdaKey = env => String(env.FOOD_KEY || '').trim();
+/** Short enough to keep thousands of them: the nutrient's USDA number, and how much is in 100 grams. */
+const small = f => ({ id: f.fdcId, type: f.dataType, name: String(f.description || '').slice(0, 120),
+  n: Object.fromEntries((f.foodNutrients || []).filter(x => x.nutrientNumber && Number.isFinite(x.value)).map(x => [String(x.nutrientNumber), x.value])),
+  m: (f.foodMeasures || []).filter(x => x.gramWeight > 0).slice(0, 12).map(x => [String(x.disseminationText || '').slice(0, 60), x.gramWeight]) });
+async function askUsda(env, q, again = true) {
   try {
-    const r = await fetch('https://api.nal.usda.gov/fdc/v1/foods/search?' + new URLSearchParams({ api_key: env.FOOD_KEY || 'DEMO_KEY', query: q, pageSize: 10, dataType: 'Survey (FNDDS),SR Legacy,Foundation' }), { signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return { wait: r.status === 403 || r.status === 429, foods: [] };
-    return { foods: ((await r.json()).foods || []).map(f => ({ description: f.description, foodNutrients: (f.foodNutrients || []).filter(n => n.nutrientName === 'Energy').map(n => ({ nutrientName: n.nutrientName, unitName: n.unitName, value: n.value })), foodMeasures: (f.foodMeasures || []).map(m => ({ disseminationText: m.disseminationText, gramWeight: m.gramWeight })) })) };
-  } catch { return { foods: [] }; }
+    const r = await fetch((env.TEST_HOSTS && env.TEST_USDA || USDA) + '?' + new URLSearchParams({ api_key: usdaKey(env) || 'DEMO_KEY', query: q, pageSize: HITS, dataType: 'Survey (FNDDS),SR Legacy,Foundation' }), { signal: AbortSignal.timeout(8000) });
+    if (r.status === 400 && again) return askUsda(env, q, false);              // it says this now and then to a question that is fine
+    if (!r.ok) return { stop: r.status === 403 || r.status === 429 };
+    const L = (await r.json()).foods; return Array.isArray(L) ? { foods: L.map(small) } : {};
+  } catch { return {}; }
+}
+/** For each food, what the USDA has under that name. Kept answers first. "mine" gives out this person's share of new questions for today. */
+async function pantry(env, db, names, mine) {
+  const Q = [...new Set(names)], out = new Map(), old = new Map(), t = Date.now(); if (!Q.length) return { out };
+  for (const x of (await db.prepare(`SELECT q, at, data FROM pantry WHERE q IN (${Q.map((_, i) => '?' + (i + 1)).join()})`).bind(...Q).all()).results) {
+    const L = JSON.parse(x.data); (t - Date.parse(x.at) < (L.length ? 365 : 30) * DAY ? out : old).set(x.q, L);
+  }
+  const miss = Q.filter(q => !out.has(q)), hour = 'usda:' + new Date(t).toISOString().slice(0, 13); let left = 0, wait = false;
+  if (miss.length) {
+    // the USDA allows 1,000 questions an hour with a key, and about 30 without. This stays below both, for the whole server together.
+    const top = usdaKey(env) ? 900 : 25, g = await db.prepare('SELECT n FROM guard WHERE id = ?1').bind(hour).first(), stop = await db.prepare("SELECT until FROM guard WHERE id = 'usda-stop'").first();
+    left = stop?.until > new Date(t).toISOString() ? 0 : Math.max(0, Math.min(AT_ONCE, miss.length, top - (g?.n || 0))); if (left) left = await mine(left); wait = !left;
+    if (left) await db.prepare('INSERT INTO guard (id, n, until) VALUES (?1, ?2, ?3) ON CONFLICT (id) DO UPDATE SET n = n + ?2').bind(hour, left, new Date(t + 2 * DAY).toISOString()).run();
+    const got = await Promise.all(miss.slice(0, left).map(async q => [q, await askUsda(env, q)])), fresh = got.filter(([, r]) => r.foods);
+    if (fresh.length) await db.batch(fresh.map(([q, r]) => db.prepare('INSERT INTO pantry (q, at, data) VALUES (?1, ?2, ?3) ON CONFLICT (q) DO UPDATE SET at = excluded.at, data = excluded.data').bind(q, new Date(t).toISOString(), JSON.stringify(r.foods))));
+    // the free database holds 500 MB, and recipes come first. So now and then the oldest foods past this many are dropped, and asked for again if anyone needs them.
+    if (fresh.length && Math.random() < .05) await db.prepare('DELETE FROM pantry WHERE q IN (SELECT q FROM pantry ORDER BY at DESC LIMIT -1 OFFSET ?1)').bind(FOODS_KEPT).run();
+    for (const [q, r] of fresh) out.set(q, r.foods);
+    if (got.some(([, r]) => r.stop)) { wait = true; await db.prepare("INSERT INTO guard (id, n, until) VALUES ('usda-stop', 0, ?1) ON CONFLICT (id) DO UPDATE SET until = ?1").bind(new Date(t + 9e5).toISOString()).run(); }
+    else if (fresh.length < got.length) wait = true;
+  }
+  for (const [q, L] of old) if (!out.has(q)) out.set(q, L);                   // an old answer is better than none
+  return { out, wait, more: !wait && miss.length > left };
+}
+const energy = n => n['208'] ?? n['957'] ?? n['958'];
+/* the same plain words as text.js: tomatoes and tomato are one */
+const SAME = new Set(['molasses', 'hummus', 'asparagus', 'swiss', 'couscous', 'greens', 'herbs', 'cloves', 'leaves']);
+const one = w => { w = w.toLowerCase(); if (w === 'tomatoes') return 'tomato'; if (SAME.has(w)) return w; if (w.endsWith('ies') && w.length > 4) return w.slice(0, -3) + 'y'; if (/(ch|sh|ss|x|to)es$/.test(w)) return w.slice(0, -2); return w.endsWith('s') && !w.endsWith('ss') && w.length > 3 ? w.slice(0, -1) : w; };
+const words = s => (String(s ?? '').match(/[a-zA-Zé'-]+/g) || []).map(one), plain = s => words(s).join(' ').slice(0, 80);
+// what a good answer knows: a listing with only calories in it is of no use here
+const WANTED = ['203', '204', '205', '291', '269', '606', '307', '306', '301', '303', '304', '309', '320', '401', '404', '405', '406', '415', '418', '435', '323', '430'];
+// how a food is prepared. Unless the recipe says so, the plain one is meant.
+const MADE = new Set('fried dried cooked boiled baked roasted canned frozen salted fermented sweetened stuffed breaded smoked pickled powder dehydrated imitation reduced lowfat nonfat fat-free lite babyfood dip'.split(' '));
+/** How well a listing fits, lower is better, or null when it is another food. The part before the first comma says what it is: "Tofu, raw, firm" is tofu, and "Tofu yogurt" is not. */
+function fit(q, f) {
+  const W = q.split(' '), D = words(f.name); if (energy(f.n) == null || !W.every(w => D.includes(w))) return null;
+  const head = words(f.name.replace(/\(.*?\)/g, ' ').split(',')[0]), more = D.filter(w => !W.includes(w));
+  return head.filter(w => !W.includes(w)).length * .5 + (W.some(w => head.includes(w)) ? 0 : 1) + more.filter(w => w.split('-').some(x => MADE.has(x))).length * .15 + more.length * .02 - (more.includes('raw') ? .1 : 0) + WANTED.filter(k => f.n[k] == null).length * .04;
+}
+/** The listing that fits best, with calories close to what the app already counts for that food. */
+export function pickFood(q, kcal, L) {
+  let best = null, low = Infinity;
+  for (const f of L) {
+    let s = fit(q, f); if (s == null) continue;
+    if (Number.isFinite(kcal)) { const off = Math.abs(energy(f.n) - kcal) / Math.max(kcal, 40); if (off > .3) continue; s += off * 3; }
+    if (s < low) { low = s; best = f; }
+  }
+  return best;
+}
+/** foods: [{ q: 'butter', kcal: 717 }]. Gives the nutrients in 100 grams of each, null for one the USDA does not have, and nothing for one that has to wait. */
+export async function nutrition(env, db, foods, mine) {
+  const A = (Array.isArray(foods) ? foods : []).slice(0, 40).map(f => ({ q: plain(f?.q), kcal: f?.kcal == null ? NaN : Number(f.kcal) })), { out, wait, more } = await pantry(env, db, A.map(a => a.q).filter(Boolean), mine);
+  return { facts: A.map(a => { if (!a.q) return null; const L = out.get(a.q); if (!L) return undefined; const f = pickFood(a.q, a.kcal, L); return f && { id: f.id, name: f.name, n: f.n }; }).map(x => x === undefined ? { later: true } : x), wait: !!wait, more: !!more };
+}
+/** A food the built-in calorie list does not have. The app expects the USDA's own words here. */
+export async function food(env, db, name, mine) {
+  const q = plain(name); if (!q) return { foods: [] };
+  const { out, wait } = await pantry(env, db, [q], mine), L = out.get(q);
+  return L ? { foods: L.map(f => [fit(q, f), f]).filter(([s]) => s != null).sort((a, b) => a[0] - b[0]).slice(0, 10).map(([, f]) => f).map(f => ({ description: f.name, foodNutrients: [{ nutrientName: 'Energy', unitName: 'KCAL', value: energy(f.n) }], foodMeasures: f.m.map(([disseminationText, gramWeight]) => ({ disseminationText, gramWeight })) })) } : { ...(wait ? { wait: true } : {}), foods: [] };
 }
 /* ---- feedback, to the email or private channel of whoever runs the server. The address is a secret of the server: it is never shown to anyone, and nobody can send to another one. ---- */
 const keyOf = env => String(env.RESEND_KEY || env.RESEND_API_KEY || '').trim();      // the second is the name Resend itself uses

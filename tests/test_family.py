@@ -1,17 +1,25 @@
 """Two computers and the real family server code. Needs: npm install in family-server."""
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
-import base64, hashlib, hmac, re, struct, os, shutil, socket, subprocess, time, urllib.request, urllib.error, json, pytest, family as Y
+import base64, hashlib, hmac, re, struct, os, shutil, socket, subprocess, time, urllib.request, urllib.error, urllib.parse, json, pytest, family as Y
 HERE = os.path.join(os.path.dirname(__file__), '..', 'family-server')
 WR = os.environ.get('WRANGLER') or os.path.join(HERE, 'node_modules', '.bin', 'wrangler')
 pytestmark = pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 CODE = 'test-start-code-1234567890'; PHONE = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
 
+asked = []                                                 # what the food database was asked
+def listing(id, name, kcal, measures=(), **n): return {'fdcId': id, 'dataType': 'SR Legacy', 'description': name, 'foodNutrients': [{'nutrientNumber': k, 'nutrientName': 'Energy' if k == '208' else 'x', 'unitName': 'KCAL' if k == '208' else 'G', 'value': v} for k, v in {'208': kcal, **{k[1:]: v for k, v in n.items()}}.items()], 'foodMeasures': [{'disseminationText': t, 'gramWeight': g} for t, g in measures]}
+USDA = {'butter': [listing(1, 'Butter, light', 499, n203=3), listing(2, 'Peanut butter, smooth', 598, n203=22), listing(3, 'Butter, salted', 717, n203=.85, n204=81.1, n205=.06, n320=684)],
+        'milk': [listing(4, 'Milk, whole, 3.25% milkfat', 61, n203=3.15, n204=3.25, n205=4.8, n301=113, n418=.45)], 'salt': [listing(5, 'Salt, table', 0, n307=38758)],
+        'tofu': [listing(7, 'Tofu yogurt', 94, n203=3.5, n204=1.8, n205=16), listing(8, 'Tofu, fried', 270, n203=19), listing(9, 'Tofu, raw, firm', 144, n203=17)],
+        'zorkfruit': [listing(6, 'Zorkfruit, raw', 60, [('1 cup', 200)], n203=1, n401=50)]}
 heard = []                                                 # what other websites were sent
 class Outside(BaseHTTPRequestHandler):
     """Stands in for a recipe website, a phone maker's message service, and a feedback channel."""
     def log_message(s, *a): pass
     def do_GET(s):
+        if s.path.startswith('/usda?'):
+            q = urllib.parse.parse_qs(s.path[6:]); asked.append(q); w = q['query'][0]; b = json.dumps({'foods': USDA.get(w, [])}).encode(); s.send_response(429 if w == 'busy' else 200); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b); return
         if s.path == '/away': s.send_response(302); s.send_header('Location', '/recipe'); s.end_headers(); return
         if s.path == '/inside': s.send_response(302); s.send_header('Location', 'http://169.254.169.254/secret'); s.end_headers(); return
         ok = s.path == '/recipe'; b = '<html lang="de"><h1>Apfelkuchen</h1><h2>Zutaten</h2><ul><li>200 g Mehl</li><li>2 EL Zucker</li><li>3 Äpfel</li></ul><h2>Zubereitung</h2><ol><li>Alles gut mischen.</li><li>45 Minuten backen.</li></ol></html>'.encode('latin-1')
@@ -29,7 +37,7 @@ def bare(tmp_path): yield from serve(tmp_path / 'server', 'TEST_MAKER="{ME}"\nFE
 def serve(d, extra):
     d.mkdir(exist_ok=True); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copytree(os.path.join(HERE, 'public'), d / 'public'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
     web = HTTPServer(('127.0.0.1', 0), Outside); threading.Thread(target=web.serve_forever, daemon=True).start(); OUT = f'127.0.0.1:{web.server_port}'
-    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nCOUNT_ALL="1"\nTEST_MAIL="http://{OUT}/mail"\nTEST_AI="http://{OUT}/ai"\n')
+    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nCOUNT_ALL="1"\nTEST_MAIL="http://{OUT}/mail"\nTEST_AI="http://{OUT}/ai"\nTEST_USDA="http://{OUT}/usda"\nFOOD_KEY="usda-secret"\n')
     s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close(); v = d / '.dev.vars'; v.write_text(v.read_text() + extra.replace('{OUT}', OUT).replace('{ME}', f'http://127.0.0.1:{port}'))
     p = subprocess.Popen([os.path.abspath(WR), 'dev', '--port', str(port), '--ip', '127.0.0.1', '--local'], cwd=d, stdout=open(d / 'log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false'}, start_new_session=True)
     for _ in range(60):
@@ -221,7 +229,7 @@ def test_server_only_keeps_real_pictures(two, host, tmp_path):
 
 def test_phones(two, host, tmp_path):
     a, b, fa, fb = two; code = fa.ask('/v2/devices', {})['code']; got = Y.call(host, '/v2/link', {'code': code, 'name': 'iPhone', 'group': 'g1'}); me = Y.call(host, '/v2/me', key=got['key'])
-    assert me['me'] == 'Ann' and me['creator'] and not me['admin'] and me['server'] == 6 and me['timers'] and me['feedback']                       # acts as the person, but never as the server owner
+    assert me['me'] == 'Ann' and me['creator'] and not me['admin'] and me['server'] == 7 and me['timers'] and me['feedback']                       # acts as the person, but never as the server owner
     with pytest.raises(ValueError, match='has been used'): Y.call(host, '/v2/link', {'code': code, 'name': 'x', 'group': 'g2'})
     with pytest.raises(ValueError, match='not right'): Y.accept(f'{host}/join/{fa.ask("/v2/devices", {})["code"]}', 'Eve')          # a phone link is not an invitation
     for p, d in (('/v2/people/creator', {'id': 'x'}), ('/v2/close', {'name': 'Bakers'}), ('/v2/devices/remove', {'group': 'g1'})):
@@ -347,6 +355,24 @@ def test_short_codes(two, host, tmp_path):
             except ValueError as e:
                 if 'Too many' in str(e): raise
     assert Y.call(host, '/v2/look', {'code': fa.ask('/v2/invites', {'kind': 'join'})['code']})['kind'] == 'join'      # links go on working
+
+def test_foods_are_asked_for_once(two, host):
+    """What the food database says is kept on the server, for every family. The key never leaves it."""
+    a, b, fa, fb = two; asked.clear(); F = [{'q': 'Butter', 'kcal': 717}, {'q': 'milk', 'kcal': 61}, {'q': 'salt', 'kcal': 0}, {'q': 'moon dust', 'kcal': 5}]
+    d = fa.ask('/v2/nutrition', {'foods': F}); f = d['facts']; assert [x and x['name'] for x in f] == ['Butter, salted', 'Milk, whole, 3.25% milkfat', 'Salt, table', None] and f[0]['n']['320'] == 684 and f[2]['n']['307'] == 38758 and not d['wait'] and not d['more']
+    assert len(asked) == 4 and {q['api_key'][0] for q in asked} == {'usda-secret'} and 'usda-secret' not in json.dumps(d)
+    # someone else in the family, and someone without a family, get the kept answers. So does the older question about calories.
+    assert fb.ask('/v2/nutrition', {'foods': F})['facts'] == f and Y.call(host, '/v2/open/nutrition', {'foods': F})['facts'] == f; assert len(asked) == 4
+    for _ in range(2): got = fa.ask('/v2/food?q=zorkfruit')['foods'][0]; assert got['foodNutrients'] == [{'nutrientName': 'Energy', 'unitName': 'KCAL', 'value': 60}] and got['foodMeasures'] == [{'disseminationText': '1 cup', 'gramWeight': 200}]
+    assert len(asked) == 5
+    # the plain food, and not something else with its name in it
+    assert [f['description'] for f in fa.ask('/v2/food?q=tofu')['foods']] == ['Tofu, raw, firm', 'Tofu, fried', 'Tofu yogurt'] and len(asked) == 6
+    # many new ones come a few at a time, and strange questions are harmless
+    many = [{'q': f'thing {c}{c}{c}', 'kcal': 1} for c in 'abcdefghijkl']; d = fa.ask('/v2/nutrition', {'foods': many}); assert d['more'] and sum(x is None for x in d['facts']) == 8 and sum(bool(x and x.get('later')) for x in d['facts']) == 4; assert not fa.ask('/v2/nutrition', {'foods': many})['more'] and len(asked) == 18
+    for bad in (None, 'x', [None, 5, {}], []): fa.ask('/v2/nutrition', {'foods': bad})
+    # when the database says it has had enough, the server stops asking for a while, and what it knows still works
+    d = fa.ask('/v2/nutrition', {'foods': [{'q': 'busy', 'kcal': 1}]}); assert d['wait'] and d['facts'] == [{'later': True}]; n = len(asked)
+    d = fa.ask('/v2/nutrition', {'foods': [{'q': 'newthing', 'kcal': 1}, F[0]]}); assert d['wait'] and d['facts'][1]['name'] == 'Butter, salted' and len(asked) == n
 
 def test_what_feedback_still_needs(tmp_path):
     """The owner of the server is told which secret is missing, by its name only. Anyone else is not."""
