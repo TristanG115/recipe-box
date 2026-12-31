@@ -106,9 +106,16 @@ def done(a):
     git('push', '-q', '-u', 'origin', b); found, plain = others(); C = clashes(n['files'], found, plain, (n['name'],), b)
     print('Marked as done. Open a pull request to main.' + ('\n\nThese change the same files, so whoever is second runs: python tools/work.py update\n  ' + '\n  '.join(C) if C else ''))
 
+def forget():
+    """Python keeps a ready-made copy of version.py, and does not notice a change to it within the same second."""
+    d = path('app', '__pycache__')
+    for f in os.listdir(d) if os.path.isdir(d) else []:
+        if f.startswith('version.'): os.remove(os.path.join(d, f))
 def rebuild():
+    forget()
     r = subprocess.run([sys.executable, path('tools', 'web.py')], cwd=ROOT, capture_output=True, text=True)
     if r.returncode: raise Stop('tools/web.py did not work:\n' + r.stderr)
+    forget()
 def update(a):
     branch()
     if not works('rev-parse', '-q', '--verify', 'MERGE_HEAD'):
@@ -154,6 +161,7 @@ def put_back(was):
     for p, b in was.items():
         os.makedirs(os.path.dirname(path(p)), exist_ok=True)
         with open(path(p), 'wb') as f: f.write(b)
+    forget()
 def trial(a=None):
     """Work that waits on main still has the number of the last release, but people will get it as an update. So it is tested as one."""
     plain = lambda K: {p: b if p.endswith(('.png', '.woff2', '.gz')) else b.replace(b'\r\n', b'\n') for p, b in K.items()}

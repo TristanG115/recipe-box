@@ -1,8 +1,9 @@
 """Several chats work at once and share one release. Here they are two copies of a small project, with a pretend GitHub between them."""
 import os, shutil, subprocess, sys, pytest
 HERE = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-WEB = """import os, re
+WEB = """import os, re, sys
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); r = lambda p: open(os.path.join(R, p)).read()
+sys.path.insert(0, os.path.join(R, 'app')); import version      # like the real one, which makes Python keep a copy of it
 os.makedirs(os.path.join(R, 'family-server/public'), exist_ok=True); os.makedirs(os.path.join(R, 'family-server/src'), exist_ok=True)
 open(os.path.join(R, 'family-server/public/sw.js'), 'w').write(r('app/version.py') + r('app/a.js') + r('app/b.js'))
 open(os.path.join(R, 'family-server/src/version.js'), 'w').write(r('app/version.py'))
@@ -35,7 +36,7 @@ def two(tmp_path):
     subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(tmp_path / 'hub')], check=True)
     def chat(n): subprocess.run(['git', 'clone', '-q', str(tmp_path / 'hub'), str(tmp_path / n)], check=True, capture_output=True); return Chat(tmp_path / n)
     a = chat('a'); a.git('checkout', '-qB', 'main'); os.makedirs(os.path.join(a.d, 'tools')); shutil.copy(os.path.join(HERE, 'tools', 'work.py'), os.path.join(a.d, 'tools'))
-    a.save('First', ('tools/web.py', WEB), ('app/version.py', 'VERSION = "1.2.3"\n'), ('app/a.js', '1\n'), ('app/b.js', '1\n'), ('CHANGELOG.md', "# What's new\n\nPlain words.\n\n## 1.2.3 - 2026-01-01\n- First.\n"))
+    a.save('First', ('.gitignore', '__pycache__\n.pytest_cache\n'), ('tools/web.py', WEB), ('app/version.py', 'VERSION = "1.2.3"\n'), ('app/a.js', '1\n'), ('app/b.js', '1\n'), ('CHANGELOG.md', "# What's new\n\nPlain words.\n\n## 1.2.3 - 2026-01-01\n- First.\n"))
     a.git('tag', 'v1.2.3'); a.git('push', '-q', 'origin', 'main', 'v1.2.3'); return a, chat('b')
 
 def test_everyone_sees_what_the_others_do(two):
@@ -75,7 +76,8 @@ def test_waiting_work_is_tested_as_the_next_version(two):
     a.save('Test', ('test_it.py', T), ('.gitignore', '__pycache__\n.pytest_cache\n')); a.work('test', '-q', 'test_it.py'); assert '1.2.3' in a.get('app/version.py') and not a.git('status', '--porcelain')
     a.save('Test', ('test_it.py', 'def test_it(): assert 0\n')); assert 'did not pass' in a.work('test', '-q', fails=True) and not a.git('status', '--porcelain')
     a.put('app/a.js', '3\n'); assert 'generated files are old' in a.work('trial', fails=True); a.git('checkout', '-q', 'app/a.js')
-    assert '1.3.0' in a.work('trial') and '1.3.0' in a.get('app/version.py'); a.git('checkout', '-q', '.')
+    assert '1.3.0' in a.work('trial') and '1.3.0' in a.get('app/version.py')
+    assert subprocess.run([sys.executable, '-c', 'import version; print(version.VERSION)'], cwd=os.path.join(a.d, 'app'), capture_output=True, text=True).stdout.strip() == '1.3.0'; a.git('checkout', '-q', '.')
     a.save('A release', ('app/version.py', 'VERSION = "1.4.0"\n')); assert 'tested as it is' in a.work('trial') and '1.4.0' in a.get('app/version.py')
 
 def test_a_real_conflict_is_left_to_the_chat(two):

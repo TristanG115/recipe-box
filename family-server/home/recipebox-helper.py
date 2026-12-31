@@ -144,7 +144,7 @@ TRY = ('https://www.instagram.com/reel/DTA203ZEcq4/', 'https://www.facebook.com/
     'https://www.youtube.com/watch?v=6iFTwmZGKIw', 'https://www.tiktok.com/@allrecipes/video/7625383623671155982', 'https://www.pinterest.com/pin/470555861091278302/')
 def test_all():
     for u in TRY:
-        r = fetch(u); t = gzip.decompress(base64.b64decode(r['page'])).decode() if 'page' in r else ''; m = re.search(r'"shortDescription":"((?:[^"\\]|\\.)+)' if 'youtube' in u else r'(?s)"itemStruct".*?"desc":"((?:[^"\\]|\\.)+)' if 'tiktok' in u else r'(?i)og:description"[^>]*?content="([^"]+)', t)
+        r = fetch(u); t = gzip.decompress(base64.b64decode(r['page'])).decode() if 'page' in r else ''; m = re.search(r'"shortDescription":"((?:[^"\\]|\\.)+)' if 'youtube' in u else r'(?s)"itemStruct".*?"desc":"((?:[^"\\]|\\.)+)' if 'tiktok' in u else r'"(?:closeup_unified_description|closeupUnifiedDescription)":"((?:[^"\\]|\\.)+)' if 'pinterest' in u else r'(?i)og:description"[^>]*?content="([^"]+)', t)
         print(('Yes  ' if m else 'No   ') + re.sub(r'^(www\.)|\.com$', '', urllib.parse.urlsplit(u).hostname).capitalize().ljust(11) + (html.unescape(m[1])[:70].replace('\n', ' ') if m else r.get('why') or 'It opened, but without the words of the post.'), flush=True)
 def test(url):
     r = fetch(url)
