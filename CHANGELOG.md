@@ -2,6 +2,11 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.26.0 - 2026-12-30
+- See what is in a recipe: protein, carbs, fat, fiber, vitamins and minerals, for one serving or all of it. Press Nutrition on a recipe.
+- Common foods work without the internet.
+- If you run a server, it now keeps what it learns about each food, so the food database is asked only once. Your own free key can be added in Cloudflare.
+
 ## 1.24.0 - 2026-12-30
 - Every shared recipe in the list says who it is from: the author or the website, and who added it. Older recipes had left that out.
 - On a phone, Buy me a coffee is at the top of Recipes, Shopping, Family and More, and nowhere else.

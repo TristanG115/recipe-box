@@ -3,14 +3,14 @@ import hashlib, json, os, re, shutil, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); WEB = os.path.join(ROOT, 'app', 'web'); sys.path.insert(0, os.path.join(ROOT, 'app'))
 from version import VERSION
 import updater
-SCRIPTS = ['text.js', 'reader.js', 'post.js', 'online.js', 'art.js', 'page.js', 'app.js', 'kitchen.js', 'family.js', 'more.js', 'sizes.js', 'follow.js', 'people.js', 'book.js', 'theme.js', 'kit.js', 'home.js', 'links.js', 'save.js']
+SCRIPTS = ['text.js', 'reader.js', 'post.js', 'online.js', 'art.js', 'page.js', 'app.js', 'kitchen.js', 'nutrition.js', 'family.js', 'more.js', 'sizes.js', 'follow.js', 'people.js', 'book.js', 'theme.js', 'kit.js', 'home.js', 'links.js', 'save.js']
 READER = ('tesseract.min.js', 'worker.min.js', 'tesseract-core-simd-lstm.wasm.js', 'eng.traineddata.gz')      # reads the words in a screenshot, on the phone itself. Only fetched when someone uses it.
 SERVER_VERSION = f"// Written by tools/web.py. The updater and the app compare it.\nexport const VERSION = '{VERSION}';\n"
 def build():
     out = {}
     def add(name, p):
         with open(p, 'rb') as f: out[name] = f.read().replace(b'\r\n', b'\n') if not p.endswith(('.woff2', '.png', '.gz')) else f.read()
-    for f in SCRIPTS + ['app.css', 'types.json']: add(f, os.path.join(WEB, f))
+    for f in SCRIPTS + ['app.css', 'types.json', 'nutrients.json']: add(f, os.path.join(WEB, f))
     for f in ('qrcode.js',) + READER: add('vendor/' + f, os.path.join(WEB, 'vendor', f))
     add('recipebox-helper.py', os.path.join(ROOT, 'family-server', 'home', 'recipebox-helper.py')); add('server-update.txt', os.path.join(WEB, 'server-update.txt')); add('foods.txt', os.path.join(ROOT, 'app', 'foods.txt'))
     out['news.json'] = json.dumps(updater.news()[:12], ensure_ascii=False).encode()

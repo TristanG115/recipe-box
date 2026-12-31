@@ -8,7 +8,7 @@ TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutri
 LATER = ('intro', 'sub', 'calories', 'cal', 'pics', 'seen', 'wrote', 'wid')               # fields added over time; empty ones do not count as a change
 ID = re.compile(r'[0-9a-f]{16}')                           # the number of a person
 LINK = re.compile(r'(https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+)/(join|start)/([^/\s?#]{8,200})/?', re.I)
-SERVER = 6                                                 # the newest server this app knows; older ones still work
+SERVER = 7                                                 # the newest server this app knows; older ones still work
 state = {'busy': False, 'again': False, 'last': 0}
 _lock = threading.Lock()
 

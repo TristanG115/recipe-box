@@ -25,11 +25,11 @@ PLACE = FIRST + '.place' if os.environ.get('RECIPEBOX_DATA') else os.path.join(o
 PROGRAM = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(HERE)
 def place(d):
     """Points everything at the folder the recipes live in."""
-    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS, BOOKS, THEMES, LISTS, SHELF
+    global DATA, MINE, APP, REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS, FOUND, SET, REJ, COOKS, FOODS, BOOKS, THEMES, LISTS, SHELF, FACTS
     DATA = d; MINE, APP = os.path.join(d, 'My Recipes'), os.path.join(d, 'App data')         # one to look in, one to leave alone
     REC, OLD, DEL, BAK, SAVED, NOTES, HIST, PICS = (os.path.join(APP, x) for x in ('recipes', 'earlier versions', 'deleted', 'backups', 'old files', 'feedback', 'history', 'pictures'))
     FOUND, SET, REJ, COOKS, FOODS = (os.path.join(APP, x) for x in ('search results.json', 'settings.json', 'rejected.json', 'times made.json', 'foods looked up.json'))
-    BOOKS, THEMES = os.path.join(APP, 'cookbooks.json'), os.path.join(APP, 'themes.json'); LISTS, SHELF = os.path.join(APP, 'shopping.json'), os.path.join(APP, 'shelf.json')
+    BOOKS, THEMES = os.path.join(APP, 'cookbooks.json'), os.path.join(APP, 'themes.json'); LISTS, SHELF = os.path.join(APP, 'shopping.json'), os.path.join(APP, 'shelf.json'); FACTS = os.path.join(APP, 'nutrition looked up.json')
 def chosen():
     try:
         with open(PLACE, encoding='utf-8') as f: return f.read().strip()
@@ -319,13 +319,31 @@ def book(q):
         jsave(BOOKS, out); return {}
 def keep_list(q):
     with lock: jsave(LISTS, [{'id': 'shopping01', 'items': q['items'][:500]}]); return {}
+def nutrition(q):
+    """What is in 100 grams of each food. From this computer if it was asked before, or else from a family's server, which keeps every answer too."""
+    key = lambda f: f"{f['q']}|{int(float(f['kcal']) + .5)}"; seen = jload(FACTS, {}) or {}; t = time.time(); wait = False
+    good = lambda k: k in seen and t - seen[k]['t'] < (180 if seen[k]['f'] else 14) * 86400
+    need = [{'q': str(f['q'])[:80], 'kcal': f['kcal']} for f in q['foods'][:40] if not good(key(f))]
+    if need and option().get('lookup', True):
+        f = next((f for f in families if not conf(f.id).get('folder') and conf(f.id).get('server', 0) >= 7), None); host = '' if f else F.maker()
+        if not f and not host: raise ValueError('Nutrition comes from a family server, and none could be reached. Try again later.')
+        try:
+            d = f.ask('/v2/nutrition', {'foods': need}) if f else Y.call(host, '/v2/open/nutrition', {'foods': need}); wait = bool(d.get('wait'))
+            for a, b in zip(need, d['facts']):
+                if b is None or 'n' in b: seen[key(a)] = {'t': t, 'f': b and {'name': str(b['name'])[:120], 'n': {str(k)[:6]: v for k, v in b['n'].items() if isinstance(v, (int, float))}}}
+            with lock: jsave(FACTS, {**(jload(FACTS, {}) or {}), **seen})
+        except ValueError:
+            if len(need) == len(q['foods'][:40]): raise
+            wait = True                                    # what is known is better than nothing
+    return {'facts': {key(f): seen[key(f)]['f'] for f in q['foods'][:40] if key(f) in seen}, 'wait': wait}
 KINDS = {'book': 'BOOKS', 'theme': 'THEMES', 'list': 'LISTS'}
 def things(): return {f"{k}/{x['id']}": x for k, p in KINDS.items() for x in jload(globals()[p], []) or [] if isinstance(x, dict) and x.get('id')}
 def put_thing(key, data):
     """A cookbook, style or list that this person changed on another of their devices."""
     kind, id = key.split('/'); p = globals()[KINDS[kind]]
     with lock:
-        L = jload(p, []) or []; n = next((n for n, x in enumerate(L) if x.get('id') == id), len(L)); L[n:n + 1] = [] if data is None else [{**data, 'id': id}]; jsave(p, L)
+        L = jload(p, []) or []; n = next((n for n, x in enumerate(L) if x.get('id') == id), len(L))
+        L[n:n + 1] = [] if data is None else [{**data, 'id': id}]; jsave(p, L)
 def thing_pics(d):
     """The pictures a style uses."""
     if not isinstance(d, dict): return []
@@ -664,6 +682,7 @@ def api(path, q):
         return got
     if path == 'family/peek': return peek(q.get('link'))
     if path == 'calories': return calories(q)
+    if path == 'nutrition': return nutrition(q)
     if path == 'history': return history(rid(q['id']))
     if path == 'import': return bring_in(base64.b64decode(q['data']), q.get('name', ''))
     if path == 'news': return U.news(None if q.get('all') else option().get('seen', '1.0.0'))

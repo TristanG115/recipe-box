@@ -5,9 +5,9 @@
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
 import { VERSION } from './version.js';
-import { KitchenTimer, getPage, pushKeys, pushHost, food, canNote, sendNote, makerAt, passOn, canAI, readPost, listen } from './extras.js';
+import { KitchenTimer, getPage, pushKeys, pushHost, food, nutrition, canNote, sendNote, makerAt, passOn, canAI, readPost, listen } from './extras.js';
 export { KitchenTimer };
-const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 6;
+const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 7;
 const PIC_SIZE = 900_000, PICS_PER_RECIPE = 30, PICS_PER_FAMILY = 800;      // the free database holds 500 MB
 const APP = 'https://github.com/TristanG115/recipe-box/releases/latest/download/RecipeBoxSetup.exe';
 const html = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), inDays = n => new Date(Date.now() + n * 864e5).toISOString();
@@ -50,6 +50,8 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS helpers (id TEXT PRIMARY KEY, family TEXT NOT NULL, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, at TEXT NOT NULL, seen TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS errands (id TEXT PRIMARY KEY, family TEXT NOT NULL, member TEXT NOT NULL, url TEXT NOT NULL, at TEXT NOT NULL, state TEXT NOT NULL, taken TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0, why TEXT NOT NULL DEFAULT '', page TEXT NOT NULL DEFAULT '', final TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS sharers (key TEXT PRIMARY KEY, family TEXT NOT NULL, member TEXT NOT NULL, at TEXT NOT NULL)`,
+  // what the USDA said about a food. One copy for every family, so each food is asked for once. Nothing here says who asked.
+  `CREATE TABLE IF NOT EXISTS pantry (q TEXT PRIMARY KEY, at TEXT NOT NULL, data TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS errands_family ON errands (family, state)`,
   `CREATE INDEX IF NOT EXISTS persons_person ON persons (person)`,
   `CREATE INDEX IF NOT EXISTS shelf_family ON shelf (family, seq)`,
@@ -246,6 +248,8 @@ async function forHelper(req, env, db, p, b) {
 // how many of them: what the owner chose in the app, or else what is set on the server
 const openTo = async (db, env) => { const g = await db.prepare("SELECT n FROM guard WHERE id = 'open'").first(); return Math.max(0, Math.min(g ? g.n : parseInt(env.OPEN_FAMILIES) || 0, MAX_FAMILIES)); };
 const room = async (db, env) => { const n = await openTo(db, env); return n > 0 && (await db.prepare('SELECT COUNT(*) AS n FROM visitors').first()).n < n; };
+// takes up to n from what is left of a day's limit, and says how many it got
+const some = async (db, id, n, max) => { id += now().slice(0, 10); await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); const g = await db.prepare('SELECT n FROM guard WHERE id = ?1').bind(id).first(), got = Math.max(0, Math.min(n, max - g.n)); if (got) await db.prepare('UPDATE guard SET n = n + ?2 WHERE id = ?1').bind(id, got).run(); return got; };
 const perDay = async (db, id, max) => { id += now().slice(0, 10); await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
 
 export default {
@@ -301,6 +305,11 @@ async function handle(req, env) {
     if (req.headers.get('Origin') !== url.origin && !env.TEST_HOSTS) return fail(403, 'Not allowed');
     if (!await perDay(db, 'page1:' + await from(), 30) || !await perDay(db, 'page1:all', 400)) return fail(429, 'That is a lot of websites for one day. Try again tomorrow.');
     const r = await getPage(env, clean(b.url, 2000)); return r.res || fail(r.status, r.error, { blocked: r.blocked });
+  }
+  // what is in a food, for people without a family on a server. What is already kept here costs nothing; new foods are few for each address.
+  if (post && p === '/v2/open/nutrition') {
+    const w = 'net' + await from(); if (!await perDay(db, 'eat1:' + w, 400)) return fail(429, 'That is a lot for one day. Try again tomorrow.');
+    return json(await nutrition(env, db, b.foods, n => some(db, 'usda1:' + w, n, 60)));
   }
   // short codes could be guessed at, so each address gets few tries, and everyone together not many more. With 650 billion codes, that finds nothing.
   if (post && ['/v2/look', '/v2/helper/join', '/v2/join', '/v2/start', '/v2/link', '/v2/asks/new'].includes(p) && b.code != null && String(b.code).length < 12) {
@@ -432,7 +441,8 @@ async function handle(req, env) {
   // a few things are limited to so many a day for each person, so a stolen key could not be used to bother anyone else
   const spare = async (what, max) => { const id = `${what}:${me.id}${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
   if (post && p === '/v2/page') { if (!await spare('page', 150)) return fail(429, 'That is a lot of websites for one day. Try again tomorrow.'); const r = await getPage(env, clean(b.url, 2000)); return r.res || fail(r.status, r.error, { blocked: r.blocked }); }
-  if (get && p === '/v2/food') return json(await spare('food', 100) ? await food(env, clean(url.searchParams.get('q'), 80)) : { wait: true, foods: [] });
+  if (get && p === '/v2/food') return json(await food(env, db, clean(url.searchParams.get('q'), 80), n => some(db, 'food:' + me.id, n, 300)));
+  if (post && p === '/v2/nutrition') return json(await nutrition(env, db, b.foods, n => some(db, 'food:' + me.id, n, 300)));
   // reading a post a second time, and hearing what is said in a video. The day's limits are for the whole server, so it stays inside what Cloudflare gives for free.
   const shared = async (what, max) => { const id = `${what}:all${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
   if (post && (p === '/v2/read' || p === '/v2/listen')) {

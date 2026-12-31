@@ -131,7 +131,7 @@ def test_calories(monkeypatch, tmp_path):
     calls = []
     def fake(q, timeout): calls.append(q.full_url); return io.BytesIO(json.dumps({'foods': [{'description': 'Zorkfruit, raw', 'foodNutrients': [{'nutrientName': 'Energy', 'unitName': 'KCAL', 'value': 60}], 'foodMeasures': [{'disseminationText': '1 cup', 'gramWeight': 200}]}]}).encode())
     monkeypatch.setattr(C.urllib.request, 'urlopen', fake); p = str(tmp_path / 'f.json')
-    for _ in range(2): e = C.estimate(R('', '1 cup zorkfruit'), C.Finder(p)); assert e['total'] == 120 and e['rows'][0]['by'] == 'USDA'
+    for _ in range(2): e = C.estimate(R('', '1 cup zorkfruit'), C.Finder(p)); assert e['total'] == 120 and e['rows'][0]['by'] == 'USDA' and e['rows'][0]['foods'][0]['q'] == 'zorkfruit'
     assert len(calls) == 1 and C.estimate(R('', '1 cup blorp'), C.Finder(p, allowed=False))['missing'] == 1 and len(calls) == 1
 def test_a_copy_from_the_store(monkeypatch):
     monkeypatch.setattr(U, 'PACKAGE', 'x'); monkeypatch.setitem(U.state, 'version', '99.0.0')
@@ -180,3 +180,11 @@ def test_many_files_can_be_asked_for_at_once():
         for c in L: c.close()
         s.server_close()
     assert len(L) == 40
+
+def test_nutrition_on_this_computer(monkeypatch):
+    """Asked for once, then kept here."""
+    import app, feedback as F, family as Y; calls = []; os.makedirs(app.APP, exist_ok=True); monkeypatch.setattr(F, 'maker', lambda: 'https://x.test'); monkeypatch.setattr(app, 'families', [])
+    def call(host, path, body=None, *a, **k): calls.append((path, [f['q'] for f in body['foods']])); return {'facts': [None if f['q'] == 'moon' else {'later': True} if f['q'] == 'late' else {'name': f['q'], 'n': {'203': 1}} for f in body['foods']], 'wait': False}
+    monkeypatch.setattr(Y, 'call', call); q = {'foods': [{'q': 'ham', 'kcal': 100}, {'q': 'moon', 'kcal': 0.0}, {'q': 'late', 'kcal': 5}]}
+    d = app.api('nutrition', q); assert d['facts'] == {'ham|100': {'name': 'ham', 'n': {'203': 1}}, 'moon|0': None}; app.api('nutrition', q); assert calls == [('/v2/open/nutrition', ['ham', 'moon', 'late']), ('/v2/open/nutrition', ['late'])]
+    app.option(lookup=False); app.api('nutrition', {'foods': [{'q': 'new', 'kcal': 1}]}); app.option(lookup=True); assert len(calls) == 2
