@@ -96,3 +96,10 @@ def test_the_tour_does_not_hide_what_it_shows(g, size):
 
 def test_a_line_of_years_needs_years(g):
     api('save', {**CAKE, 'session': 'a'}); api('save', {**saved('Layer Cake'), 'steps': ['Bake.'], 'session': 'b'}); show(g); g.locator('.r [data-m]').first.click(); g.click('#menu >> text=See its history'); g.wait_for_selector('.ent'); assert 'Through the years' not in g.inner_text('main')
+
+def test_leaving_while_it_is_still_saving(g):
+    """On a slow drive the automatic save may still be busy when someone presses Save and exit. The list waits for it, and the recipe is there once."""
+    show(g); g.evaluate("""()=>{window.apiWas=api;api=async(p,q)=>{if(p==='save')await new Promise(k=>setTimeout(k,1200));return apiWas(p,q)};open({...fresh(),title:'Slow Drive Soup',ingredients:[{amount:'2',unit:'cup',item:'water'}],steps:['Boil it.'],wrote:'Ann'})}"""); g.wait_for_selector('.title'); g.evaluate("set.me='Ann'"); g.wait_for_timeout(700)
+    try:
+        g.click('#se'); g.wait_for_selector('.r:has-text("Slow Drive Soup")', timeout=6000); assert g.evaluate("apiWas('recipes').then(L=>L.filter(r=>r.title==='Slow Drive Soup').length)") == 1
+    finally: g.evaluate("api=apiWas;0")

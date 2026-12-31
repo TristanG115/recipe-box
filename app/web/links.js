@@ -27,7 +27,7 @@ function reportable(at,url,why,more){const b=$('[data-report]',at);if(!b)return;
 const bareLink=u=>{try{const x=new URL(u);if(!/^https?:$/.test(x.protocol)||!/\.[a-z][a-z0-9-]+$/i.test(x.hostname)||/\.(?:local|lan|home|internal)$/i.test(x.hostname))return'';x.username=x.password=x.hash='';for(const k of[...x.searchParams.keys()])if(/^(?:utm_.*|fbclid|gclid|igsh(?:id)?|mibextid|rdid|si|_r|_t|share_.*|sender.*|user.*|name|invite.*)$|mail|token|key|sig|auth|code|pass|session/i.test(k))x.searchParams.delete(k);return x.href.slice(0,1500)}catch{return''}};
 const canTell=(url,e)=>!!(opt('missed')&&bareLink(url)&&!noContact(e));
 function missed(url,e){if(!canTell(url,e))return;const f=homeFam();api('link/missed',{link:bareLink(url),why:String(e.message||'').slice(0,300),words:String(e.words||'').slice(0,3000),ver:set.version||'',how:`${ONWEB?'web app':'computer app'}, ${f?homeAwake()?'helper is on':'helper is off':'no helper'}`}).catch(()=>{})}
-const toldOr=(url,e)=>canTell(url,e)?'<p class="hint" data-told>Recipe Box tells the person who makes it that this link did not work, so it can be fixed. Your name is not sent. You can turn this off in Settings, under Help.</p>':REPORT('Report this link');
+const toldOr=(url,e)=>canTell(url,e)?'<p class="hint" data-told>Recipe Box tells the person who makes it that this link did not work, so it can be fixed. Your name is not sent. You can turn this off in Settings, under Help, Links that do not work.</p>':REPORT('Report this link');
 
 /* ---- what is said in a video that someone has saved ---- */
 async function hear(file,say,most=660){if(file.size>400e6)throw Error('That video is too large. A video of up to 10 minutes works best.');say('Opening the video…');let b;

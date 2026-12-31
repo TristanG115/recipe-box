@@ -79,7 +79,7 @@ The server keeps its own count of the free AI use and stops at 9,000 of the 10,0
 
 **Find them again:** choose **Filter and sort**, then **Came from**.
 
-On Android, install the phone version and it appears in the Share list. On an iPhone, a Shortcut does the same. The steps are in **Settings and help**.
+On Android, install the phone version and it appears in the Share list. On an iPhone, a Shortcut does the same: get it in **Settings and help**, under **Save from the Share button**. It comes without an address, and asks for yours when you add it. Never pass on a shortcut that has your own address in it.
 
 ### Posts that do not open
 
