@@ -4,7 +4,11 @@
 
 A very simple recipe app for Windows, with a web version for phones and everything else. Write a recipe, get one from a website, or find old ones on the computer. Print them on a full page, a recipe card or in a cookbook, and share them with your family. It is free, with no ads and no accounts.
 
-**[Get it for Windows](../../releases/latest)** · [Use it on a phone](#use-it-on-a-phone) · [Share with family](#share-recipes-with-family) · [Print a cookbook](#make-a-cookbook) · [Privacy](PRIVACY.md)
+<a href="https://apps.microsoft.com/detail/9msq97hmgr5t"><img src="docs/store.svg" height="56" alt="Get it from the Microsoft Store"></a>
+
+Or [download it from GitHub](../../releases/latest). [Which one?](#install)
+
+[Use it on a phone](#use-it-on-a-phone) · [Share with family](#share-recipes-with-family) · [Print a cookbook](#make-a-cookbook) · [Privacy](PRIVACY.md)
 
 <a href="https://ko-fi.com/tristang115"><img src="docs/coffee.svg" height="44" alt="Buy me a coffee"></a>
 
@@ -47,9 +51,13 @@ A short tour starts the first time you open it.
 
 ## Install
 
-Download **RecipeBoxSetup.exe** from the [latest release](../../releases/latest) and run it. It needs no administrator password, and everything the app needs is inside.
+**[From the Microsoft Store](https://apps.microsoft.com/detail/9msq97hmgr5t)** is the easiest. Press **Get**, and that is all. Windows shows no warning, and the Store keeps it up to date.
 
-Windows may warn that the publisher is unknown, because the app is not signed. You can check your download against the SHA-256 in the release notes:
+**From GitHub:** download **RecipeBoxSetup.exe** from the [latest release](../../releases/latest) and run it. It needs no administrator password, and everything the app needs is inside. It updates itself, often some days before the Store, because Microsoft checks each version first.
+
+One of the two is enough. Your recipes are in the same place either way.
+
+Windows may warn that the publisher of the GitHub download is unknown, because that file is not signed. Choose **More info**, then **Run anyway**. You can check your download against the SHA-256 in the release notes:
 
 ```powershell
 Get-FileHash RecipeBoxSetup.exe
@@ -59,7 +67,7 @@ Get-FileHash RecipeBoxSetup.exe
 |---|---|
 | Recipes to open or print | `Documents\Recipe Box\My Recipes` |
 | Data, daily backups, saved feedback | `Documents\Recipe Box\App data` |
-| The program | `Recipe Box Program` in your user folder |
+| The program, from GitHub | `Recipe Box Program` in your user folder |
 
 The files in `My Recipes` are copies for reading. Make changes in the app.
 
@@ -380,7 +388,7 @@ No accounts, ads or tracking. [PRIVACY.md](PRIVACY.md) lists everything the app 
 
 ## Code signing policy
 
-Releases are not signed yet, so Windows may warn that the publisher is unknown. Choose **More info**, then **Run anyway**. Every release lists its SHA-256, and GitHub keeps signed proof that the file was built from this code:
+The copy in the [Microsoft Store](https://apps.microsoft.com/detail/9msq97hmgr5t) is signed by Microsoft. Releases on GitHub are not signed yet, so Windows may warn that the publisher is unknown. Choose **More info**, then **Run anyway**. Every release lists its SHA-256, and GitHub keeps signed proof that the file was built from this code:
 
     gh attestation verify RecipeBoxSetup.exe --repo TristanG115/recipe-box
 
