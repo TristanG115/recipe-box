@@ -126,7 +126,7 @@ const api=async(p,q={})=>{await start;switch(p){
   case'lists':return structuredClone(S.lists);case'list':S.lists=[{id:'shopping01',items:q.items.slice(0,500)}];await keep('lists');return{};
   case'web/page':return fetchPage(q.url);case'export':return exportAll();case'import':return bringIn(q);
   case'push/key':return ask(helper('timers'),'/v2/push');case'timer/set':return ask(helper('timers'),'/v2/timers',q);case'timer/stop':return call('/v2/timers/stop',q);
-  case'post/read':return ask(helper('ai'),'/v2/read',{written:q.written,spoken:q.spoken});case'post/listen':return ask(helper('ai'),'/v2/listen',{audio:q.audio});
+  case'post/read':return ask(helper('ai'),'/v2/read',{written:q.written,spoken:q.spoken});case'post/see':return ask(helper('ai'),'/v2/see',{images:q.images});case'post/listen':return ask(helper('ai'),'/v2/listen',{audio:q.audio});
   case'feedback':await ask(helper('feedback'),'/v2/feedback',{text:q.text,info:q.info,...(q.image?{image:q.image}:{})});return{sent:true};
   case'theme':{const id=q.delete?q.id:q.theme.id,i=S.themes.findIndex(t=>t.id===id);if(q.delete){if(i>=0)S.themes.splice(i,1)}else i<0?S.themes.push(q.theme):S.themes[i]=q.theme;await keep('themes');return{}}
   case'family/short':{const code=String(q.code||'').toUpperCase().replace(/[^0-9A-Z]/g,''),d=await call('/v2/look',{code});return{kind:d.kind,by:d.by,name:d.family,host:location.origin,link:`${location.origin}/${d.kind==='start'?'start':'join'}/${code}`}}

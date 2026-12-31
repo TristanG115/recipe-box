@@ -67,9 +67,15 @@ Press **Add a recipe**, then **Get it from a link**. Paste the link of a post, o
 
 After reading a post, choose **Check it against the video**. Paste the transcript (on YouTube: **more**, then **Show transcript**), or choose a video that you saved. Recipe Box fills in amounts that are missing and tells you where the video and the post differ. A recipe that is only spoken can be made the same way.
 
+**From a photo**
+
+Press **Add a recipe**, then **Take or choose a photo**. A recipe card, a page of a cookbook or a screenshot will do, and up to 4 photos of one recipe can go together. On a computer you can also drag photos in. Your phone or computer reads printed words by itself. Handwriting, and photos that are hard to read, are read by your family's server, if you are in a family on one. The photo stays beside the recipe while you check it.
+
 **The second reading**
 
 If you are in a family on a server, the server reads each post a second time with an open AI model that Cloudflare runs. Recipe Box then checks every ingredient and number in that answer against the words of the post. Something that is not in the post is left out or marked for you to check. Hearing a saved video uses the server too. Both stay inside what Cloudflare gives for free each day. When that is used up, Recipe Box goes on with its own reading.
+
+The server keeps its own count of the free AI use and stops at 9,000 of the 10,000 units Cloudflare gives each day. On Cloudflare's free plan there is nothing to pay in any case: past the free part, it only stops working until the next day. The count does not include other AI programs you run in the same Cloudflare account.
 
 **Find them again:** choose **Filter and sort**, then **Came from**.
 
