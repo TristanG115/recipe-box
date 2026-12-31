@@ -5,6 +5,4 @@ Files: PRIVACY.md, README.md, app/app.py, app/feedback.py, app/web/app.css, app/
 ## What's new
 - A link that does not work is now reported by itself, without your name, so it can be fixed. You can turn this off in Settings.
 - Was a recipe read wrong from a link? One press reports it.
-- A link that does not work is now reported by itself, without your name, so it can be fixed. You can turn this off in Settings.
-- Was a recipe read wrong from a link? One press reports it.
 - When a Facebook or Instagram post has the recipe only in its video, Recipe Box listens to the video and writes it down.
