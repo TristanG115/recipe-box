@@ -39,6 +39,18 @@ def serve(d, extra):
     FILES[f'http://127.0.0.1:{port}'] = d; FILES['outside'] = OUT; yield f'http://127.0.0.1:{port}'
     subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True) if os.name == 'nt' else os.killpg(p.pid, 15)
 
+def change(h, files):
+    """Write files of a test server and wait until it runs again. It restarts for a new file, and answers 503 to what is being sent at that moment."""
+    log = lambda: (FILES[h] / 'log').read_text(encoding='utf-8', errors='replace'); n = log().count('Local server updated')
+    for p, t in files.items(): p.write_text(t, encoding='utf-8')
+    end, quiet, was = time.time() + 20, time.time(), ''
+    while time.time() < end:
+        x = log(); m = x.count('Local server updated')
+        if x != was: was, quiet = x, time.time()
+        if m > n and x.count('Reloading local server') <= m and time.time() - quiet > 1: return True
+        time.sleep(.1)
+    return False
+
 class PC:
     """One computer. Can be in several families."""
     def __init__(s, d, name):
