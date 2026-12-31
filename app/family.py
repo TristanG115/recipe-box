@@ -52,7 +52,7 @@ def call(host, path, body=None, key='', method=None, more=None):
     q = urllib.request.Request(host + path, (body if pic else json.dumps(body)).encode() if body is not None else None, method=method or ('POST' if body is not None else 'GET'),
         headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'User-Agent': 'RecipeBox/' + VERSION, **(more or {})})
     try:
-        with urllib.request.urlopen(q, timeout=90 if path in ('/v2/read', '/v2/listen') else 20) as f: return f.read(1_000_000).decode('ascii', 'replace') if pic and body is None else json.load(f)
+        with urllib.request.urlopen(q, timeout=90 if path in ('/v2/read', '/v2/listen', '/v2/see') else 20) as f: return f.read(1_000_000).decode('ascii', 'replace') if pic and body is None else json.load(f)
     except urllib.error.HTTPError as e:
         try: d = json.load(e)
         except ValueError: d = {}

@@ -694,10 +694,10 @@ def api(path, q):
         option(tried=U.state['version'])                   # if it does not work, do not try again on every start
         return U.install()
     if path == 'update/older': return [{'version': x['version'], 'date': x['date']} for x in U.older()]
-    if path in ('post/read', 'post/listen'):
+    if path in ('post/read', 'post/listen', 'post/see'):
         do = by_family('ai', '/v2/' + path[5:])
         if not do: raise ValueError('Your family\u2019s server cannot do that yet.')
-        return do({k: q[k] for k in ('written', 'spoken', 'audio') if q.get(k)})
+        return do({k: q[k] for k in ('written', 'spoken', 'audio', 'images') if q.get(k)})
     if path == 'browse':                                  # a link pressed in the window without tabs opens where the person is signed in
         if not re.match(r'https?://[^\s]+$', q['url']) or len(q['url']) > 3000: raise ValueError('That link cannot be opened.')
         webbrowser.open(q['url']); return {}
