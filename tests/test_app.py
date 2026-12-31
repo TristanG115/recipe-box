@@ -243,3 +243,14 @@ def test_tries_its_own_name_where_a_browser_is_turned_away():
 def test_a_video_only_comes_from_where_posts_keep_them():
     for u in ('https://a.example/v.mp4', 'http://x.fbcdn.net/v.mp4', 'https://fbcdn.net.evil.example/v.mp4', 'file:///etc/passwd'):
         with pytest.raises(ValueError, match='could not be opened'): W.video(u)
+
+def test_a_family_is_kept_by_two_at_once(tmp_path):
+    """Bringing a recipe back failed when the work in the background wrote the same file at that moment."""
+    import family
+    f = family.Family('twoatonce', str(tmp_path), None); f.box['recipes'] = {str(i): {'x': 'y' * 200} for i in range(300)}; bad = []
+    def go():
+        for _ in range(80):
+            try: f.keep()
+            except Exception as e: bad.append(e)
+    T = [threading.Thread(target=go) for _ in range(2)]; [t.start() for t in T]; [t.join() for t in T]
+    assert not bad and json.load(open(f.path, encoding='utf-8')) == f.box
