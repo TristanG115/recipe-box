@@ -170,6 +170,13 @@ def test_move_the_recipes(page, tmp_path):
     g.wait_for_function("document.querySelector('#toast').innerText.includes('were moved')"); assert api('settings')['folder'] == str(new / 'Recipe Box') and not os.path.exists(old) and sorted((r['id'], r['title']) for r in api('recipes')) == before
     home(g); g.wait_for_selector('.r img.th'); g.wait_for_function("document.querySelector('.r img.th').naturalWidth>0")
 
+def test_a_folder_is_chosen_only_once_it_is_open(page, tmp_path):
+    """Opening a folder and pressing the button at once must not use the folder that was there before."""
+    g = page; (tmp_path / 'Inside').mkdir(); group(g, 'backups'); g.click('#mv1'); g.wait_for_selector('.fold [data-p]'); g.evaluate("p=>{const b=document.querySelector('.fold [data-p]');b.dataset.p=p}", str(tmp_path)); g.click('.fold [data-p]'); g.wait_for_selector('.fold >> text=Inside')
+    assert g.evaluate("(()=>{const y=$('#fy'),was=y.disabled;[...document.querySelectorAll('.fold [data-p]')].find(b=>b.textContent==='Inside').click();return[was,y.disabled,$('#fnw').disabled]})()") == [False, True, True]
+    g.wait_for_selector('#fy:not([disabled])'); assert g.inner_text('#fp') == str(tmp_path / 'Inside')
+    g.evaluate("p=>{const b=document.querySelector('.fold [data-p]');b.dataset.p=p}", str(tmp_path / 'gone')); g.click('.fold [data-p]'); g.wait_for_selector('#fy:not([disabled])'); g.click('#fx')      # a folder that cannot be opened leaves the one that is
+
 def test_cookbook_prints_only_what_changed(page):
     g = page; I = [{'amount': '1', 'unit': 'cup', 'item': 'milk'}]; mk = lambda t, c, **k: api('save', {'title': t, 'category': c, 'ingredients': I, 'steps': ['Stir.'], **k})
     a = mk('Zucchini Bread', 'Bread'); mk('Apple Cake', 'Dessert'); mk('Bean Soup', 'Soup'); home(g); g.click('[data-go=book]'); g.click('#bn1'); g.fill('#kn', 'For Pat'); g.click('[data-md=pick]'); g.wait_for_selector('[data-ki]')
