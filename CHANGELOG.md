@@ -2,6 +2,10 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.25.0 - 2026-12-30
+- Links to posts that do not open, such as Instagram, now fill in for everyone, with nothing to set up. Read posts at home is gone from the menu.
+- If you run a server: the helper is set up once for the whole server, and an update no longer removes settings typed in Cloudflare.
+
 ## 1.24.0 - 2026-12-30
 - Every shared recipe in the list says who it is from: the author or the website, and who added it. Older recipes had left that out.
 - On a phone, Buy me a coffee is at the top of Recipes, Shopping, Family and More, and nowhere else.

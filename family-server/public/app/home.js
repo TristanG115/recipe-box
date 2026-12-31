@@ -1,5 +1,5 @@
-/* ---- posts that only open from a home. A computer at home reads them, and the recipe fills itself in here.
-   The link is a recipe of its own from the start, so it is never lost, whatever happens to the rest. ---- */
+/* ---- posts that do not open on this phone or computer. A helper of the family's server reads them, and the recipe fills itself in
+   here. There is nothing to set up. The link is a recipe of its own from the start, so it is never lost, whatever happens to the rest. ---- */
 const HOMED='recipe-box-homed',homed=()=>{try{return JSON.parse(localStorage.getItem(HOMED))||{}}catch{return{}}},setHomed=(id,v)=>{const h=homed();h[id]=v;const K=Object.keys(h);for(const k of K.slice(0,Math.max(0,K.length-300)))delete h[k];try{localStorage.setItem(HOMED,JSON.stringify(h))}catch{}};
 let HOMEWAIT=new Set;const HOMEPAGES=new Map;
 /* set up at all, and heard from in the last quarter of an hour */
@@ -8,7 +8,7 @@ const BLOCKS=/^(Instagram|Facebook|Threads)$/;
 const linkRecipe=(id,url)=>({...fresh(),id,title:`Recipe from ${Post.appOf(url)||siteOf(url)}`,web:url});
 /* while a link is being written down, a recipe that is missing is one that is not there yet, not one that was deleted */
 let sending=0,sent=0;
-async function sendHome(url){sending++;try{const{id}=await api('home/new',{url});setHomed(id,1);HOMEWAIT.add(id);await api('save',Post.plain(linkRecipe(id,url)))}finally{sending--;sent++}await home();if(!ONWEB)syncSoon(true);toast(homeAwake()?'The link is saved. The recipe fills itself in, in a moment.':'The link is saved. The recipe comes when your home computer is on again.');watchHome()}
+async function sendHome(url){sending++;try{const{id}=await api('home/new',{url});setHomed(id,1);HOMEWAIT.add(id);await api('save',Post.plain(linkRecipe(id,url)))}finally{sending--;sent++}await home();if(!ONWEB)syncSoon(true);toast(homeAwake()?'The link is saved. The recipe fills itself in, in a moment.':'The link is saved. The recipe can take a little longer than usual.');watchHome()}
 let homeBusy=false,watching=0;
 /* looks for finished ones. Returns how many are still on their way. */
 async function homework(){if(homeBusy||!homeFam()||!navigator.onLine)return 0;homeBusy=true;let news=0;let asked=false;const s0=sent;try{const{errands}=await api('home/list'),mine=new Map((await api('recipes')).map(r=>[r.id,r])),here=id=>mine.get(id)||fam.recipes.find(r=>r.id===id);HOMEWAIT=new Set(errands.filter(e=>e.state==='new'||e.state==='out').map(e=>e.id));
@@ -27,12 +27,6 @@ async function homework(){if(homeBusy||!homeFam()||!navigator.onLine)return 0;ho
 async function watchHome(){const me=++watching;for(let n=0;n<50&&me===watching;n++){await new Promise(k=>setTimeout(k,n<10?1500:3000));if(document.hidden)continue;if(!await homework()&&n>1)return}}
 const homeSaid=id=>{const h=homed()[id];return HOMEWAIT.has(id)?'<span class="tag">Getting the recipe…</span>':typeof h==='string'?`<span class="tag">Only the link so far</span><small>${esc(h)}</small>`:'<span class="tag">Only the link so far</span>'};
 {setTimeout(()=>homework().then(n=>n&&watchHome()),2500);addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(()=>homework().then(n=>n&&watchHome()),800)})}
-
-/* the owner of a family adds a computer that is always on */
-const homeDialog=guard(async f=>{const{helpers}=await famDo(f,'helpers'),D=dialog(`<h2>Read posts at home</h2><p>Instagram and a few other apps do not show their posts to a server, but they do show them to a home. A computer at home that is always on can open them for ${esc(f.name)}. Then you share a link, and the recipe fills itself in.</p>
-  ${helpers.map(h=>`<div class="where"><div><b>${esc(h.name)}</b><div class="hint">${Date.now()-Date.parse(h.seen)<9e5?'On and waiting for links':'Last heard from '+esc(when(h.seen))}</div></div><button class="red" data-off="${esc(h.id)}">Remove</button></div>`).join('')}<div class="cdb"><p><b>${helpers.length?'Add another computer':'Set one up'}</b></p><p class="hint">For a Linux computer. It is meant for a family’s own few links a day. The app that made a post can have rules against reading it this way.</p><button class="${helpers.length?'':'go '}big" id="hg1">Show me how</button></div>${foot('<button id="px">Close</button>')}`);
-  $('#px').onclick=()=>D.close();$$('[data-off]',D).forEach(b=>b.onclick=tried(async()=>{await famDo(f,'helperoff',{who:b.dataset.off});b.closest('.where').remove()}));
-  $('#hg1').onclick=tried(async()=>{const v=await famDo(f,'helperadd'),cmd=`curl -fsSLo recipebox-helper.py ${v.host}/app/recipebox-helper.py && python3 recipebox-helper.py install ${v.host} ${v.code}`;$('.cdb',D).innerHTML=`<ol class="stp"><li>Open a terminal on that computer.</li><li>Paste this line and press Enter. It says Done when it works.</li></ol><textarea id="hc1" readonly rows="5" aria-label="The line to paste" style="font-family:monospace;font-size:16px">${esc(cmd)}</textarea><div class="row"><button class="go" id="hc2">Copy it</button></div><p class="hint">You have an hour to paste it, and it works once. After that the program stays on for good and starts by itself with the computer. It opens no ports, and only opens links to posts. To take it off again: <b>python3 recipebox-helper.py remove</b></p>`;$('#hc2').onclick=e=>copyFrom($('#hc1'),e.target)})});
 
 /* Share, then Recipe Box: nothing has to be opened */
 const shareDialog=guard(async()=>{const f=homeFam(),{key}=await famDo(f,'sharekey'),at=`${location.origin}/v2/share?k=${key}`,s=SHORTCUT.share,D=dialog(`<h2>Save from the Share button</h2><p>Then you press <b>Share</b> on any post, choose <b>Save to Recipe Box</b>, and that is all. The recipe is waiting when you open this app.</p>

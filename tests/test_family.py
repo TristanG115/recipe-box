@@ -6,6 +6,7 @@ HERE = os.path.join(os.path.dirname(__file__), '..', 'family-server')
 WR = os.environ.get('WRANGLER') or os.path.join(HERE, 'node_modules', '.bin', 'wrangler')
 pytestmark = pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 CODE = 'test-start-code-1234567890'; PHONE = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+HELPER = 'a-made-up-key-for-the-helper-1234567890'
 
 heard = []                                                 # what other websites were sent
 class Outside(BaseHTTPRequestHandler):
@@ -26,7 +27,7 @@ FILES = {}                                                 # where each test ser
 def host(tmp_path_factory):
     d = tmp_path_factory.mktemp('server'); shutil.copytree(os.path.join(HERE, 'src'), d / 'src'); shutil.copytree(os.path.join(HERE, 'public'), d / 'public'); shutil.copy(os.path.join(HERE, 'wrangler.jsonc'), d)
     web = HTTPServer(('127.0.0.1', 0), Outside); threading.Thread(target=web.serve_forever, daemon=True).start(); OUT = f'127.0.0.1:{web.server_port}'
-    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nFEEDBACK_WEBHOOK="http://{OUT}/hook"\nRESEND_KEY="k"\nCOUNT_ALL="1"\nFEEDBACK_EMAIL="owner@example.com"\nTEST_MAIL="http://{OUT}/mail"\nTEST_AI="http://{OUT}/ai"\n')
+    (d / '.dev.vars').write_text(f'START_CODE="{CODE}"\nHELPER_KEY="{HELPER}"\nADMIN_TOTP="{PHONE}"\nTEST_HOSTS="{OUT}"\nFEEDBACK_WEBHOOK="http://{OUT}/hook"\nRESEND_KEY="k"\nCOUNT_ALL="1"\nFEEDBACK_EMAIL="owner@example.com"\nTEST_MAIL="http://{OUT}/mail"\nTEST_AI="http://{OUT}/ai"\n')
     s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
     p = subprocess.Popen([os.path.abspath(WR), 'dev', '--port', str(port), '--ip', '127.0.0.1', '--local'], cwd=d, stdout=open(d / 'log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false'}, start_new_session=True)
     for _ in range(60):

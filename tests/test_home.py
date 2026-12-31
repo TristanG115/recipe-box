@@ -1,7 +1,7 @@
 """A post that only opens from a home: the phone sends the link, a helper at home reads it, and the recipe fills itself in."""
 import html, json, os, subprocess, sys, threading, time, urllib.request, urllib.error, pytest, family as Y
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from test_family import host, two, invite, PC, WR, FILES
+from test_family import HELPER as KEY, host, two, invite, PC, WR, FILES
 from test_web import browser, iphone, until, ROOT
 pytestmark = pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 HELPER = os.path.join(ROOT, 'family-server', 'home', 'recipebox-helper.py')
@@ -34,8 +34,9 @@ class App(BaseHTTPRequestHandler):
 @pytest.fixture
 def helper(two, host, tmp_path):
     w = HTTPServer(('127.0.0.1', 0), App); threading.Thread(target=w.serve_forever, daemon=True).start(); App.asked.clear(); fa = two[2]; P = []
-    def start(code=None):
-        P.append(subprocess.Popen([sys.executable, HELPER, 'run', *([host, code] if code else [])], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, 'STATE_DIRECTORY': str(tmp_path / 'state'), 'RECIPEBOX_TEST_APP': f'127.0.0.1:{w.server_port}'})); return P[-1]
+    def start(key=KEY):
+        d = tmp_path / 'state'; d.mkdir(exist_ok=True); (d / 'settings.json').write_text(json.dumps({'host': host, 'key': key}))
+        P.append(subprocess.Popen([sys.executable, HELPER, 'run'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, 'STATE_DIRECTORY': str(d), 'RECIPEBOX_TEST_APP': f'127.0.0.1:{w.server_port}'})); return P[-1]
     yield start
     for p in P: p.kill()
     w.shutdown()
@@ -47,14 +48,16 @@ def ready(fa):
 
 def test_the_recipe_fills_itself_in(iphone, two, host, helper):
     a, b, fa, fb = two; g = iphone; url = 'https://www.instagram.com/reel/DTA203ZEcq4/?igsh=abc'
-    helper(fa.ask('/v2/helpers', {})['code']); ready(fa); g.evaluate('syncNow().then(()=>home())'); until(g, "homeAwake()")
+    assert not fa.ask('/v2/me')['home']
+    with pytest.raises(ValueError): fa.ask('/v2/home', {'url': url})                                           # no helper yet
+    helper(); ready(fa); g.evaluate('syncNow().then(()=>home())'); until(g, "homeAwake()")
     g.evaluate('u=>navigator.clipboard.writeText(u)', url); g.click('#add'); g.click('[data-way=copied]'); g.wait_for_selector('.r:has-text("Recipe from Instagram")')
     g.wait_for_selector('.r:has-text("Banana Bread")', timeout=25000); assert not g.locator('.r:has-text("Recipe from Instagram")').count()
     g.click('.r:has-text("Banana Bread") .n'); t = g.inner_text('.read'); assert '3 ripe bananas' in t and '1 1/2 cups' in t and 'Bake at 350' in t and 'likes' not in t and g.get_attribute('.src a', 'href').startswith('https://www.instagram.com/reel/DTA203ZEcq4')
     r = next(x for x in g.evaluate("Promise.all([webApi('recipes'),webApi('family')]).then(([a,b])=>[...a,...b.recipes])") if 'banana' in x['title'].lower()); assert r['wrote'] == 'Ann' and len(r['ingredients']) == 7 and len(r['steps']) == 3
     until(g, "webApi('home/list').then(x=>!x.errands.length)"); g.evaluate("webApi('family/sync')"); until(g, "webApi('family').then(f=>!f.busy&&!f.waiting)"); a.sync(); assert any('banana' in x['data']['title'].lower() for x in fa.box['recipes'].values())
     # a post that wants a login. The link stays, and it says why. Something on the own network is never opened.
-    for path, why in (('private1', 'sign in'), ('away22', 'could not be opened')):
+    for path, why in (('private1', 'signed in'), ('away22', 'could not be opened')):
         g.evaluate(f"sendHome('https://www.instagram.com/reel/{path}/')"); until(g, f"[...document.querySelectorAll('.r')].some(e=>e.innerText.includes('Only the link')&&e.innerText.includes('{why}'))", 150)
     # looked at just before the link of a second post was written down: that is not a recipe someone deleted
     g.evaluate("window.api0=api;api=async(p,q)=>{if(p==='save')await new Promise(k=>setTimeout(k,4000));return api0(p,q)};window.gone=[];window.api1=api;api=(p,q)=>{if(p==='home/clear')gone.push(q.id);return api1(p,q)};window.job=sendHome('https://www.instagram.com/reel/second9/');0")
@@ -64,10 +67,9 @@ def test_the_recipe_fills_itself_in(iphone, two, host, helper):
 
 def test_the_share_button_and_who_may_do_what(iphone, two, host, helper):
     a, b, fa, fb = two; g = iphone; call = lambda k, link: json.load(urllib.request.urlopen(urllib.request.Request(f'{host}/v2/share?k={k}', json.dumps({'link': link}).encode(), {'Content-Type': 'application/json'})))
-    with pytest.raises(ValueError): fb.ask('/v2/helpers', {})                                                   # only an owner adds a computer
+    with pytest.raises(ValueError): fa.ask('/v2/helpers', {})                                                   # nobody sets one up from the app
     k = fa.ask('/v2/share/new', {})['key']
-    with pytest.raises(urllib.error.HTTPError): call(k, 'https://www.instagram.com/reel/x1/')                    # nobody is home
-    p = helper(fa.ask('/v2/helpers', {})['code']); ready(fa); g.evaluate('syncNow()')
+    p = helper(); ready(fa); g.evaluate('syncNow()')
     for bad in ('http://192.168.1.1/', 'https://example.com/', 'https://instagram.com.evil.example/', 'https://user@www.instagram.com/x', 'file:///etc/passwd'):
         with pytest.raises(urllib.error.HTTPError): call(k, bad)
     with pytest.raises(urllib.error.HTTPError): call('wrong-key-that-is-long-enough', 'https://www.instagram.com/reel/x1/')
@@ -80,23 +82,27 @@ def test_the_share_button_and_who_may_do_what(iphone, two, host, helper):
     with pytest.raises(ValueError): fb.ask('/v2/home/' + fa.ask('/v2/home')['errands'][0]['id'])
     g.evaluate('home()'); g.evaluate('homework()'); g.wait_for_selector('.r:has-text("Banana Bread")', timeout=15000)     # it is there when the app opens
     # deleted before it was ready: it does not come back
-    # a removed helper stops by itself
-    H = fa.ask('/v2/helpers')['helpers']; assert len(H) == 1; fa.ask('/v2/helpers', {'remove': H[0]['id']}); assert not fa.ask('/v2/me')['home']; assert p.wait(40) and 'removed' in p.stdout.read()
 
-def test_the_helper_keeps_its_key_to_itself(two, host, helper, tmp_path):
-    fa = two[2]; c = fa.ask('/v2/helpers', {})['code']; p = helper(c); ready(fa); f = tmp_path / 'state' / 'settings.json'; key = json.loads(f.read_text())['key']
-    if os.name != 'nt': assert f.stat().st_mode & 0o077 == 0
-    with pytest.raises(ValueError): Y.call(host, '/v2/recipes?after=0', key=key)
-    with pytest.raises(ValueError): Y.call(host, '/v2/helper/join', {'code': c, 'name': 'x'})
-    p.kill(); p.wait(); helper(); time.sleep(2); fa.ask('/v2/home', {'url': 'https://www.instagram.com/reel/again1/'})       # and it goes on after a restart
-    for _ in range(60):
-        if fa.ask('/v2/home')['errands'][0]['state'] == 'done': return
-        time.sleep(.3)
-    pytest.fail('it did not go on')
+def test_only_the_key_of_the_server_makes_a_helper(two, host, helper, tmp_path):
+    fa, fb = two[2:]
+    for k in ('', 'wrong' * 10, fa.env.conf(fa.id)['key']):
+        for p in ('next', 'done', 'join'):
+            with pytest.raises(ValueError): Y.call(host, '/v2/helper/' + p, {'id': 'x'}, key=k)
+    for p in ('/v2/recipes?after=0', '/v2/me', '/v2/home', '/v2/people'):                                       # and that key opens nothing else
+        with pytest.raises(ValueError): Y.call(host, p, key=KEY)
+    bad = helper('not-the-key-of-this-server-at-all'); time.sleep(2); assert bad.poll() is None; bad.kill(); assert 'Add HELPER_KEY' in bad.stdout.read()
+    helper(); ready(fb)                                                                                        # everyone has it
+    fa.ask('/v2/home', {'url': 'https://www.instagram.com/reel/again1/'}); fb.ask('/v2/home', {'url': 'https://www.instagram.com/reel/again2/'})
+    for f, n in ((fa, 'again1'), (fb, 'again2')):
+        for _ in range(60):
+            e = [x for x in f.ask('/v2/home')['errands'] if n in x['url']]; assert len(e) == 1 and 'again' + ('2' if n[-1] == '1' else '1') not in json.dumps(f.ask('/v2/home'))
+            if e[0]['state'] == 'done': break
+            time.sleep(.3)
+        else: pytest.fail('it was not read')
 
 def test_a_computer_hands_over_what_it_cannot_read(browser, iphone, two, host, helper, tmp_path):
     """The computer tries first. When that fails, the link is kept, and the helper at home fills it in. Once, also with a phone of the same person open."""
-    a, b, fa, fb = two; helper(fa.ask('/v2/helpers', {})['code']); ready(fa); at = 'http://127.0.0.1:8794'
+    a, b, fa, fb = two; helper(); ready(fa); at = 'http://127.0.0.1:8794'
     p = subprocess.Popen([sys.executable, os.path.join(ROOT, 'app', 'app.py')], env={**os.environ, 'RECIPEBOX_DATA': str(tmp_path / 'desk'), 'RECIPEBOX_NOWINDOW': '1', 'RECIPEBOX_PORT': '8794', 'RECIPEBOX_UPDATE_API': 'http://127.0.0.1:9/', 'RECIPEBOX_FOOD_API': 'http://127.0.0.1:9/', 'RECIPEBOX_CLOUDS': str(tmp_path)})
     try:
         call = lambda x, q={}: json.load(urllib.request.urlopen(urllib.request.Request(f'{at}/api/{x}', json.dumps(q).encode(), {'Content-Type': 'application/json'})))

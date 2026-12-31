@@ -207,29 +207,27 @@ const noteProblem = b => !clean(b?.text, 4000) ? 'Type a few words first.' : b.i
 // ---- posts that only open from a home ----
 const HOMES = /^(?:[a-z0-9-]+\.)*(?:instagram\.com|threads\.net|threads\.com|facebook\.com|fb\.watch|tiktok\.com|pinterest\.com|pin\.it|youtube\.com|youtu\.be|lemon8-app\.com)$/i;
 const postLink = (s, env) => { for (const m of String(s || '').slice(0, 5000).match(/https?:\/\/[^\s<>"]+/g) || []) { try { const u = new URL(m); if (env.TEST_HOSTS && env.TEST_HOSTS.split(',').includes(u.host)) return u.href; if (u.protocol === 'https:' && !u.port && !u.username && HOMES.test(u.hostname)) return u.href.slice(0, 1500); } catch {} } return ''; };
-const homeOf = async (db, family) => (await db.prepare('SELECT MAX(seen) AS seen FROM helpers WHERE family = ?1').bind(family).first())?.seen || '';
+// One helper for the whole server, set up by the person who runs it and by nobody else: HELPER_KEY is a secret of the server.
+// Quiet for a day, and it counts as not there, so nobody waits for something that does not come.
+const homeOf = async (db, env) => { if (!env.HELPER_KEY) return ''; const s = (await db.prepare("SELECT seen FROM helpers WHERE id = 'server'").first())?.seen || ''; return s > inDays(-1) ? s : ''; };
 async function errand(db, env, family, member, link) {
   const url = postLink(link, env); if (!url) return fail(400, 'That is not a link to a post on Instagram, TikTok, Pinterest, Facebook, Threads or YouTube.');
-  if (!await homeOf(db, family)) return fail(409, 'No computer at home is set up for this family yet.', { none: true });
+  if (!await homeOf(db, env)) return fail(409, 'This server cannot open posts from there right now.', { none: true });
   const same = await db.prepare("SELECT id FROM errands WHERE member = ?1 AND url = ?2 AND state IN ('new', 'out', 'done')").bind(member, url).first(); if (same) return json({ id: same.id });
-  if (!await perDay(db, 'home:' + member, 40) || !await perDay(db, 'home:' + family, 120)) return fail(429, 'That is a lot of posts for one day. Try again tomorrow.');
+  if (!await perDay(db, 'home:' + member, 40) || !await perDay(db, 'home:' + family, 120) || !await perDay(db, 'home:all', 1000)) return fail(429, 'That is a lot of posts for one day. Try again tomorrow.');
   const id = newId(); await db.batch([db.prepare('DELETE FROM errands WHERE at <= ?1').bind(inDays(-4)), db.prepare("INSERT INTO errands (id, family, member, url, at, state) VALUES (?1, ?2, ?3, ?4, ?5, 'new')").bind(id, family, member, url, now())]); return json({ id });
 }
 // it waits here for up to 25 seconds, so a link is picked up at once without asking the server all day
 async function forHelper(req, env, db, p, b) {
-  const t = now(); if (p === '/v2/helper/join') {
-    const fp = await print(clean(b.code, 200)), i = await db.prepare("SELECT i.family, f.name FROM invites i JOIN families f ON f.id = i.family WHERE i.code = ?1 AND i.kind = 'helper' AND i.used IS NULL AND i.until > ?2").bind(fp, t).first();
-    if (!i || !(await db.prepare('UPDATE invites SET used = ?2 WHERE code = ?1 AND used IS NULL').bind(fp, t).run()).meta.changes) return fail(403, 'That code has been used or has run out. Get a new one in Recipe Box.');
-    const key = secret(32); await db.prepare('INSERT INTO helpers (id, family, key, name, at, seen) VALUES (?1, ?2, ?3, ?4, ?5, ?5)').bind(newId(), i.family, await print(key), clean(b.name, 40) || 'Home computer', t).run(); await note(db, i.family, clean(b.name, 40) || 'A home computer', 'now opens posts for the family'); return json({ key, family: i.name });
-  }
-  const h = await db.prepare('SELECT * FROM helpers WHERE key = ?1').bind(await print((req.headers.get('Authorization') || '').replace(/^Bearer /, ''))).first(); if (!h) return fail(401, 'This helper is not set up any more.');
+  const t = now(), key = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
+  if (String(env.HELPER_KEY || '').length < 24 || await print(key) !== await print(env.HELPER_KEY.trim())) return fail(401, 'This server does not know that key.');
   if (p === '/v2/helper/next') {
-    await db.prepare('UPDATE helpers SET seen = ?2 WHERE id = ?1').bind(h.id, t).run();
+    await db.prepare("INSERT INTO helpers (id, family, key, name, at, seen) VALUES ('server', '', 'server', 'server', ?1, ?1) ON CONFLICT (id) DO UPDATE SET seen = ?1").bind(t).run();
     for (let n = 0; n < 11; n++) {
-      if (n && (await db.prepare('SELECT seen FROM helpers WHERE id = ?1').bind(h.id).first())?.seen !== t) return json({});      // it asked again in the meantime, so nobody is listening here any more
+      if (n && (await db.prepare("SELECT seen FROM helpers WHERE id = 'server'").first())?.seen !== t) return json({});      // it asked again in the meantime, so nobody is listening here any more
       if (b.resting !== true) {
-        const old = new Date(Date.now() - 12e4).toISOString(), e = await db.prepare("SELECT id, url, state, taken FROM errands WHERE family = ?1 AND (state = 'new' OR state = 'out' AND taken <= ?2) ORDER BY at LIMIT 1").bind(h.family, old).first();
-        if (e && (await db.prepare("UPDATE errands SET state = CASE WHEN tries >= 3 THEN 'no' ELSE 'out' END, taken = ?2, tries = tries + 1, why = 'Your home computer did not finish.' WHERE id = ?1 AND state = ?3 AND taken = ?4").bind(e.id, now(), e.state, e.taken).run()).meta.changes) return json({ id: e.id, url: e.url });
+        const old = new Date(Date.now() - 12e4).toISOString(), e = await db.prepare("SELECT id, url, state, taken FROM errands WHERE state = 'new' OR state = 'out' AND taken <= ?1 ORDER BY at LIMIT 1").bind(old).first();
+        if (e && (await db.prepare("UPDATE errands SET state = CASE WHEN tries >= 3 THEN 'no' ELSE 'out' END, taken = ?2, tries = tries + 1, why = 'The post could not be read this time.' WHERE id = ?1 AND state = ?3 AND taken = ?4").bind(e.id, now(), e.state, e.taken).run()).meta.changes) return json({ id: e.id, url: e.url });
       }
       await new Promise(k => setTimeout(k, 2300));
     }
@@ -237,7 +235,7 @@ async function forHelper(req, env, db, p, b) {
   }
   if (p === '/v2/helper/done') {
     const page = typeof b.page === 'string' && b.page.length < 1_500_000 && /^[A-Za-z0-9+/=]+$/.test(b.page) ? b.page : '', final = postLink(b.url, env);
-    await db.prepare("UPDATE errands SET state = ?3, page = ?4, final = ?5, why = ?6 WHERE id = ?1 AND family = ?2 AND state = 'out'").bind(clean(b.id, 40), h.family, page ? 'done' : 'no', page, final, clean(b.why, 200)).run(); return json({});
+    await db.prepare("UPDATE errands SET state = ?2, page = ?3, final = ?4, why = ?5 WHERE id = ?1 AND state = 'out'").bind(clean(b.id, 40), page ? 'done' : 'no', page, final, clean(b.why, 200)).run(); return json({});
   }
   return fail(404, 'Not found');
 }
@@ -303,7 +301,7 @@ async function handle(req, env) {
     const r = await getPage(env, clean(b.url, 2000)); return r.res || fail(r.status, r.error, { blocked: r.blocked });
   }
   // short codes could be guessed at, so each address gets few tries, and everyone together not many more. With 650 billion codes, that finds nothing.
-  if (post && ['/v2/look', '/v2/helper/join', '/v2/join', '/v2/start', '/v2/link', '/v2/asks/new'].includes(p) && b.code != null && String(b.code).length < 12) {
+  if (post && ['/v2/look', '/v2/join', '/v2/start', '/v2/link', '/v2/asks/new'].includes(p) && b.code != null && String(b.code).length < 12) {
     b.code = String(b.code).toUpperCase().replace(/[^0-9A-Z]/g, '');
     if (!await perDay(db, 'code:' + await from(), 60) || !await perDay(db, 'code:all', 4000)) return fail(429, 'Too many codes were tried today. Use the link instead, or try again tomorrow.');
   }
@@ -397,18 +395,12 @@ async function handle(req, env) {
     await db.prepare("INSERT INTO invites (code, kind, family, role, by, note, at, until) VALUES (?1, 'device', ?2, 'member', ?3, ?4, ?5, ?6)").bind(await print(code), F, me.name, me.id, now(), until).run(); return json({ code, until });
   }
   if (post && p === '/v2/devices/remove') { await db.prepare('DELETE FROM devices WHERE member = ?1 AND grp = ?2').bind(me.id, clean(b.group, 40)).run(); return json({}); }
-  // links to posts, for a computer at home
+  // links to posts, for the helper of this server
   if (post && p === '/v2/home') return errand(db, env, F, me.id, b.url);
   if (get && p === '/v2/home') return json({ errands: (await db.prepare('SELECT id, url, at, state, why FROM errands WHERE member = ?1 ORDER BY at LIMIT 100').bind(me.id).all()).results });
   if (get && p.startsWith('/v2/home/')) { const e = await db.prepare("SELECT url, final, page FROM errands WHERE id = ?1 AND member = ?2 AND state = 'done'").bind(p.slice(9), me.id).first(); return e ? json(e) : fail(404, 'Not found'); }
   if (post && p === '/v2/home/clear') { const r = await db.prepare("DELETE FROM errands WHERE id = ?1 AND member = ?2").bind(clean(b.id, 40), me.id).run(); return json({ cleared: r.meta.changes }); }
   if (post && p === '/v2/share/new') { const k = secret(24); await db.batch([db.prepare('DELETE FROM sharers WHERE member = ?1 AND at <= (SELECT at FROM sharers WHERE member = ?1 ORDER BY at DESC LIMIT 1 OFFSET 4)').bind(me.id), db.prepare('INSERT INTO sharers (key, family, member, at) VALUES (?1, ?2, ?3, ?4)').bind(await print(k), F, me.id, now())]); return json({ key: k }); }
-  if (p === '/v2/helpers' && (get || post)) {
-    if (!owner) return fail(403, 'Only an owner can do that.');
-    if (get) return json({ helpers: (await db.prepare('SELECT id, name, at, seen FROM helpers WHERE family = ?1 ORDER BY at').bind(F).all()).results });
-    if (b.remove) { await db.prepare('DELETE FROM helpers WHERE id = ?1 AND family = ?2').bind(clean(b.remove, 40), F).run(); return json({}); }
-    const code = short(), until = new Date(Date.now() + 36e5).toISOString(); await db.prepare("INSERT INTO invites (code, kind, family, role, by, note, at, until) VALUES (?1, 'helper', ?2, 'member', ?3, '', ?4, ?5)").bind(await print(code), F, me.name, now(), until).run(); return json({ code, until });
-  }
   if (p.startsWith('/v2/admin/')) return admin(req, env, db, me, p, b);
   const top = await creatorOf(db, F), creator = top === me.id, paused = !!await db.prepare('SELECT 1 FROM paused WHERE family = ?1').bind(F).first();
   if (post && p === '/v2/asks/answer') {
@@ -427,7 +419,7 @@ async function handle(req, env) {
     await finishClosing(db); const c = await db.prepare('SELECT until FROM closing WHERE family = ?1').bind(F).first();
     const all = (await db.prepare('SELECT COALESCE(p.person, m.id) AS id, m.name FROM members m LEFT JOIN persons p ON p.member = m.id WHERE m.family = ?1 ORDER BY m.gone IS NULL, m.at').bind(F).all()).results;
     const asks = (await db.prepare("SELECT id, name, at FROM asks WHERE member = ?1 AND answer = '' AND until > ?2").bind(me.id, now()).all()).results;
-    return json({ person: await personOf(db, me.id), people: Object.fromEntries(all.map(x => [x.id, x.name])), asks, family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, boss: !!(me.admin || me.boss), creator, server: SERVER, version: VERSION, mail: canMail(env), lock: !!(me.admin || me.boss) && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) || await makerAt(env) ? 2 : 0, ai: canAI(env), home: await homeOf(db, F) });
+    return json({ person: await personOf(db, me.id), people: Object.fromEntries(all.map(x => [x.id, x.name])), asks, family: { id: F, name: me.family_name }, me: me.name, role: me.role, admin: !!me.admin, boss: !!(me.admin || me.boss), creator, server: SERVER, version: VERSION, mail: canMail(env), lock: !!(me.admin || me.boss) && adminReady(env), closing: c?.until || '', paused, timers: !!env.TIMERS, feedback: canNote(env) || await makerAt(env) ? 2 : 0, ai: canAI(env), home: await homeOf(db, env) });
   }
   // a few things are limited to so many a day for each person, so a stolen key could not be used to bother anyone else
   const spare = async (what, max) => { const id = `${what}:${me.id}${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
