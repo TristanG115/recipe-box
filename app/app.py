@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, 'lib')]
 import rparser as P, scan as S, apart
 
-import webimport as W, again as K, updater as U, feedback as F, family as Y, calories as C, folderhost as G, alarm as A, store
+import webimport as W, again as K, updater as U, feedback as F, family as Y, calories as C, folderhost as G, alarm as A, store, window as D
 from version import VERSION
 
 PORT = int(os.environ.get('RECIPEBOX_PORT', 8737))
@@ -857,7 +857,9 @@ def api(path, q):
         if q.get('back'):                                  # stay there: neither this version nor the older one should update by itself
             got = U.install(q['back']); option(updates='stay', autoUpdate=False, seen=q['back'], ran=q['back']); return got          # and when it moves on again, a new copy is made first
         option(tried=U.state['version'])                   # if it does not work, do not try again on every start
-        return U.install()
+        got = U.install()
+        if D.opened: option(reopen=True)
+        return got
     if path == 'update/older': return [{'version': x['version'], 'date': x['date']} for x in U.older()]
     if path in ('post/read', 'post/listen', 'post/see'):
         do = by_family('ai', '/v2/' + path[5:])
@@ -875,6 +877,11 @@ def api(path, q):
     if path == 'hand':                                    # what the Save button took in the browser is opened in the app's own window
         if os.environ.get('RECIPEBOX_NOWINDOW') or not own(): return {'here': True}
         handed[:] = [q['o']]; window('#taken'); return {'here': False}
+    if path == 'window':                                  # someone started Recipe Box while it was running
+        at = str(q.get('at') or ''); window(at if at.startswith('#invite=https://') else ''); return {}
+    if path == 'moved':                                   # the window that Edge drew for an older version makes way for the one of this version
+        if os.environ.get('RECIPEBOX_NOWINDOW') or not own() or not D.can(): return {'moved': False}
+        at = str(q.get('at') or ''); window(at if at.startswith('#invite=https://') else ''); threading.Thread(target=D.close_other, args=(str(q['title']),), daemon=True).start(); return {'moved': True}
     if path == 'handed': return {'o': handed.pop() if handed else None}
     if path == 'link/missed':
         if option().get('missed', True): threading.Thread(target=F.missed, args=(q,), daemon=True).start()
@@ -1062,7 +1069,21 @@ def show_page(url, own=False):
     webbrowser.open(url); return ['webbrowser', url]
 def own(): return option().get('opens') != 'usual'         # a window of its own, like any other program, unless someone chose their browser
 def window(at=''):
-    if not os.environ.get('RECIPEBOX_NOWINDOW'): show_page(f'http://127.0.0.1:{PORT}/' + (at or invited()), own())
+    if os.environ.get('RECIPEBOX_NOWINDOW'): return
+    at = at or invited(); url = f'http://127.0.0.1:{PORT}/' + at
+    if not own() or not D.show(url, lambda: show_page(url, True), bool(at)): show_page(url, own())
+def stuck():
+    """Something has our address but gives no answer, so it is a Recipe Box that hangs."""
+    import socket
+    try: socket.create_connection(('127.0.0.1', PORT), 3).close(); return True
+    except OSError: return False
+def ask_window():
+    """Recipe Box is running already. That one shows its window, so there are never two of the same."""
+    if os.environ.get('RECIPEBOX_NOWINDOW'): return
+    try:
+        if sys.platform == 'win32': import ctypes; ctypes.windll.user32.AllowSetForegroundWindow(-1)      # Windows only lets the program that was just started say who may come to the front
+        urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{PORT}/api/window', json.dumps({'at': invited()}).encode(), {'Content-Type': 'application/json'}), timeout=5).read()
+    except OSError: window(); D.stay()                     # an older one, or it is busy
 handed = []
 
 def start():
@@ -1088,15 +1109,18 @@ class Server(ThreadingHTTPServer): request_queue_size = 128   # a page asks for 
 def main():
     global idle
     try:
-        if urllib.request.urlopen(f'http://127.0.0.1:{PORT}/hello', timeout=2).read().startswith(b'recipe-box'): return window()
-    except OSError: pass
+        if urllib.request.urlopen(f'http://127.0.0.1:{PORT}/hello', timeout=2).read().startswith(b'recipe-box'): return ask_window()
+    except OSError as e:
+        if (isinstance(e, TimeoutError) or isinstance(getattr(e, 'reason', None), TimeoutError)) and stuck(): D.slow = 5; window(); return D.stay()      # its window says so, and can start it again
     start()
     srv = Server(('127.0.0.1', PORT), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     threading.Thread(target=lambda: lost or send_notes(), daemon=True).start()
     threading.Thread(target=lambda: lost or tuck_older(), daemon=True).start()
-    if '--updated' not in sys.argv: window()                # after an update the open window reconnects by itself
-    while idle < 20 or (job and job.running) or Y.state['busy']: time.sleep(30); idle += 1   # quits about 10 minutes after the window closes
+    again = option().get('reopen') if not lost else False
+    if again: option(reopen=False)
+    if '--updated' not in sys.argv or again: window()       # the window goes away during an update. One drawn by the browser stays, and reconnects by itself
+    while idle < 20 or D.opened or (job and job.running) or Y.state['busy']: time.sleep(30); idle += 1   # quits about 10 minutes after the window closes
 
 if __name__ == '__main__':
     import multiprocessing; multiprocessing.freeze_support()      # a helper of a big search starts here too, and never gets past this line
