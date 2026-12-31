@@ -14,13 +14,7 @@ subprocess.run(['reg', 'add', r'HKLM\SOFTWARE\Policies\Microsoft\Edge', '/v', 'H
 subprocess.run(['taskkill', '/f', '/im', 'msedge.exe'], capture_output=True); shutil.rmtree(os.path.dirname(APP), ignore_errors=True)
 subprocess.Popen([old, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], env=quiet).wait(180); V.until(V.answers, 60, 'the old one'); was = V.answers()
 r = V.api('save', {'title': 'Keep me', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'rice'}], 'steps': ['Boil.']}); V.api('settings', {'toured': True, 'onPhone': 'no', 'seen': '99.0.0'}); V.kill()
-def edge():
-    P, out = V.pids('msedge.exe') | V.pids('chrome.exe'), []
-    def one(h, _):
-        i = V.wintypes.DWORD(); V.u32.GetWindowThreadProcessId(h, V.ctypes.byref(i))
-        if i.value in P and V.u32.IsWindowVisible(h) and V.text(h): out.append(V.text(h))
-        return True
-    V.u32.EnumWindows(V.EACH(one), 0); return out
+edge = lambda: [x for _, x in V.windows('msedge.exe', 'chrome.exe')]
 subprocess.Popen([exe], env={**seen, 'RECIPEBOX_UPDATE_API': f'http://127.0.0.1:{h.server_port}/latest'}); V.until(edge, 60, 'the old window'); print(was, 'is open:', edge(), 'own windows:', V.windows())
 for _ in range(180):                                       # it finds the update, installs it and starts again
     a = V.answers()

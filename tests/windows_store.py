@@ -14,7 +14,7 @@ t = os.path.abspath('dist/test.msix'); shutil.copy('dist/RecipeBoxStore.msix', t
 mark = ps(f"$c=New-SelfSignedCertificate -Type Custom -Subject '{pub}' -KeyUsage DigitalSignature -CertStoreLocation Cert:\\CurrentUser\\My -TextExtension @('2.5.29.37={{text}}1.3.6.1.5.5.7.3.3','2.5.29.19={{text}}');Export-Certificate -Cert $c -FilePath dist\\t.cer|Out-Null;Import-Certificate -FilePath dist\\t.cer -CertStoreLocation Cert:\\LocalMachine\\TrustedPeople|Out-Null;$c.Thumbprint")
 subprocess.run([store.tool('signtool.exe'), 'sign', '/fd', 'SHA256', '/sha1', mark, t], check=True)
 fam = ps(f"Add-AppxPackage '{t}';(Get-AppxPackage '{store.ID['name']}').PackageFamilyName"); print('installed', fam)
-before = V.pids('msedge.exe') | V.pids('chrome.exe')
+before = V.browsers()
 ps(f"Start-Process 'shell:AppsFolder\\{fam}!RecipeBox'")
 for _ in range(60):
     try: urllib.request.urlopen(U + 'hello', timeout=2); break
