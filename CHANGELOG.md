@@ -2,6 +2,13 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 2.0.1 - 2026-12-31
+- Above your recipes, choose all of them, only your own, or one family. Your own recipes no longer get lost among everyone else's.
+- On a phone, the recipe list is shorter and easier to read. To see everything there again, turn on Full details in More, Screen. Opening a recipe always shows it all.
+- On a phone, the ingredients come sooner when you open a recipe, and Set a timer is always at the bottom while you cook.
+- On a phone, the settings are in short groups, and adding a recipe shows every choice at once.
+- On a phone, the buttons to move or remove a step are bigger.
+
 ## 2.0.0 - 2026-12-31
 - Recipe Box has a new look on the computer: your list of recipes stays on the left, with the ingredients and directions of the open recipe beside it.
 - You can change how it looks in Settings: recipes side by side or as picture cards, and the tabs along the top or down the left side.
