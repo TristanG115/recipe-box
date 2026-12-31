@@ -1,4 +1,4 @@
-<img src="docs/icon.png" width="72" alt="">
+![Recipe Box: your family's recipes, in one simple place](docs/banner.webp)
 
 # Recipe Box
 

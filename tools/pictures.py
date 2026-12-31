@@ -43,7 +43,7 @@ def keep(name, data, radius=20, wide=1600):
     rounded(i, radius).save(DOCS / (name + '.webp'), quality=88, method=6); print(name, i.size, os.path.getsize(DOCS / (name + '.webp')) // 1000, 'KB')
 
 # for the Microsoft Store: the screens in their order
-SHOTS = ['home', 'cook', 'print', 'cards', 'write', 'cookbook', 'find', 'families']
+SHOTS = ['home', 'cook', 'print', 'cards', 'write', 'cookbook', 'find', 'families']; HERO = 'Super hero art 3840 x 2160'
 T = pathlib.Path(tempfile.mkdtemp()); S = T / 'server'; S.mkdir()
 for x in ('src', 'public'): shutil.copytree(R / 'family-server' / x, S / x)
 shutil.copy(R / 'family-server/wrangler.jsonc', S); (S / '.dev.vars').write_text(f'START_CODE="{CODE}"\n')
@@ -86,6 +86,19 @@ try:
         home(); g.click('[data-go=fam]'); g.wait_for_timeout(4000); shot('families')
         home(); g.click('#add'); g.click('[data-way=find]'); g.click('#st'); g.wait_for_selector('.fr'); g.wait_for_timeout(1500); shot('find')
         home(); g.click('[data-go=book]'); g.click('#bn1'); g.wait_for_timeout(600); g.click('#kv'); g.wait_for_selector('.kpages .holder'); g.evaluate("document.querySelectorAll('.kpages .holder')[4].scrollIntoView()"); g.wait_for_timeout(1500); shot('cookbook')      # two pages with photos
+        # the banners
+        F = {n: 'data:image/jpeg;base64,' + base64.b64encode((DOCS / 'photos' / (n + '.jpg')).read_bytes()).decode() for n in ('pie', 'cake', 'cookies', 'pancakes', 'lemon', 'pasta', 'soup')}
+        SEEN = ['95% 50%', '45% 50%', '62% 50%', '0% 50%', '72% 50%', '35% 60%', '50% 50%']
+        FAN = [('pie', -190, 330, -25), ('soup', 190, 330, 25), ('cake', -150, 395, -15), ('pasta', 150, 395, 15), ('lemon', -88, 465, -7), ('cookies', 88, 465, 7), ('pancakes', 0, 330, 0, 290)]
+        def art(name, w, h, scale=2, **o):
+            if STORE != (name == HERO) or not STORE and want and name not in want: return
+            home(); g.set_viewport_size({'width': w, 'height': h}); g.evaluate("Promise.all([...document.fonts].map(f=>f.load()))")
+            g.evaluate((R / 'tools/art.js').read_text(encoding='utf-8'), {'w': w, 'h': h, 'check': 45, 'at': SEEN, 'cards': [[F[c[0]], *c[1:]] for c in FAN], **o}); g.wait_for_timeout(500)
+            i = Image.open(io.BytesIO(g.locator('#art').screenshot())).convert('RGB')
+            if STORE: i.save(OUT / (name + '.png'), optimize=True); print(name, i.size)
+            else: keep(name, i, 24)
+        art('banner', 1280, 520, x=940, y=338, s=.64, title={'x': 80, 'y': 150, 'size': 128, 'sub': 'Your family\u2019s recipes, in one simple place.', 'align': 'left'}, doodles=[('whisk', 520, 92, 96, 20), ('strawberry', 100, 440, 84, -10), ('sprig', 215, 445, 80, 12), ('lemon', 330, 445, 80, -8)])
+        art(HERO, 1920, 1080, x=960, y=690, s=1.42, doodles=[('whisk', 190, 210, 190, -18), ('apple', 1720, 210, 170, 12), ('lemon', 170, 560, 160, -10), ('strawberry', 1760, 560, 165, 10), ('mitt', 215, 900, 200, -12), ('pot', 1715, 905, 210, 6)])
         if STORE: Image.open(R / 'app/web/icon-512.png').convert('RGB').resize((300, 300), Image.LANCZOS).save(OUT / 'Logo 300 x 300.png')
         if not want or 'styles' in want:
             home(); g.set_viewport_size({'width': 2600, 'height': 1000}); g.evaluate("Promise.all([...document.fonts].map(f=>f.load()))")
