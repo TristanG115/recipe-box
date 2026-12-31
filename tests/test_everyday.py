@@ -27,7 +27,7 @@ def g(ctx):
     p.close(); assert not errors, errors
 def show(g, title=None):
     g.goto(URL); g.wait_for_selector('#add')
-    if title: g.locator(f'.r:has-text("{title}") >> text=Open').first.click(); g.wait_for_selector('#ings')
+    if title: g.locator(f'.r:has-text("{title}") .n').first.click(); g.click('#re'); g.wait_for_selector('#ings')
 def saved(title): return next(r for r in api('recipes') if r['title'] == title)
 
 @pytest.mark.parametrize('style', ['classic', 'cookbook', 'card', 'large', 'gingham', 'hand', 'garden', 'stitch'])
@@ -57,31 +57,31 @@ def test_typing_on_in_one_window_never_warns(g):
     g.wait_for_function("document.querySelector('#saved').textContent==='Saved'"); assert 'somewhere else' not in g.inner_text('#toast')
 
 def test_bring_back_a_deleted_recipe(g):
-    id = api('save', CAKE)['id']; api('delete', {'id': id}); show(g); g.click('[data-go=help]'); g.click('#binb'); g.locator('#dlg .where:has-text("Layer Cake") >> text=Bring it back').first.click(); g.wait_for_selector('#toast >> text=Layer Cake'); assert saved('Layer Cake')['id'] == id
+    id = api('save', CAKE)['id']; api('delete', {'id': id}); show(g); g.click('[data-go=help]'); g.click('[data-sg=backups]'); g.click('#binb'); g.locator('#dlg .where:has-text("Layer Cake") >> text=Bring it back').first.click(); g.wait_for_selector('#toast >> text=Layer Cake'); assert saved('Layer Cake')['id'] == id
 
 def test_headings_are_not_ingredients(g):
     api('save', CAKE); show(g, 'Layer Cake'); u = g.locator('.uses').all_inner_texts(); assert g.locator('.ing .num').all_inner_texts()[:4] == ['', '1', '2', '']
     assert 'Cake' not in ' '.join(u) and u[0] == 'Uses flour1, milk2' and u[1] == 'Uses powdered sugar3, milk4'               # the milk in the frosting, not the milk in the cake
     assert g.inner_text('#miss') == 'Not mentioned in the directions: large onions, chopped' and 'can cherries' in u[2]
-    g.click('#tp'); assert g.evaluate("getComputedStyle(document.querySelector('.stage .il>div')).fontWeight") == '700'; g.click('#se'); g.wait_for_selector('#add')
-    g.locator('.r >> text=More').first.click(); g.click('#menu >> text=Follow along'); g.wait_for_selector('.cb'); assert g.locator('.cb [data-t^=i]').count() == 6 and g.inner_text('.cb').count('Frosting:') == 1
+    g.click('#tp'); assert g.evaluate("getComputedStyle(document.querySelector('.stage .il>div')).fontWeight") == '700'; g.click('#se'); g.wait_for_selector('#ls')
+    g.click('#rf'); g.wait_for_selector('.cb'); assert g.locator('.cb [data-t^=i]').count() == 6 and g.inner_text('.cb').count('Frosting:') == 1
 
 def test_items_can_be_read_on_a_laptop(g):
     api('save', CAKE); show(g, 'Layer Cake'); assert g.evaluate("[...document.querySelectorAll('.ing [data-c=item]')].filter(e=>e.scrollWidth>e.clientWidth).map(e=>e.value)") == []
     assert g.evaluate("(()=>{const s=document.querySelector('.ing[data-n=\"5\"] select'),c=document.createElement('canvas').getContext('2d');c.font=getComputedStyle(s).font;return s.clientWidth-c.measureText('tablespoon').width>28})()")
 
 def test_back_goes_to_the_list(g):
-    api('save', CAKE); show(g, 'Layer Cake'); g.fill('.title', 'Layer Cake Two'); g.go_back(); g.wait_for_selector('#add'); assert saved('Layer Cake Two')
-    g.click('[data-go=help]'); g.wait_for_selector('#sc'); g.go_back(); g.wait_for_selector('#add')
+    api('save', CAKE); show(g, 'Layer Cake'); g.fill('.title', 'Layer Cake Two'); g.go_back(); g.wait_for_selector('#ls'); assert saved('Layer Cake Two')
+    g.click('[data-go=help]'); g.wait_for_selector('#sc'); g.go_back(); g.wait_for_selector('#ls')
     g.click('#add'); g.wait_for_selector('#dlg[open]'); g.go_back(); g.wait_for_selector('#dlg:not([open])', state='attached'); assert g.locator('#add').count()
 
 def test_largest_text_fits(g):
     api('save', CAKE); api('settings', {'scale': 1.5}); show(g); inside = "s=>{const r=document.querySelector(s).getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1&&r.left>=0&&r.right<=innerWidth+1}"
-    g.click('#add'); assert g.evaluate(inside, '#dlg'); g.click('#an'); g.click('.fbk'); g.wait_for_selector('#ft2'); assert g.evaluate(inside, '#dlg'); g.click('#fc2')
+    g.click('#add'); assert g.evaluate(inside, '#dlg'); g.click('#an'); assert g.evaluate(inside, '.top #add') and g.evaluate(inside, '.top [data-go=help]'); g.click('[data-go=help]'); g.click('[data-sg=help]'); g.click('.fbk >> visible=true'); g.wait_for_selector('#ft2'); assert g.evaluate(inside, '#dlg'); g.click('#fc2')
     g.click('[data-go=book]'); g.click('#bn1'); g.wait_for_selector('#kp'); assert g.evaluate(inside, '#kp') and g.evaluate('document.documentElement.scrollWidth<=innerWidth')
 
 def test_feedback_can_be_sent_without_scrolling(g):
-    show(g); g.click('.fbk'); g.wait_for_selector('#fi2'); g.wait_for_timeout(200); b = g.locator('#fg').bounding_box(); d = g.locator('#dlg').bounding_box(); assert b['y'] + b['height'] <= d['y'] + d['height']; c = g.locator('#fi2').bounding_box(); f = g.locator('.fbf').bounding_box(); assert c['y'] + c['height'] <= f['y']; g.click('#fc2')
+    show(g); g.click('[data-go=help]'); g.click('[data-sg=help]'); g.click('.fbk >> visible=true'); g.wait_for_selector('#fi2'); g.wait_for_timeout(200); b = g.locator('#fg').bounding_box(); d = g.locator('#dlg').bounding_box(); assert b['y'] + b['height'] <= d['y'] + d['height']; c = g.locator('#fi2').bounding_box(); f = g.locator('.fbf').bounding_box(); assert c['y'] + c['height'] <= f['y']; g.click('#fc2')
 
 @pytest.mark.parametrize('size', [(1211, 908), (1366, 768)])
 def test_the_tour_does_not_hide_what_it_shows(g, size):
@@ -95,7 +95,7 @@ def test_the_tour_does_not_hide_what_it_shows(g, size):
         g.click('#tn')
 
 def test_a_line_of_years_needs_years(g):
-    api('save', {**CAKE, 'session': 'a'}); api('save', {**saved('Layer Cake'), 'steps': ['Bake.'], 'session': 'b'}); show(g); g.locator('.r >> text=More').first.click(); g.click('#menu >> text=See its history'); g.wait_for_selector('.ent'); assert 'Through the years' not in g.inner_text('main')
+    api('save', {**CAKE, 'session': 'a'}); api('save', {**saved('Layer Cake'), 'steps': ['Bake.'], 'session': 'b'}); show(g); g.click('#rm'); g.click('#menu >> text=See its history'); g.wait_for_selector('.ent'); assert 'Through the years' not in g.inner_text('main')
 
 def test_leaving_while_it_is_still_saving(g):
     """On a slow drive the automatic save may still be busy when someone presses Save and exit. The list waits for it, and the recipe is there once."""

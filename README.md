@@ -8,17 +8,21 @@ A very simple recipe app for Windows, with a web version for phones and everythi
 
 ![Your recipes](docs/home.webp)
 
+| Or as picture cards, with the tabs on the left | Follow along while you cook |
+|---|---|
+| ![Recipes as picture cards](docs/cards.webp) | ![Following a recipe](docs/cook.webp) |
+
 | Write | Print |
 |---|---|
 | ![Writing a recipe](docs/write.webp) | ![Choosing how it prints](docs/print.webp) |
 
-| Follow along while you cook | History and scores |
+| Families | History and scores |
 |---|---|
-| ![Following a recipe](docs/cook.webp) | ![Every time it was made](docs/history.webp) |
+| ![A family](docs/families.webp) | ![Every time it was made](docs/history.webp) |
 
-| Families | Find old recipes |
+| Settings | Find old recipes |
 |---|---|
-| ![A family](docs/families.webp) | ![Recipes found on the computer](docs/find.webp) |
+| ![The settings](docs/settings.webp) | ![Recipes found on the computer](docs/find.webp) |
 
 **On a phone**
 
@@ -79,7 +83,7 @@ The server keeps its own count of the free AI use and stops at 9,000 of the 10,0
 
 **Find them again:** choose **Filter and sort**, then **Came from**.
 
-On Android, install the phone version and it appears in the Share list. On an iPhone, a Shortcut does the same: get it in **Settings and help**, under **Save from the Share button**. It comes without an address, and asks for yours when you add it. Never pass on a shortcut that has your own address in it.
+On Android, install the phone version and it appears in the Share list. On an iPhone, a Shortcut does the same: get it under **More**, under **Save from the Share button**. It comes without an address, and asks for yours when you add it. Never pass on a shortcut that has your own address in it.
 
 ### Posts that do not open
 
@@ -105,12 +109,12 @@ While you follow along, press the time in a step, such as **Start 10 minutes**. 
 
 The first time on a phone, it asks what should happen when the phone is locked:
 
-- **The iPhone's own timer.** Rings like an alarm, even on silent. Apple only allows this through a Shortcut, so each iPhone sets it up once. The app shows the steps in **Settings and help**, under **When a timer is done**.
+- **The iPhone's own timer.** Rings like an alarm, even on silent. Apple only allows this through a Shortcut, so each iPhone sets it up once. The app shows the steps under **More**, **When a timer is done**.
 - **A notification.** Shows up to five times until you press it. On an iPhone, Recipe Box has to be on the home screen, and the notification may be quiet.
 
 ## Shopping list
 
-On any recipe, press **More**, then **Add to shopping list**. The same thing from two recipes is added together. You can check things off there, copy the list, share it, or on an iPhone send it to a list in Reminders. Your list is the same on your computer and phone.
+On any recipe, press **Add to shopping list**. The same thing from two recipes is added together. You can check things off there, copy the list, share it, or on an iPhone send it to a list in Reminders. Your list is the same on your computer and phone. If you do not use it, turn it off in **Settings**, and it is hidden everywhere. Cookbooks can be hidden the same way.
 
 ## Make a cookbook
 
@@ -139,13 +143,13 @@ There are 19 languages: English, Spanish, French, German, Italian, Portuguese, D
 
 ## Save from any website
 
-Instagram, Facebook and TikTok often do not show a post to other programs, even when you are signed in. So the browser can do it instead. In **Settings and help**, press **Get the Save button** and drag it to your row of bookmarks. On any post, video or website, press it, and the recipe opens in Recipe Box.
+Instagram, Facebook and TikTok often do not show a post to other programs, even when you are signed in. So the browser can do it instead. In **Settings**, under **Adding recipes**, press **Get the Save button** and drag it to your row of bookmarks. On any post, video or website, press it, and the recipe opens in Recipe Box.
 
 - It reads the page you are looking at, as you see it. Recipe Box never signs in anywhere, and never sees a password.
 - It is not made for a list of websites. It looks for the smallest part of the page that holds most of the amounts, so it works on ones it has never seen.
 - If you select words first, it takes exactly those. If a transcript or captions are open, it checks the amounts against what is said.
 
-On a computer, Recipe Box opens in a window of its own. The Save button works in the browser you normally use, and brings the recipe to that window. If you would rather have Recipe Box as a page in your browser, change it in **Settings and help**.
+On a computer, Recipe Box opens in a window of its own. The Save button works in the browser you normally use, and brings the recipe to that window.
 
 ## Use it on a phone
 
@@ -170,7 +174,7 @@ Each phone gets a key of its own. If one is lost, open the family on your comput
 
 ## Share recipes with family
 
-In the app, open **Settings and help**, then **Create a family**. It walks you through either way of keeping one:
+In the app, press **Family**, then **Create a family**. It walks you through either way of keeping one:
 
 | | Shared folder | Your own server |
 |---|---|---|
@@ -252,7 +256,7 @@ Feedback goes to one person: whoever makes this app. Anyone who uses it can pres
 
 4. Put the address of that server, such as `https://name.account.workers.dev`, in [`feedback.json`](feedback.json) in this project. Every copy of the app looks there, so nothing else has to change.
 
-**Links that did not work** come in by themselves. When Recipe Box cannot make a recipe from a link, it tells that same server: the link, what went wrong and the words it could read there, never who it was. The server keeps each link once and sends one email a day at most, with everything new since the last one, at least an hour after a link came in. A link that still fails in a newer version is listed again. Anyone can turn this off under **Settings and help**, **Links that do not work**. It needs no extra setup.
+**Links that did not work** come in by themselves. When Recipe Box cannot make a recipe from a link, it tells that same server: the link, what went wrong and the words it could read there, never who it was. The server keeps each link once and sends one email a day at most, with everything new since the last one, at least an hour after a link came in. A link that still fails in a newer version is listed again. Anyone can turn this off in **Settings**, under **Help**, **Links that do not work**. It needs no extra setup.
 
 Keep the key and the email address out of the code, because the copy of the server in your GitHub account may be public. If the first email is missing, look in the spam folder. Or, for a private Discord channel, add the secret `FEEDBACK_WEBHOOK` with its webhook link. The picture and the details come only by email. To keep junk away, one internet connection can send 12 a day without a family, one person in a family 20, and everyone without a family together 80.
 
@@ -311,11 +315,11 @@ GitHub Actions then does the rest, all parts at the same time, and publishes not
 
 A push that does not raise the version is tested the same way but not released.
 
-Installed copies look for a new version each time they open and ask before installing it. In **Settings and help** you can have it install by itself, stay on a version, or go back to an earlier one. Each download is checked against the SHA-256 that GitHub lists before it runs.
+Installed copies look for a new version each time they open, and install it by themselves. Each download is checked against the SHA-256 that GitHub lists before it runs.
 
 ## Feedback
 
-Press **Send feedback** on any screen. It goes to the person who makes this app. If it cannot be sent, it waits on that computer and is sent the next time the app opens. The setup is under **Hear what people think** above.
+Press **Send feedback** in **Settings**, under **Help**, or at the top while you write. It goes to the person who makes this app. If it cannot be sent, it waits on that computer and is sent the next time the app opens. The setup is under **Hear what people think** above.
 
 ## Where things are
 

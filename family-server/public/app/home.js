@@ -23,10 +23,10 @@ async function sendLater(){const L=Object.entries(later());if(sendingLater||!L.l
   try{for(const[id,url]of L){const r=await mine(id);if(!r||!onlyLink(r)){setLater(id);continue}
     const app=Post.appOf(url);sending++;try{if(ONWEB&&homeFam()&&BLOCKS.test(app))await hand(id,url);else{let got;try{got=await Post.open(url)}catch(e){if(noContact(e))break;if(!homeFam()||!app)throw e;await hand(id,url)}if(got){const now=await mine(id);if(now&&onlyLink(now))await fillIn(now,got,url);setLater(id)}}news++}
     catch(e){if(noContact(e))break;missed(url,e);setHomed(id,e.message);setLater(id);news++}finally{sending--;sent++}}}
-  catch{}finally{sendingLater=false}if(news){if(view==='home'&&!$('#dlg').open&&!$('#menu'))await homeQuiet();if(fam.on)syncSoon(true);watchHome()}}
+  catch{}finally{sendingLater=false}if(news){if(atHome()&&!$('#dlg').open&&!$('#menu'))await homeQuiet();if(fam.on)syncSoon(true);watchHome()}}
 /* puts what was read in the place of the link. A name that someone typed stays. */
 async function fillIn(r,got,url){if(got.post){got.original=got.post;delete got.post}Txt.sortType(got,TYPES);const{by,at,rev,fams,online,lastBy,families,...keep}=r,id=r.id,title=r.title!==linkRecipe(id,url).title?r.title:got.title;await api('save',Post.plain({...keep,...got,id,title,web:got.web||r.web,wrote:r.wrote,wid:r.wid}));setHomed(id,2);
-  toast(`${title} is ready.`,'Open it',()=>{Promise.all([api('recipes'),api('family')]).then(([L,q])=>{const x=[...L,...q.recipes].find(y=>y.id===id);if(x){const{by,at,rev,fams,online,lastBy,...y}=x;use(y);isPhone()?readView():write()}})})}
+  toast(`${title} is ready.`,'Open it',()=>{Promise.all([api('recipes'),api('family')]).then(([L,q])=>{const x=[...L,...q.recipes].find(y=>y.id===id);if(x){const{by,at,rev,fams,online,lastBy,...y}=x;use(y);readView()}})})}
 /* what the screen for a link says about it, looked up again while that screen is open */
 async function linkState(){const e=$('#wst');if(!e)return;let on=navigator.onLine?null:'away';if(!on&&homeFam())try{homeTold(await api('home/list'));on=homeAwake()?'on':'off'}catch(x){on=noContact(x)?'away':null}
   if(!e.isConnected)return;e.className='lst '+(on||'');e.innerHTML=on?`<i aria-hidden="true"></i><span>${{on:'<b>Connected.</b> Links to Instagram, Facebook and other posts can be read right now.',off:'<b>Posts have to wait.</b> The part of the server that reads Instagram and similar links is off right now. You can still save the link, and the recipe fills itself in when it is back.',away:`<b>No contact with the ${homeFam()?'server':'internet'}.</b> You can still save the link. The recipe fills itself in when there is contact again.`}[on]}</span>`:'';setTimeout(()=>e.isConnected&&linkState(),15000)}
@@ -42,7 +42,7 @@ async function homework(){if(homeBusy||!homeFam()||!navigator.onLine)return 0;ho
         if((await api('home/clear',{id:e.id})).cleared===0)continue;await fillIn(r,got,e.url);news++}
       catch(x){if(/offline/i.test(x.message))throw x;missed(e.url,x);setHomed(e.id,x.message);news++}
       await api('home/clear',{id:e.id})}}catch{}finally{homeBusy=false}
-  if(news){if(view==='home'&&!$('#dlg').open&&!$('#menu'))await homeQuiet();if(fam.on)syncSoon(true)}      // after the list, which puts off the next look
+  if(news){if(atHome()&&!$('#dlg').open&&!$('#menu'))await homeQuiet();if(fam.on)syncSoon(true)}      // after the list, which puts off the next look
   return HOMEWAIT.size}
 /* while someone is looking, for two minutes */
 async function watchHome(){const me=++watching;for(let n=0;n<50&&me===watching;n++){await new Promise(k=>setTimeout(k,n<10?1500:3000));if(document.hidden)continue;if(!await homework()&&n>1)return}}
