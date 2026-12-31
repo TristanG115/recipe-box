@@ -415,6 +415,18 @@ The copy in the [Microsoft Store](https://apps.microsoft.com/detail/9msq97hmgr5t
 
 The same build makes `RecipeBoxStore.msix`, the package for the Microsoft Store, with `installer/store.py`. The Store signs it. Its name and publisher are in `installer/store.json`. `tools/pictures.py store` takes the pictures for its page there.
 
+### Sending releases to the Microsoft Store
+
+`tools/to_store.py` sends each release to the Store, with its lines from `CHANGELOG.md`. GitHub runs it after every build and once a day (`.github/workflows/store.yml`), and it does nothing when the Store is up to date. Microsoft still looks at each version, and only takes one at a time, so a release that comes meanwhile goes the next day. An update that is open in Partner Center is never thrown away. The notes for the people who check it are in `installer/store_review.txt`. Pictures and the rest of the page are still changed by hand.
+
+It is off until these three secrets are in the repository's **Settings**, **Secrets and variables**, **Actions**:
+
+1. In [Partner Center](https://partner.microsoft.com/dashboard), open the gear, **Account settings**, **Tenants**, and create a Microsoft Entra ID. Microsoft does not charge for it.
+2. Sign in with the new account that this made. Under **User management**, **Microsoft Entra applications**, create an application with the role **Manager**.
+3. Open that application and press **Add new key**. Save its Tenant ID as `STORE_TENANT_ID`, its Client ID as `STORE_CLIENT_ID`, and the key as `STORE_CLIENT_SECRET`. The key is shown once, and it runs out on the day listed there.
+
+To try it, open **Actions**, **Microsoft Store**, **Run workflow**. With the box checked, it only says what it would do.
+
 Only GitHub Actions builds the releases, from the code in this repository. Privacy: [PRIVACY.md](PRIVACY.md).
 
 ## Say thanks
