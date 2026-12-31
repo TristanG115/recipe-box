@@ -261,7 +261,7 @@ Without any setup, the app writes the email for you to send from your own addres
 ```
 pip install -r requirements.txt pytest
 python app/app.py
-python -m pytest
+python tools/work.py test
 ```
 
 The family tests also need `npm install` in `family-server`.

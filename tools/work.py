@@ -4,6 +4,7 @@
   python tools/work.py start NAME --goal "..." --files A B     say what you are going to change, before you change it
   python tools/work.py done --new "..." --new "..."            say that it is finished, and what people will notice
   python tools/work.py update                                  bring in main, and rebuild the generated files
+  python tools/work.py test [what pytest takes]                run the tests, as the next version would be
   python tools/work.py check                                   what GitHub checks: a note is there, and the version was left alone
   python tools/work.py release [1.26.0]                        only when Tristan asks: one version from every finished note
 """
@@ -108,7 +109,6 @@ def done(a):
 def rebuild():
     r = subprocess.run([sys.executable, path('tools', 'web.py')], cwd=ROOT, capture_output=True, text=True)
     if r.returncode: raise Stop('tools/web.py did not work:\n' + r.stderr)
-    git('add', '-A', '--', *BUILT)
 def update(a):
     branch()
     if not works('rev-parse', '-q', '--verify', 'MERGE_HEAD'):
@@ -118,7 +118,7 @@ def update(a):
         if not works('rev-parse', '-q', '--verify', 'MERGE_HEAD'): raise Stop(f'git could not start the merge. Try: git merge {MAIN}')
     left = [p for p in git('diff', '--name-only', '--diff-filter=U').splitlines() if not p.startswith(BUILT)]
     if left: raise Stop('Both sides changed these. Fix them, git add them, then run update again:\n  ' + '\n  '.join(left))
-    rebuild(); git('commit', '-q', '--no-edit'); print('Main is in, and the generated files are rebuilt. Run the tests, then push.')
+    rebuild(); git('add', '-A', '--', *BUILT); git('commit', '-q', '--no-edit'); print('Main is in, and the generated files are rebuilt. Run the tests, then push.')
 
 def version(ref=None):
     return re.search(r'\d+\.\d+\.\d+', git('show', f'{ref}:app/version.py') if ref else read('app/version.py'))[0]
@@ -137,17 +137,47 @@ def check(a):
     if bad: raise Stop('\n'.join(bad))
     print('The note and the version are fine.')
 
+def stamp(v, new):
+    """Makes the files here version v. Nothing is committed."""
+    log = read('CHANGELOG.md'); i = log.index('\n## ') + 1
+    write('CHANGELOG.md', log[:i] + f'## {v} - {datetime.date.today().isoformat()}\n' + ''.join(f'- {l}\n' for l in new) + '\n' + log[i:]); write('app/version.py', f'VERSION = "{v}"\n'); rebuild()
+def after(v): x = v.split('.'); return f'{x[0]}.{int(x[1]) + 1}.0'
+def kept():
+    """The files that stamp changes, as they are now"""
+    F = ['CHANGELOG.md', 'app/version.py', BUILT[1]] + [os.path.relpath(os.path.join(b, f), ROOT) for b, _, N in os.walk(path(BUILT[0])) for f in N]; out = {}
+    for p in F:
+        if os.path.exists(path(p)):
+            with open(path(p), 'rb') as f: out[p.replace(os.sep, '/')] = f.read()
+    return out
+def put_back(was):
+    for p in set(kept()) - set(was): os.remove(path(p))
+    for p, b in was.items():
+        os.makedirs(os.path.dirname(path(p)), exist_ok=True)
+        with open(path(p), 'wb') as f: f.write(b)
+def trial(a=None):
+    """Work that waits on main still has the number of the last release, but people will get it as an update. So it is tested as one."""
+    plain = lambda K: {p: b if p.endswith(('.png', '.woff2', '.gz')) else b.replace(b'\r\n', b'\n') for p, b in K.items()}
+    was = kept(); rebuild(); now = kept()
+    if plain(was) != plain(now): put_back(was); raise Stop('The generated files are old. Run python tools/web.py and commit them.')
+    v = version()
+    if not works('rev-parse', '-q', '--verify', f'refs/tags/v{v}') and not git('ls-remote', 'origin', f'refs/tags/v{v}'): print(f'{v} is not published yet, so it is tested as it is.'); return was
+    N = [parse(f[:-3], read(f'work/{f}')) for f in sorted(os.listdir(path('work'))) if f.endswith('.md')] if os.path.isdir(path('work')) else []
+    stamp(after(v), [l for n in N for l in n['new']] or ['Small repairs.']); print(f'Tested as {after(v)}, the version after {v}.'); return was
+def test(a):
+    was = trial()
+    try: code = subprocess.run([sys.executable, '-m', 'pytest', *a.args], cwd=ROOT).returncode
+    finally: put_back(was)
+    if code: raise Stop('The tests did not pass.')
+
 def release(a):
     branch(); clean(); fetch(); now = version(MAIN)
     if git('rev-parse', 'HEAD^{tree}') != git('rev-parse', MAIN + '^{tree}'): raise Stop(f'A release holds only what is on main. Start from there: git switch -c release {MAIN}')
     if not works('rev-parse', '-q', '--verify', f'refs/tags/v{now}'): raise Stop(f'{now} is on main but is not published yet. Wait for it, or see why its build stopped.')
     N = list(notes('HEAD').values()); new = [l for n in N for l in n['new']]; num = lambda v: tuple(map(int, v.split('.'))); x = num(now)
     if not new: raise Stop('Nothing on main is waiting for a release.')
-    v = a.version or f'{x[0]}.{x[1] + 1}.0'
+    v = a.version or after(now)
     if not re.fullmatch(r'\d+\.\d+\.\d+', v) or num(v) <= x: raise Stop(f'The version has to be like 1.2.3 and newer than {now}.')
-    log = read('CHANGELOG.md'); i = log.index('\n## ') + 1; day = datetime.date.today().isoformat()
-    write('CHANGELOG.md', log[:i] + f'## {v} - {day}\n' + ''.join(f'- {l}\n' for l in new) + '\n' + log[i:]); write('app/version.py', f'VERSION = "{v}"\n')
-    git('rm', '-q', *(f"work/{n['name']}.md" for n in N)); rebuild(); git('add', 'CHANGELOG.md', 'app/version.py'); git('commit', '-q', '-m', f'Recipe Box {v}')
+    git('rm', '-q', *(f"work/{n['name']}.md" for n in N)); stamp(v, new); git('add', '-A', '--', 'CHANGELOG.md', 'app/version.py', *BUILT); git('commit', '-q', '-m', f'Recipe Box {v}')
     print(f'{v} is ready on this branch, with {len(N)} pieces of work:\n' + '\n'.join('- ' + l for l in new))
     if len(new) > 12: print(f'\nThe app shows 12 lines and there are {len(new)}. Join some in CHANGELOG.md, most important first, then run tools/web.py and commit.')
     late = [n for n in others()[0].values() if n['status'] == 'done']
@@ -162,6 +192,8 @@ def main(argv=None):
     s = c.add_parser('start'); s.add_argument('name'); s.add_argument('--goal', required=True); s.add_argument('--files', nargs='+', required=True); s.set_defaults(run=start)
     s = c.add_parser('done'); s.add_argument('name', nargs='?'); s.add_argument('--new', action='append'); s.add_argument('--nothing-new', action='store_true'); s.set_defaults(run=done)
     s = c.add_parser('check'); s.add_argument('--done', action='store_true'); s.set_defaults(run=check)
+    s = c.add_parser('test', prefix_chars='\0'); s.add_argument('args', nargs='*'); s.set_defaults(run=test)
+    c.add_parser('trial').set_defaults(run=trial)      # for GitHub: leaves the files as the next version
     s = c.add_parser('release'); s.add_argument('version', nargs='?'); s.set_defaults(run=release)
     a = p.parse_args(argv)
     try: a.run(a)

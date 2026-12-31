@@ -69,6 +69,15 @@ def test_nobody_picks_a_version(two):
     a.save('Mine', ('CHANGELOG.md', a.get('CHANGELOG.md') + '- Mine.\n')); assert 'release time' in a.work('check', fails=True)
     a.save('Mine', ('app/version.py', 'VERSION = "1.3.0"\n')); assert 'The version changed' in a.work('check', fails=True)
 
+def test_waiting_work_is_tested_as_the_next_version(two):
+    a, _ = two; a.branch('one'); a.work('start', 'photos', '--goal', 'Read a photo', '--files', 'app/a.js'); a.save('Photos', ('app/a.js', '2\n')); a.work('done', '--new', 'Take a photo.')
+    T = 'def test_it():\n    v = open("app/version.py").read(); assert "1.3.0" in v and v in open("family-server/public/sw.js").read() and "- Take a photo." in open("CHANGELOG.md").read()\n'
+    a.save('Test', ('test_it.py', T), ('.gitignore', '__pycache__\n.pytest_cache\n')); a.work('test', '-q', 'test_it.py'); assert '1.2.3' in a.get('app/version.py') and not a.git('status', '--porcelain')
+    a.save('Test', ('test_it.py', 'def test_it(): assert 0\n')); assert 'did not pass' in a.work('test', '-q', fails=True) and not a.git('status', '--porcelain')
+    a.put('app/a.js', '3\n'); assert 'generated files are old' in a.work('trial', fails=True); a.git('checkout', '-q', 'app/a.js')
+    assert '1.3.0' in a.work('trial') and '1.3.0' in a.get('app/version.py'); a.git('checkout', '-q', '.')
+    a.save('A release', ('app/version.py', 'VERSION = "1.4.0"\n')); assert 'tested as it is' in a.work('trial') and '1.4.0' in a.get('app/version.py')
+
 def test_a_real_conflict_is_left_to_the_chat(two):
     a, b = two
     for c, n, t in ((a, 'one', '2\n'), (b, 'two', '3\n')): c.branch(n); c.work('start', n, '--goal', n, '--files', 'app/a.js'); c.save(n, ('app/a.js', t)); c.work('done', '--new', n)

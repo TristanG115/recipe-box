@@ -21,7 +21,7 @@ If your work grows into other files, change the `Files:` line in your note and p
 ## When it is finished
 
 1. Run `python tools/work.py update`. It brings in `main` and rebuilds the generated files, which otherwise conflict nearly every time.
-2. Run the tests: `python -m pytest`.
+2. Run the tests: `python tools/work.py test`, with anything pytest takes after it. It tests your work as the next version, and puts the version back. Plain `python -m pytest` fails on updates, because your work still has the number of the last release. GitHub's check does the same.
 3. Say that it is done, with one plain line for each thing people will notice. These lines are shown in the app after an update:
 
    ```
