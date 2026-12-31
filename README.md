@@ -8,9 +8,9 @@ A very simple recipe app for Windows, with a web version for phones and everythi
 
 ![Your recipes](docs/home.webp)
 
-| Read a recipe | Follow along while you cook |
+| Or as picture cards, with the tabs on the left | Follow along while you cook |
 |---|---|
-| ![A recipe](docs/read.webp) | ![Following a recipe](docs/cook.webp) |
+| ![Recipes as picture cards](docs/cards.webp) | ![Following a recipe](docs/cook.webp) |
 
 | Write | Print |
 |---|---|

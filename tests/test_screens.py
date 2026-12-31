@@ -26,6 +26,12 @@ def home(g):
 def change(g, title=''):
     """A recipe opens to be read. Change is one button further."""
     g.locator(f'.r:has-text("{title}") .n' if title else '.r .n').first.click(); g.wait_for_selector('.rs'); g.click('#re'); g.wait_for_selector('#ings')
+def more(g, item, title=''):
+    """What can be done with a recipe, beside the list: three buttons, and the rest under More."""
+    n = g.locator(f'.r:has-text("{title}") .n' if title else '.r .n').first; n.click(); g.wait_for_selector('#ls .n[aria-current]'); b = {'Follow along': '#rf', 'I made this': '#ri'}.get(item)
+    if b: g.click(b)
+    else: g.click('#rm'); g.click(f'#menu >> text={item}')
+def look(g, **o): g.evaluate('async o=>{await keepOpt(o);await home()}', o); g.wait_for_selector('#ls')
 def group(g, k): g.click('[data-go=help]'); g.click(f'[data-sg={k}]')
 
 def test_tour(page):
@@ -66,9 +72,9 @@ def test_double_and_print(page):
     g.evaluate('window.print=()=>{window.printed=document.querySelector("#print").innerText}'); g.click('#pr'); g.wait_for_function('window.printed'); assert 'Sugar Cookies' in g.evaluate('window.printed')
 
 def test_history_and_score(page):
-    g = page; home(g); g.click('.r [data-m] >> nth=0'); g.click('#menu >> text=I made this'); g.click('[data-s5="3"]'); g.fill('#s5n', 'A bit flat'); g.click('#s5k'); g.wait_for_selector('.r .st5:has-text("3")')
+    g = page; home(g); more(g, 'I made this'); g.click('[data-s5="3"]'); g.fill('#s5n', 'A bit flat'); g.click('#s5k'); g.wait_for_selector('.r .st5:has-text("3")')
     change(g); g.fill('.ing[data-n="0"] [data-c=amount]', '2 1/4'); g.wait_for_selector('#wy'); g.fill('#wy', 'They spread too much'); g.wait_for_timeout(900)
-    assert not g.locator('text=I made this').count(); g.click('#se'); g.wait_for_selector('#ls'); g.click('.r [data-m] >> nth=0'); g.click('#menu >> text=I made this'); g.click('[data-s5="5"]'); g.click('#s5k'); g.wait_for_selector('.r .st5:has-text("5")'); g.click('.r [data-m] >> nth=0'); g.click('#menu >> text=See its history'); g.wait_for_selector('.ent')
+    assert not g.locator('text=I made this').count(); g.click('#se'); g.wait_for_selector('#ls'); more(g, 'I made this'); g.click('[data-s5="5"]'); g.click('#s5k'); g.wait_for_selector('.r .st5:has-text("5")'); more(g, 'See its history'); g.wait_for_selector('.ent')
     t = g.inner_text('main'); assert 'They spread too much' in t and 'A bit flat' in t and '2 1/4 cups' in t; v = g.locator('.vs').all_inner_texts(); assert v[0].startswith('★ 5') and v[1].startswith('★ 3')
 
 def test_filters(page):
@@ -132,14 +138,14 @@ def test_the_start_code_is_not_lost(page):
     g.fill('#su', 'https://a.example.dev'); g.click('#dlg h2'); g.click('#cb'); g.click('#cx'); g.evaluate("createServer(()=>{})"); g.wait_for_selector('text=same code as last time'); assert g.input_value('#sc1') == code and g.input_value('#su') == 'https://a.example.dev'
     g.evaluate("api('family/code',{code:''})"); g.evaluate("codeDialog('abc','https://a.example.dev')"); assert g.input_value('#sc1') == 'abc'; g.click('#cx')
 def test_cooking_view_and_larger_words(page):
-    g = page; g.click('.r:has-text("Sugar") [data-m] >> nth=0'); g.click('#menu >> text=Follow along'); g.click('[data-t=i0]'); assert g.locator('.cb .off').count() == 1; g.click('#cx'); g.wait_for_selector('#ls')
+    g = page; more(g, 'Follow along', 'Sugar'); g.click('[data-t=i0]'); assert g.locator('.cb .off').count() == 1; g.click('#cx'); g.wait_for_selector('#ls')
     g.click('[data-go=help]'); g.click('[data-v="1.5"]'); home(g); assert g.evaluate('document.documentElement.scrollWidth<=innerWidth+1'); change(g); assert g.evaluate("document.querySelector('.ing [data-c=item]').offsetWidth>120")
     home(g); g.click('[data-go=help]'); g.click('[data-v="1"]'); home(g)
 
 def test_family_in_a_shared_folder(page):
     g = page; g.click('[data-go=fam]'); g.click('#fc'); g.click('[data-k=folder]'); g.fill('#mn', ''); g.click('#cg'); g.wait_for_function("document.querySelector('#de').innerText.includes('your own name')")
     g.fill('#mn', 'Ann'); g.fill('#fn1', 'Bakers'); g.click('#cg'); g.wait_for_selector('#fo'); g.click('#ix'); g.wait_for_selector('.famc h3:has-text("Bakers")'); g.click('[data-do=people]'); g.wait_for_selector('.where:has-text("Ann")'); g.click('#px')
-    home(g); g.wait_for_function("fam.recipes.some(r=>r.title==='Beef Stew')"); g.click('.r:has-text("Beef Stew") [data-m] >> nth=0'); g.click('#menu >> text=from Bakers'); g.click('#sy'); g.wait_for_function("fam.families[0].trash.length===1")
+    home(g); g.wait_for_function("fam.recipes.some(r=>r.title==='Beef Stew')"); more(g, 'from Bakers', 'Beef Stew'); g.click('#sy'); g.wait_for_function("fam.families[0].trash.length===1")
     group(g, 'family'); g.click('[data-do=more]'); g.click('#menu >> text=Deleted'); g.click('[data-b]'); g.wait_for_selector('text=Nothing is in the trash'); g.click('#px'); home(g)
 def test_invitation_link_opens_the_join_window(page):
     g = page; link = 'https://family.example.dev/join/abcdefghijklmnop'; g.goto('about:blank'); g.goto(URL + '#invite=' + link); g.wait_for_selector('#fl1'); assert g.input_value('#fl1') == link and 'family.example.dev' in g.inner_text('#jh') and '#' not in g.url; g.click('#jx')
@@ -149,7 +155,7 @@ def test_the_way_out(page):
     g = page; home(g); g.click('#add'); g.click('[data-way=new]'); assert not g.locator('header [data-go=home]').count() and g.locator('.flow button').all_inner_texts() == ['Print', 'Save and exit']
     g.fill('#steps textarea', 'Stir.'); g.click('#se'); assert g.locator('.title').count() == 1 and 'name' in g.inner_text('#toast')                                     # asks for a name first
     g.fill('.title', 'Quick Stir'); g.click('#tp'); g.wait_for_selector('.stage .pg'); g.click('#tw'); assert g.input_value('.title') == 'Quick Stir'; g.click('#se'); g.wait_for_selector('.r:has-text("Quick Stir")')
-    b = g.locator('.r:has-text("Quick Stir")').first; b.locator('[data-m]').click(); assert g.evaluate("[...document.querySelectorAll('#menu button')].slice(1).every(e=>getComputedStyle(e).borderTopWidth!=='0px')"); g.keyboard.press('Escape')
+    g.click('#rm'); assert g.evaluate("[...document.querySelectorAll('#menu button')].slice(1).every(e=>getComputedStyle(e).borderTopWidth!=='0px')"); g.keyboard.press('Escape')
 
 def test_pictures(page, tmp_path):
     g = page; d = g.evaluate("(()=>{const c=document.createElement('canvas');c.width=2400;c.height=1600;const x=c.getContext('2d');x.fillStyle='#b5651d';x.fillRect(0,0,2400,1600);x.fillStyle='#fff';x.fillRect(900,500,600,600);return c.toDataURL('image/png').split(',')[1]})()"); f = tmp_path / 'soup.png'; f.write_bytes(__import__('base64').b64decode(d))
@@ -202,7 +208,7 @@ def test_make_your_own_style(page, tmp_path):
     g.click('#ty'); g.wait_for_selector('#tdel'); g.click('#tdel'); g.click('#sy'); g.wait_for_selector('#tdel', state='detached'); assert api('themes') == []; home(g)
 
 def test_follow_along_remembers_and_ends_with_a_score(page):
-    g = page; api('save', {'title': 'Toast Points', 'ingredients': [{'amount': '2', 'unit': 'slice', 'item': 'bread'}], 'steps': ['Toast it.', 'Butter it.']}); home(g); g.evaluate('home()'); g.click('.r:has-text("Toast Points") [data-m] >> nth=0'); g.click('#menu >> text=Follow along'); assert g.inner_text('#cmd') == 'I made this' and g.locator('.st.now').inner_text().strip().startswith('Step 1')
+    g = page; api('save', {'title': 'Toast Points', 'ingredients': [{'amount': '2', 'unit': 'slice', 'item': 'bread'}], 'steps': ['Toast it.', 'Butter it.']}); home(g); g.evaluate('home()'); more(g, 'Follow along', 'Toast Points'); assert g.inner_text('#cmd') == 'I made this' and g.locator('.st.now').inner_text().strip().startswith('Step 1')
     g.click('[data-t=i0]'); g.click('[data-t=d0]'); assert g.locator('.st.now').inner_text().strip().startswith('Step 2'); g.reload(); g.wait_for_selector('#cc'); assert 'Toast Points' in g.inner_text('#ck'); g.click('#cc'); assert g.locator('.cb .off').count() == 2
     g.click('[data-t=d1]'); assert 'All done' in g.inner_text('#cf'); g.click('#cmd'); g.click('[data-s5="4"]'); g.click('#s5k'); g.wait_for_selector('.r:has-text("Toast Points") .st5'); assert 'Toast Points' not in g.inner_text('#ck')
 
@@ -238,12 +244,12 @@ def test_the_shopping_list_says_what_to_buy(page):
 def test_any_size_and_what_there_is(page):
     """One more button beside Half and Double. It takes a number of cookies, or what someone has of one thing."""
     g = page; api('save', {'title': 'Egg Cookies', 'servings': '24 cookies', 'ingredients': [{'amount': a, 'unit': u, 'item': i} for a, u, i in (('3', '', 'large eggs'), ('2 1/4', 'cup', 'flour'), ('1', 'cup', 'butter, softened'), ('1', 'teaspoon', 'vanilla'), ('250', 'gram', 'chocolate'), ('2-3', 'tablespoon', 'milk'), ('', '', 'salt'))], 'steps': ['Mix the eggs and flour.', 'Bake.']})
-    home(g); g.evaluate('home()'); g.click('.r:has-text("Egg Cookies") [data-m] >> nth=0'); g.click('#menu >> text=Follow along'); assert g.locator('#cm button').all_inner_texts() == ['Half', 'Regular', 'Double', 'Triple', 'Other']
+    home(g); g.evaluate('home()'); more(g, 'Follow along', 'Egg Cookies'); assert g.locator('#cm button').all_inner_texts() == ['Half', 'Regular', 'Double', 'Triple', 'Other']
     lines = lambda: [x.replace('\n', ' ').strip() for x in g.locator('.cb [data-t^=i]').all_inner_texts()]
     # only one egg
     g.click('#cm >> text=Other'); assert g.input_value('#zy') == '24' and g.locator('#zu').is_hidden(); g.fill('#zh', '1'); assert g.input_value('#zy') == '8' and '1/3 of the recipe. Makes 8 cookies' in g.inner_text('#zs'); g.click('#zk')
     assert lines() == ['1 large eggs', '3/4 cup flour', '1/3 cup butter, softened', '1/4 teaspoon vanilla', '83 grams chocolate', '2/3-1 tablespoons milk', 'salt'] and g.inner_text('#cm .on') == '1/3×' and '1/3 of the recipe' in g.inner_text('.pbar') and 'oven' in g.inner_text('.cb')
-    g.reload(); g.click('.r:has-text("Egg Cookies") [data-m] >> nth=0'); g.click('#menu >> text=Follow along'); assert 'Egg Cookies' in g.inner_text('.pbar')
+    g.reload(); more(g, 'Follow along', 'Egg Cookies'); assert 'Egg Cookies' in g.inner_text('.pbar')
     # another measure of the same kind, and a number of cookies
     g.click('#cm [data-m=other]'); g.select_option('#zi', label='Butter'); g.fill('#zh', '1'); g.select_option('#zu', 'stick'); assert 'Makes 12 cookies' in g.inner_text('#zs') and '1 1/2 eggs' in g.inner_text('#zs')
     g.click('#zk'); assert g.inner_text('#cm .on') == 'Half'                                                    # an ordinary size after all
@@ -271,22 +277,22 @@ def test_long_directions_can_be_split(page):
     g.fill('.step[data-n="0"] textarea', 'Mix it.'); assert g.locator('#cuts button').count() == 0; g.wait_for_function("document.querySelector('#saved').textContent==='Saved'&&cur.id"); g.evaluate("api('delete',{id:cur.id})")
 
 def test_a_recipe_opens_to_be_read(page):
-    g = page; api('save', {'title': 'Reading Rolls', 'servings': '12 rolls', 'time': '40 minutes', 'author': 'Rose', 'notes': 'Freeze well.', 'ingredients': [{'amount': '2', 'unit': 'cup', 'item': 'flour'}, {'amount': '1', 'unit': '', 'item': 'egg'}], 'steps': ['Mix it.', 'Bake it.']}); g.evaluate('home()')
+    g = page; api('save', {'title': 'Reading Rolls', 'servings': '12 rolls', 'time': '40 minutes', 'author': 'Rose', 'notes': 'Freeze well.', 'ingredients': [{'amount': '2', 'unit': 'cup', 'item': 'flour'}, {'amount': '1', 'unit': '', 'item': 'egg'}], 'steps': ['Mix it.', 'Bake it.']}); look(g, homeAs='cards')
     g.wait_for_selector('.r:has-text("Reading Rolls") .ix:has-text("2 cups flour")')                                                # no picture, so it looks like a card from a recipe box
     g.click('.r:has-text("Reading Rolls") .n'); g.wait_for_selector('.rs'); t = g.inner_text('.rs'); assert 'Makes 12 rolls' in t and 'By Rose' in t and 'Freeze well.' in t and not g.locator('.rs input').count()
     g.click('#rx [data-m="2"]'); assert '4 cups' in g.inner_text('.ril') and 'Makes 24 rolls' in g.inner_text('.fx')
     g.click('#rf'); assert '4 cups' in g.inner_text('.cb'); g.click('#cx'); g.wait_for_selector('.rs h1:has-text("Reading Rolls")')                 # back to where it was opened
     g.click('#rp'); g.wait_for_selector('.stage .pg'); assert '4 cups' in g.inner_text('.stage'); g.click('#tw'); g.wait_for_selector('.rs h1:has-text("Reading Rolls")')
     g.click('#rm'); assert not {'Print it', 'Change it', 'Follow along'} & set(g.locator('#menu button').all_inner_texts()); g.keyboard.press('Escape')
-    g.click('#rs'); g.click('#kd1'); g.wait_for_function("document.querySelector('#shb').textContent==='Shopping list (2)'"); g.click('#shb'); g.wait_for_selector('.buyl >> text=Flour'); g.click('#kz1'); g.wait_for_function("document.querySelector('#shb').textContent==='Shopping list'"); home(g)
+    g.click('#rs'); g.click('#kd1'); g.wait_for_function("document.querySelector('#shb').textContent==='Shopping list (2)'"); g.click('#shb'); g.wait_for_selector('.buyl >> text=Flour'); g.click('#kz1'); g.wait_for_function("document.querySelector('#shb').textContent==='Shopping list'"); look(g, homeAs='side')
 
 def test_types_to_press(page):
-    g = page; home(g); n = g.locator('.cards .r').count(); g.click('#tps >> text=Soup'); assert g.locator('.cards .nm').all_inner_texts() == ['Bean Soup'] and g.get_attribute('#tps >> text=Soup', 'aria-pressed') == 'true'; g.click('#tps >> text=All'); assert g.locator('.cards .r').count() == n
+    g = page; look(g, homeAs='cards'); n = g.locator('.cards .r').count(); g.click('#tps >> text=Soup'); assert g.locator('.cards .nm').all_inner_texts() == ['Bean Soup'] and g.get_attribute('#tps >> text=Soup', 'aria-pressed') == 'true'; g.click('#tps >> text=All'); assert g.locator('.cards .r').count() == n; look(g, homeAs='side')
 
 def test_the_shopping_list_and_cookbooks_can_be_hidden(page):
     """Not everyone uses them. Off means off everywhere, and nothing is lost."""
     g = page; g.evaluate("api('list',{items:[{t:'Milk',q:[],from:[],done:false}]})"); group(g, 'screen'); g.uncheck('[data-opt=useShop]'); g.wait_for_selector('#shb', state='detached'); g.uncheck('[data-opt=useBooks]'); g.wait_for_selector('[data-go=book]', state='detached'); home(g); assert not g.locator('[data-go=shop], [data-go=book]').count()
-    g.click('.r [data-m] >> nth=0'); assert 'hopping' not in g.inner_text('#menu'); g.keyboard.press('Escape'); g.click('.r .n >> nth=0'); g.wait_for_selector('.rs'); assert not g.locator('#rs').count(); home(g)
+    g.wait_for_selector('.rs'); assert not g.locator('#rs').count(); look(g, homeAs='cards'); g.click('.r [data-m] >> nth=0'); assert 'hopping' not in g.inner_text('#menu'); g.keyboard.press('Escape'); look(g, homeAs='side')
     g.evaluate('tour()'); g.wait_for_selector('.tip'); assert not g.evaluate("TOUR.some(t=>/shop|book/.test(t[1]))"); g.click('#tk'); g.wait_for_selector('#tour', state='hidden')
     group(g, 'screen'); g.check('[data-opt=useShop]'); g.wait_for_selector('#shb'); g.check('[data-opt=useBooks]'); g.wait_for_selector('[data-go=book]'); g.click('#shb'); g.wait_for_selector('.buyl >> text=Milk'); g.click('#kz1'); home(g)
 
@@ -303,3 +309,22 @@ def test_a_paper_size_can_be_saved_and_removed_where_it_is_used(page):
 def test_after_an_update_one_quiet_line(page):
     g = page; home(g); api('settings', {'seen': '1.25.0'}); g.reload(); g.wait_for_selector('#nwb'); assert 'Recipe Box has been updated.' in g.inner_text('#nwb') and 'just as they' not in g.inner_text('main') and not g.locator('#dlg[open]').count()
     g.click('[data-go=help]'); g.wait_for_selector('.sgn'); home(g); g.click('#nws'); g.wait_for_selector('.news li'); g.click('#nk'); g.wait_for_selector('#nwb', state='detached'); g.wait_for_timeout(300); assert api('settings')['seen'] == api('settings')['version']; g.reload(); g.wait_for_selector('#ls'); g.wait_for_timeout(500); assert not g.locator('#nwb').count()
+
+def test_the_list_stays_beside_the_recipe(page):
+    """How it starts: the list, the ingredients and the directions together, and pressing another recipe only changes the recipe."""
+    g = page; g.set_viewport_size({'width': 1440, 'height': 900}); look(g); t = g.locator('#ls .n').first; assert t.get_attribute('aria-current') == 'true' and g.inner_text('.rs h1') == t.locator('.nm').inner_text()                       # never an empty half
+    g.fill('#q', 'reading'); more(g, 'I made this', 'Reading Rolls'); g.keyboard.press('Escape'); assert g.input_value('#q') == 'reading' and g.locator('#ls .n[aria-current]').inner_text().startswith('Reading Rolls')                          # the search stays too
+    a, b, c = (g.locator(x).bounding_box() for x in ('.lft', '.rl', '.rr')); assert a['x'] + a['width'] <= b['x'] and b['x'] + b['width'] <= c['x'] and abs(b['y'] - c['y']) < 2 and c['y'] < 900 and g.evaluate('document.documentElement.scrollHeight<=innerHeight+1')
+    g.click('#rx [data-m="2"]'); assert '4 cups' in g.inner_text('.ril'); g.evaluate('homeQuiet()'); g.wait_for_timeout(300); assert '4 cups' in g.inner_text('.ril')            # news from the family does not undo the size
+    g.click('#re'); g.wait_for_selector('#ings'); g.click('#se'); g.wait_for_selector('.rs h1:has-text("Reading Rolls")'); g.click('#rp'); g.wait_for_selector('.stage .pg'); g.click('#tw'); g.wait_for_selector('#ls .n[aria-current]:has-text("Reading Rolls")')
+    g.click('#rm'); g.click('#menu .red >> nth=0'); g.wait_for_function("!all.some(r=>r.title==='Reading Rolls')"); g.wait_for_selector('#ls .n[aria-current]'); g.wait_for_selector('.rs h1'); g.click('#toast button'); g.wait_for_function("all.some(r=>r.title==='Reading Rolls')")   # the family may still have it
+
+def test_tabs_and_recipes_can_be_set_another_way(page):
+    g = page; home(g); assert g.locator('.top').count() and g.locator('.sbs').count(); group(g, 'screen'); g.click('[data-ch=tabsAt] >> text=left side'); g.wait_for_selector('.rail')
+    for w, h in ((1440, 900), (911, 600)):
+        g.set_viewport_size({'width': w, 'height': h})
+        for k in ('home', 'shop', 'book', 'fam', 'help'):
+            g.click(f'.rail [data-go={k}]'); g.wait_for_selector(f'.rail [data-go={k}][aria-current]'); g.wait_for_timeout(100); r, m = g.locator('.rail').bounding_box(), g.locator('main').bounding_box(); assert m['x'] >= r['x'] + r['width'] - 1 and g.evaluate('document.documentElement.scrollWidth<=innerWidth'), (w, k)
+    g.set_viewport_size({'width': 1440, 'height': 900}); group(g, 'screen'); g.click('[data-ch=homeAs] >> text=Picture cards'); g.wait_for_selector('[data-ch=homeAs] .on:has-text("Picture cards")'); home(g); g.wait_for_selector('.rail'); g.click('.cards .n >> nth=0'); g.click('#rb'); g.wait_for_selector('.cards')
+    g.set_viewport_size({'width': 600, 'height': 800}); g.wait_for_selector('.top'); assert not g.locator('.rail').count()                                                        # no room beside anything
+    g.set_viewport_size({'width': 1440, 'height': 900}); g.wait_for_selector('.rail'); look(g, tabsAt='top', homeAs='side'); assert g.locator('.top').count() and g.locator('.sbs').count()

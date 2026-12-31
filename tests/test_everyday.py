@@ -64,7 +64,7 @@ def test_headings_are_not_ingredients(g):
     assert 'Cake' not in ' '.join(u) and u[0] == 'Uses flour1, milk2' and u[1] == 'Uses powdered sugar3, milk4'               # the milk in the frosting, not the milk in the cake
     assert g.inner_text('#miss') == 'Not mentioned in the directions: large onions, chopped' and 'can cherries' in u[2]
     g.click('#tp'); assert g.evaluate("getComputedStyle(document.querySelector('.stage .il>div')).fontWeight") == '700'; g.click('#se'); g.wait_for_selector('#ls')
-    g.locator('.r [data-m]').first.click(); g.click('#menu >> text=Follow along'); g.wait_for_selector('.cb'); assert g.locator('.cb [data-t^=i]').count() == 6 and g.inner_text('.cb').count('Frosting:') == 1
+    g.click('#rf'); g.wait_for_selector('.cb'); assert g.locator('.cb [data-t^=i]').count() == 6 and g.inner_text('.cb').count('Frosting:') == 1
 
 def test_items_can_be_read_on_a_laptop(g):
     api('save', CAKE); show(g, 'Layer Cake'); assert g.evaluate("[...document.querySelectorAll('.ing [data-c=item]')].filter(e=>e.scrollWidth>e.clientWidth).map(e=>e.value)") == []
@@ -95,7 +95,7 @@ def test_the_tour_does_not_hide_what_it_shows(g, size):
         g.click('#tn')
 
 def test_a_line_of_years_needs_years(g):
-    api('save', {**CAKE, 'session': 'a'}); api('save', {**saved('Layer Cake'), 'steps': ['Bake.'], 'session': 'b'}); show(g); g.locator('.r [data-m]').first.click(); g.click('#menu >> text=See its history'); g.wait_for_selector('.ent'); assert 'Through the years' not in g.inner_text('main')
+    api('save', {**CAKE, 'session': 'a'}); api('save', {**saved('Layer Cake'), 'steps': ['Bake.'], 'session': 'b'}); show(g); g.click('#rm'); g.click('#menu >> text=See its history'); g.wait_for_selector('.ent'); assert 'Through the years' not in g.inner_text('main')
 
 def test_leaving_while_it_is_still_saving(g):
     """On a slow drive the automatic save may still be busy when someone presses Save and exit. The list waits for it, and the recipe is there once."""

@@ -41,7 +41,7 @@ function photoView(files=[]){view='photo';photoFiles=[];const cam=isPhone();
     try{const o=await readPhotos(F,say);if(sheet.isConnected)await openRead(F,o,keepThem)}finally{photoView.busy=false;if(sheet.isConnected){B.forEach(b=>b.disabled=false);$('#phw').textContent=''}}});
   if(files.length)add(files)}
 /* photos dropped on the list or on that screen, or pasted there */
-const photoSpot=()=>(view==='home'||view==='photo')&&!$('#dlg').open&&!photoView.busy,gotPhotos=guard(async F=>{if(view==='photo')return photoView.add(F);if(await named())photoView(F)});
+const photoSpot=()=>(atHome()||view==='photo')&&!$('#dlg').open&&!photoView.busy,gotPhotos=guard(async F=>{if(view==='photo')return photoView.add(F);if(await named())photoView(F)});
 document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')&&photoSpot()){e.preventDefault();$('#phd')?.classList.add('over')}});document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#phd')?.classList.remove('over')});
 document.addEventListener('drop',e=>{if(!e.dataTransfer?.types.includes('Files')||!photoSpot())return;e.preventDefault();$('#phd')?.classList.remove('over');gotPhotos([...e.dataTransfer.files])});
 document.addEventListener('paste',e=>{const F=[...(e.clipboardData?.files||[])].filter(isPic);if(F.length&&photoSpot()){e.preventDefault();gotPhotos(F)}});

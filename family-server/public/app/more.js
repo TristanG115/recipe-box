@@ -13,24 +13,24 @@ function famLine(){if(ONWEB)document.documentElement.classList.toggle('canfb',fa
   e.innerHTML=fam.rejoin?'<span class="bad">Family sharing now uses personal invitations. Ask for a new one, then press Family.</span>':!fam.on?'':bad?`<span class="bad">${esc(bad.name)}: ${esc(bad.error)}</span>`:fam.busy?'Checking the family recipes…':fam.waiting?`${fam.waiting} recipe${fam.waiting>1?'s are':' is'} waiting to upload.`:'<span class="ok">All your shared recipes are safe online.</span>'}
 const fingerprint=f=>f.recipes.map(r=>r.id+r.rev+r.fams).sort().join()+f.families.map(x=>x.name).join()+(f.pics||'');
 async function syncNow(){await api('family/sync',{open:cur?.id||''});for(let n=0;n<60;n++){await new Promise(r=>setTimeout(r,500));const f=await api('family');if(!f.busy){const old=fingerprint(fam);fam=f;return old!==fingerprint(f)}}}
-function syncSoon(now){clearTimeout(syncT);syncT=setTimeout(async()=>{try{const news=await syncNow();famLine();if(view==='home'&&news)await freshList()}catch{}},now?50:60000)}
+function syncSoon(now){clearTimeout(syncT);syncT=setTimeout(async()=>{try{const news=await syncNow();famLine();if(atHome()&&news)await freshList()}catch{}},now?50:60000)}
 /* new recipes from the family appear by themselves, but never under someone's finger: not while a menu or window is open, a search is typed, or another screen has been opened */
-const handsOn=()=>view!=='home'||$('#menu')||$('#dlg').open||$('#q')?.value;
-async function freshList(){if(view!=='home')return;if(handsOn())return void setTimeout(()=>freshList().catch(()=>{}),2500);const y=scrollY;await homeQuiet();if(view==='home'&&!$('#menu'))scrollTo(0,y)}
-let quiet=false;async function homeQuiet(){if(quiet)return;quiet=true;try{await home();clearTimeout(syncT)}finally{quiet=false}}
+const handsOn=()=>!atHome()||dirty||$('#menu')||$('#dlg').open||$('#q')?.value;
+async function freshList(){if(!atHome())return;if(handsOn())return void setTimeout(()=>freshList().catch(()=>{}),2500);await homeQuiet()}
+let quiet=false;async function homeQuiet(){if(quiet)return;quiet=true;const y=scrollY,p=paneY(),l=$('.lft')?.scrollTop;try{await home();clearTimeout(syncT);if(atHome()){scrollTo(0,y);paneY(p);if(l&&$('.lft'))$('.lft').scrollTop=l}}finally{quiet=false}}
 setInterval(()=>{if(set.joined&&!dirty)syncSoon(true)},5*60000);
 
 /* ---- updates and what's new ---- */
 const newsHTML=N=>N.map(v=>`<h2 style="margin-top:18px">Version ${esc(v.version)}</h2><ul class="news">${v.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul>`).join('');
 /* after an update: one quiet line on the first screen, until someone has seen it. The first time ever, the tour. */
 let NEWS=null;const seenNews=()=>{NEWS=null;const e=$('#nwb');if(e)e.remove();return keepOpt({seen:set.version,toured:true})};
-async function welcomeBack(){const N=await api('news');if(N.length){NEWS=N;newsNote()}else if(!set.toured&&view==='home')tour()}
-function newsNote(){const e=$('#up');if(!NEWS||!e||view!=='home'||$('#nwb'))return;e.insertAdjacentHTML('afterbegin',`<div class="note done" id="nwb" role="status"><span class="grow"><b>Recipe Box has been updated.</b></span><button id="nws">See what is new</button><button class="go" id="nwk">OK</button></div>`);
+async function welcomeBack(){const N=await api('news');if(N.length){NEWS=N;newsNote()}else if(!set.toured&&atHome())tour()}
+function newsNote(){const e=$('#up');if(!NEWS||!e||!atHome()||$('#nwb'))return;e.insertAdjacentHTML('afterbegin',`<div class="note done" id="nwb" role="status"><span class="grow"><b>Recipe Box has been updated.</b></span><button id="nws">See what is new</button><button class="go" id="nwk">OK</button></div>`);
   $('#nwk').onclick=guard(seenNews);$('#nws').onclick=()=>newsDialog(NEWS)}
 function newsDialog(N){const D=dialog(`<h1>What’s new</h1>${newsHTML(N)}<div class="row" style="justify-content:flex-end"><button id="nt">Show me around</button><button class="go big" id="nk">OK</button></div>`);$('#nk').onclick=()=>D.close();$('#nt').onclick=()=>{D.close();tour()};D.addEventListener('close',guard(seenNews),{once:true})}
 let asked=false;
-async function updateNote(){newsNote();try{const u=await api('update'),e=$('#up');if(!u.newer||!e||view!=='home')return;if(u.auto&&!cur&&!$('#dlg').open&&$('#tour').hidden)return doUpdate(u);if(!u.ask)return;
-  $('#ugn')?.remove();e.insertAdjacentHTML('beforeend',`<div class="note" id="ugn"><div class="row"><span><b>Recipe Box ${esc(u.newer)} is ready.</b></span><button class="go" id="ug">See what is new</button></div></div>`);$('#ug').onclick=()=>askUpdate(u);if(!asked&&!cur&&!$('#dlg').open&&$('#tour').hidden){asked=true;askUpdate(u)}}catch{}}
+async function updateNote(){newsNote();try{const u=await api('update'),e=$('#up');if(!u.newer||!e||!atHome())return;const idle=!cur||view==='read'&&!chosen&&!dirty;if(u.auto&&idle&&!$('#dlg').open&&$('#tour').hidden)return doUpdate(u);if(!u.ask)return;
+  $('#ugn')?.remove();e.insertAdjacentHTML('beforeend',`<div class="note" id="ugn"><div class="row"><span><b>Recipe Box ${esc(u.newer)} is ready.</b></span><button class="go" id="ug">See what is new</button></div></div>`);$('#ug').onclick=()=>askUpdate(u);if(!asked&&idle&&!$('#dlg').open&&$('#tour').hidden){asked=true;askUpdate(u)}}catch{}}
 /* asked once each time the app opens */
 function askUpdate(u){const D=dialog(`<h1>A newer Recipe Box is ready</h1><p style="margin-top:12px">This is version ${esc(u.current)}. Version ${esc(u.newer)} takes about a minute to install.</p>${u.items?.length?`<h2 style="margin-top:18px">What is new</h2><ul class="news">${u.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul>`:''}<div class="row" style="justify-content:flex-end;margin-top:20px"><button class="plain" id="u3">Skip this version</button><span class="grow"></span><button class="big" id="u2">Not now</button><button class="go big" id="u1">Update now</button></div>`);
   $('#u1').onclick=()=>{D.close();doUpdate(u)};$('#u2').onclick=()=>D.close();$('#u3').onclick=guard(async()=>{await keepOpt({skipped:u.newer});D.close();$('#ugn')?.remove();toast('Skipped. Recipe Box asks again when there is a newer one.')})}
@@ -47,6 +47,8 @@ const settingsView=guard(async()=>{view='help';set=await api('settings');fam=awa
   const G={
   screen:part('Size of everything','',`<span class="seg" id="sc">${[[.85,'Small'],[1,'Regular'],[1.15,'Large'],[1.3,'Larger'],[1.5,'Largest']].map(([v,n])=>`<button data-v="${v}" class="${opt('scale')===v?'on':''}">${n}</button>`).join('')}</span>`)
     +(ph?`<section class="set quick">${opt('useBooks')?'<button data-go="book">Cookbooks</button>':''}<button class="fbk here">Send feedback</button></section>`:'')
+    +(ph?'':part('Where the tabs are','',`<span class="seg" data-ch="tabsAt">${[['top','Along the top'],['side','Down the left side']].map(([k,n])=>`<button data-v="${k}" class="${opt('tabsAt')===k?'on':''}">${n}</button>`).join('')}</span>`)
+      +part('How recipes are shown','Side by side keeps the list on the screen, next to the ingredients and the directions.',`<span class="seg" data-ch="homeAs">${[['side','Side by side'],['cards','Picture cards']].map(([k,n])=>`<button data-v="${k}" class="${opt('homeAs')===k?'on':''}">${n}</button>`).join('')}</span>`))
     +part('What you use','',box('useShop','Use the shopping list','When this is off, Recipe Box hides it everywhere. Your list is kept.')+box('useBooks','Use cookbooks','When this is off, Recipe Box hides them everywhere. Your cookbooks are kept.'))
     +part('In the recipe list, show','',`<div class="two">${box('listPic','Pictures')}${box('listScore','Its score')}${box('listTime','How long it takes')}${box('listMakes','How much it makes')}${box('listWho',ph?'Who made it and who last changed it':'Who made it')}${box('listCal','Calories')}</div>`)
     +(ONWEB?part('Timers and lists on this device','',`<div class="where"><div><b>When a timer is done</b><div class="hint">${ringSaid()}</div></div><button id="rg1">Change</button></div>${isApple()?`${opt('useShop')?`<div class="where"><div><b>Send lists to Reminders</b><div class="hint">${set.reminders?'Set up':'Not set up yet'}</div></div><button id="rg2">${set.reminders?'Steps':'Set up'}</button></div>`:''}<div class="where"><div><b>Save from the Share button</b><div class="hint">In Instagram, Pinterest, TikTok or Safari, press Share, then Save to Recipe Box</div></div><button id="rg3">Set up</button></div>`:''}`):'')
@@ -65,12 +67,13 @@ const settingsView=guard(async()=>{view='help';set=await api('settings');fam=awa
     +about()+`<section class="set"><h2>Version ${esc(set.version)}</h2><p>${set.store?'The Microsoft Store keeps Recipe Box up to date.':ONWEB||opt('updates')==='auto'?'New versions arrive by themselves.':opt('updates')==='stay'?'This copy stays on this version.':'Recipe Box asks before it installs a new version.'}</p>${ONWEB||set.store||opt('updates')==='auto'?'':'<button id="hu1">Let new versions arrive by themselves</button>'}${ph?'':`<div class="row">${coffeeBtn()}</div>`}</section>`};
   app.innerHTML=mainBar(setAt==='family'?'fam':'help','More')+(ph?`<main><div class="sheet">${GROUPS.map(([k])=>G[k]).join('')}</div></main>`
     :`<main class="stm"><div><h1>Settings</h1><nav class="sgn" aria-label="Settings">${GROUPS.map(([k,n,i])=>`<button data-sg="${k}">${ICON[i]}${n}</button>`).join('')}</nav></div><div class="sheet">${GROUPS.map(([k,n])=>`<div data-gr="${k}"><h1>${n}</h1>${G[k]}</div>`).join('')}</div></main>`);
-  const show=()=>{$$('[data-gr]').forEach(e=>e.hidden=e.dataset.gr!==setAt);$$('[data-sg]').forEach(e=>e.dataset.sg===setAt?e.setAttribute('aria-current','true'):e.removeAttribute('aria-current'));for(const[k,on]of[['fam',setAt==='family'],['help',setAt!=='family']]){const e=$(`.top [data-go=${k}]`);if(e)on?e.setAttribute('aria-current','page'):e.removeAttribute('aria-current')}};
+  const show=()=>{$$('[data-gr]').forEach(e=>e.hidden=e.dataset.gr!==setAt);$$('[data-sg]').forEach(e=>e.dataset.sg===setAt?e.setAttribute('aria-current','true'):e.removeAttribute('aria-current'));for(const[k,on]of[['fam',setAt==='family'],['help',setAt!=='family']]){const e=$(`:is(.top,.rail) [data-go=${k}]`);if(e)on?e.setAttribute('aria-current','page'):e.removeAttribute('aria-current')}};
   if(!ph){show();$('.sgn').onclick=e=>{const k=e.target.closest('[data-sg]')?.dataset.sg;if(k){setAt=k;show();scrollTo(0,0)}}}
   shopCount();lookNow();const again=()=>{const y=scrollY;return settingsView().then(()=>scrollTo(0,y))},on=(i,f)=>{const e=$('#'+i);if(e)e.onclick=guard(f)};
   if(ONWEB){on('rg1',()=>ringDialog(()=>settingsView()));on('rg2',()=>shortcutDialog('list',()=>settingsView()));on('rg3',()=>homeFam()?shareDialog():shortcutDialog('save',()=>settingsView()));on('wx1',async()=>{sv('');const{blob,name}=await api('export');await giveFile(name,blob)});on('wx2',openFiles)}
   on('binb',binDialog);on('sb1',buttonDialog);on('hb',async e=>{const k=e.target.dataset.hb;if(!k)return;await keepOpt({opens:k});$$('#hb button').forEach(b=>b.classList.toggle('on',b.dataset.hb===k))});famLine();
-  on('sc',async e=>{const v=+e.target.dataset.v;if(!v)return;await keepOpt({scale:v});applyScale();$$('#sc button').forEach(b=>b.classList.toggle('on',+b.dataset.v===v))});
+  $$('[data-ch]').forEach(s=>s.onclick=guard(async e=>{const v=e.target.dataset.v,k=s.dataset.ch;if(!v)return;await keepOpt({[k]:v});await again();$(`[data-ch=${k}] .on`)?.focus({preventScroll:true})}));
+  on('sc',async e=>{const v=+e.target.dataset.v;if(!v)return;await keepOpt({scale:v});applyScale();if(railOn()!==!!$('.rail'))return again();$$('#sc button').forEach(b=>b.classList.toggle('on',+b.dataset.v===v))});
   $$('[data-opt]').forEach(c=>c.onchange=guard(async()=>{await keepOpt({[c.dataset.opt]:c.checked});if(/^use/.test(c.dataset.opt)){await again();$(`[data-opt=${c.dataset.opt}]`)?.focus({preventScroll:true})}}));$$('[data-w]').forEach(b=>b.onclick=guard(()=>api('show',{what:b.dataset.w})));
   $('#me2').onchange=async e=>{try{await keepOpt({me:e.target.value});toast('Saved. Everyone sees your new name.');if(fam.on)syncSoon()}catch(x){toast(x.message);e.target.value=set.me||''}};
   if($('#fj'))familyWire(again);on('mv1',()=>moveRecipes(again));
@@ -173,8 +176,8 @@ const historyView=guard(async r=>{view='history';app.innerHTML=bar('History of '
 /* ---- the tour ---- */
 const SAMPLE=()=>[{id:'tourrecipe',demo:true,title:'Oatmeal Cookies',intro:'',servings:'24 cookies',time:'45 minutes',category:'Dessert',sub:'Cookies',author:'Helen',made:'1962',updated:'',editors:[],web:'',ingredients:[['1 1/2','cup','brown sugar'],['1','cup','butter'],['2','','eggs'],['3','cup','rolled oats']].map(([amount,unit,item])=>({amount,unit,item})),steps:['Beat the butter and brown sugar until creamy. Add the eggs.','Mix in the rolled oats. Bake at 350F for 10 minutes.'],notes:'',nutrition:''}];
 const TOURS=[['home','','Welcome to Recipe Box','This short tour shows you where things are. Use Next and Back to move around, or skip it. Nothing you see here changes your recipes.'],
- ['home','#ls .r','Your recipes','Each recipe is a card here. Press it to open the recipe.'],
- ['read','.rs .rr h1','A recipe','Everything is on one page: what goes in it on the left, and what to do on the right.'],
+ ['home','#ls .r','Your recipes','All your recipes are here. Press one to open it.'],
+ ['read','.rs h1','A recipe','Everything is together: what goes in it, and what to do beside it.'],
  ['read','#rf','When you cook it','Press Follow along. The recipe fills the screen in large letters, and you cross things off as you go. At the end, you can give it a score.'],
  ['read','.acts2','Change it, or print it','Press Change to fix a recipe, and Print to put it on paper. More has the rest, such as its history.'],
  ['home','#add','Adding a recipe','Start here. You can write one yourself, get one from a link, such as a website or Pinterest, or let Recipe Box look through this computer for old ones.'],
@@ -184,14 +187,14 @@ const TOURS=[['home','','Welcome to Recipe Box','This short tour shows you where
  ['write','.flow','When you are done','Everything saves by itself as you type. Save and exit takes you back to all your recipes.'],
  ['page','.stage .holder','What will print','This is just how it will look on paper. Click any words on the page to fix them right here.'],
  ['page','.side','Make it yours','Pick a style and a paper size, from a full page down to a recipe card. When you like it, press Print at the bottom.'],
- ['home','.hd2 .sb','Finding one again','Type part of a name, or something that goes in it. Filter and sort can also narrow the list by person, time, score or where it came from.'],
+ ['home','.sb','Finding one again','Type part of a name, or something that goes in it. Filter and sort can also narrow the list by person, time, score or where it came from.'],
  ['home','[data-go=shop]','The shopping list','Open a recipe and press Add to shopping list. What to buy is then here.'],
  ['home','[data-go=book]','Make a cookbook','Print recipes for a binder, for yourself or as a gift. Later, it prints only the pages that are new or changed.'],
  ['home','[data-go=help]','Settings','Make the words bigger, hide what you do not use, set up backups, or tell us what you think. You can take this tour again from Help.']];
 let TOUR=TOURS;
 let tourAt=0;
 async function tour(){await flush();tourAt=0;TOUR=TOURS.filter(t=>!(t[1]==='[data-go=shop]'&&!opt('useShop')||t[1]==='[data-go=book]'&&!opt('useBooks')));$('#tour').hidden=false;await tourStep()}
-async function tourEnd(){$('#tour').hidden=true;$('#tour').innerHTML='';onkeydown=null;cur=null;await keepOpt({toured:true});home()}
+async function tourEnd(){$('#tour').hidden=true;$('#tour').innerHTML='';onkeydown=null;cur=null;set.toured=true;await Promise.all([home(),keepOpt({toured:true})])}
 let tourBusy=false;
 const tourStep=guard(async()=>{if(tourBusy)return;tourBusy=true;try{const[w,sel,h,t]=TOUR[tourAt],T=$('#tour'),D=SAMPLE();if(w!==view||(w!=='home'&&!cur?.demo)){if(w==='home')await home(D);else{use(D[0]);w==='write'?write():w==='read'?readView():page();await new Promise(r=>setTimeout(r,60))}}
   if(F1.open&&w==='home'){F1.open=false}const el=sel?$(sel):null;if(el?.closest('.stage')){scrollTo(0,0);el.closest('.stage').scrollTop=0}else if(el)el.scrollIntoView({block:'center',inline:'nearest'});else scrollTo(0,0);await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,40)));
@@ -203,4 +206,4 @@ const tourStep=guard(async()=>{if(tourBusy)return;tourBusy=true;try{const[w,sel,
   const go=n=>{if(n>=TOUR.length)return tourEnd();if(n>=0){tourAt=n;tourStep()}};$('#tn').onclick=()=>go(tourAt+1);$('#tb1').onclick=()=>go(tourAt-1);$('#tk').onclick=tourEnd;$('.bars',T).onclick=e=>{if(e.target.dataset.j)go(+e.target.dataset.j)};$('#tn').focus();
   onkeydown=e=>{if(T.hidden)return;if(e.key==='Escape')tourEnd();else if(e.key==='ArrowRight')go(tourAt+1);else if(e.key==='ArrowLeft')go(tourAt-1);else if(e.key==='Tab'){const B=$$('button:not(:disabled)',T),i=B.indexOf(document.activeElement);e.preventDefault();B[(i+(e.shiftKey?-1:1)+B.length)%B.length].focus()}}}finally{tourBusy=false}});
 /* a phone that is turned, or a window made much wider or narrower: the page is drawn again for the new shape */
-let shape=null;addEventListener('resize',()=>{shape??=small();applyScale();if(!$('#tour').hidden)return tourStep();if(small()===shape)return;shape=small();if($('#dlg').open||$('#menu')||!$('#cook').hidden)return;const f={home:()=>home(),read:()=>readView(),shop:()=>shopView(),book:()=>bookView(),help:()=>settingsView(),fam:()=>nav.fam()}[view];if(f)guard(f)()});
+const shapeNow=()=>[small(),railOn(),sideBy()].join();let shape=null;addEventListener('resize',()=>{shape??=shapeNow();applyScale();if(!$('#tour').hidden)return tourStep();if(shapeNow()===shape)return;shape=shapeNow();if($('#dlg').open||$('#menu')||!$('#cook').hidden)return;const f={home:()=>home(),read:()=>readView(),shop:()=>shopView(),book:()=>bookView(),help:()=>settingsView(),fam:()=>nav.fam()}[view];if(f)guard(f)()});
