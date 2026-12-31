@@ -15,7 +15,9 @@ const fingerprint=f=>f.recipes.map(r=>r.id+r.rev+r.fams).sort().join()+f.familie
 async function syncNow(){await api('family/sync',{open:cur?.id||''});for(let n=0;n<60;n++){await new Promise(r=>setTimeout(r,500));const f=await api('family');if(!f.busy){const old=fingerprint(fam);fam=f;return old!==fingerprint(f)}}}
 function syncSoon(now){clearTimeout(syncT);syncT=setTimeout(async()=>{try{const news=await syncNow();famLine();if(atHome()&&news)await freshList()}catch{}},now?50:60000)}
 /* new recipes from the family appear by themselves, but never under someone's finger: not while a menu or window is open, a search is typed, or another screen has been opened */
-const handsOn=()=>!atHome()||dirty||$('#menu')||$('#dlg').open||$('#q')?.value;
+/* a button that is replaced while it is held down never gets its click, so the list waits until it is let go */
+let pressing=false;addEventListener('pointerdown',()=>{pressing=true},true);for(const k of['pointerup','pointercancel','dragend'])addEventListener(k,()=>{pressing=false},true);addEventListener('blur',e=>{if(e.target===window)pressing=false});
+const handsOn=()=>!atHome()||pressing||dirty||$('#menu')||$('#dlg').open||$('#q')?.value;
 async function freshList(){if(!atHome())return;if(handsOn())return void setTimeout(()=>freshList().catch(()=>{}),2500);await homeQuiet()}
 let quiet=false;async function homeQuiet(){if(quiet)return;quiet=true;const y=scrollY,p=paneY(),l=$('.lft')?.scrollTop;try{await home();clearTimeout(syncT);if(atHome()){scrollTo(0,y);paneY(p);if(l&&$('.lft'))$('.lft').scrollTop=l}}finally{quiet=false}}
 setInterval(()=>{if(set.joined&&!dirty)syncSoon(true)},5*60000);
@@ -41,7 +43,7 @@ const doUpdate=guard(async u=>{await flush();view='update';app.innerHTML=`<heade
 
 /* ---- settings: the groups on the left, and one group at a time beside them. A phone shows them one after another. ---- */
 let setAt='screen';const SCALES=[[.85,'Small'],[1,'Regular'],[1.15,'Large'],[1.3,'Larger'],[1.5,'Largest']];
-const GROUPS=[['screen','Screen','screen'],['family','Family','two'],['adding','Adding recipes','plus'],['backups','Backups','shield'],['help','Help','help']];
+const GROUPS=[['screen','Screen','screen'],['family','Family','two'],['phone','On your phone','phone'],['adding','Adding recipes','plus'],['backups','Backups','shield'],['help','Help','help']];
 /* on a phone, More is a short page of its own, and each of these opens as a page */
 const PAGES=[['screen','Screen','screen','What the recipe list shows'],['timers','Timers and lists','clock',''],['adding','Adding recipes','plus',''],['backups','Backups','shield','And deleted recipes'],['help','Help','help','What’s new, and the version']];
 const settingsView=guard(async()=>{view='help';set=await api('settings');fam=await api('family');const P=await api('places');if(view!=='help')return;
@@ -57,6 +59,7 @@ const settingsView=guard(async()=>{view='help';set=await api('settings');fam=awa
     +(ph?'':timers)
     +(!ONWEB&&opt('opens')==='usual'?part('How Recipe Box opens','This counts from the next time you open it.',`<span class="seg" id="hb">${[['own','In its own window'],['usual',`As a page in ${set.usual?esc(set.usual):'my browser'}`]].map(([k,n])=>`<button data-hb="${k}" class="${opt('opens')===k?'on':''}">${n}</button>`).join('')}</span>`):''),
   family:part('My name',`Everyone in your families sees this name. Your number is ${esc(shortId(set.pid))}. It stays the same if you change your name, and on every device that is yours.`,`<input id="me2" class="short" aria-label="My name" maxlength="60" value="${esc(set.me||'')}">`)+(ph?'':part('My families','',familyCards())),
+  phone:part('','See your recipes, cook from them and add new ones on an iPhone, an Android phone or a tablet. It is free, it is not in an app store, and it works without a signal.','<button class="go big" id="ph1">Show me the steps</button>'),
   adding:(isPhone()?'':part('Save from any website','A button for your browser that saves the recipe you are looking at, also on Instagram, Facebook and TikTok.','<button id="sb1">Get the Save button</button>'))
     +part('Start new recipes with','You can still add the rest while you write.',`<div class="two">${EX.map(([k,n])=>`<label class="check"><input type="checkbox" data-ex="${k}" ${opt('extras').includes(k)?'checked':''}>${n}</label>`).join('')}</div>`)
     +part('Fill in for me','',box('track','The date and my name, when I change a recipe')+box('calories','Calories and nutrition','These are estimates, to give you an idea.')+box('lookup','Look up foods it does not know','Asks the United States food database, through your family’s server. Only the names of foods are sent.')),
@@ -79,7 +82,7 @@ const settingsView=guard(async()=>{view='help';set=await api('settings');fam=awa
   if(!ph){show();$('.sgn').onclick=e=>{const k=e.target.closest('[data-sg]')?.dataset.sg;if(k){setAt=k;show();scrollTo(0,0)}}}
   shopCount();lookNow();const again=()=>{const y=scrollY;return settingsView().then(()=>scrollTo(0,y))},on=(i,f)=>{const e=$('#'+i);if(e)e.onclick=guard(f)};
   if(ONWEB){on('rg1',()=>ringDialog(()=>settingsView()));on('rg2',()=>shortcutDialog('list',()=>settingsView()));on('rg3',()=>homeFam()?shareDialog():shortcutDialog('save',()=>settingsView()));on('wx1',async()=>{sv('');const{blob,name}=await api('export');await giveFile(name,blob)});on('wx2',openFiles)}
-  on('binb',binDialog);on('sb1',buttonDialog);on('hb',async e=>{const k=e.target.dataset.hb;if(!k)return;await keepOpt({opens:k});$$('#hb button').forEach(b=>b.classList.toggle('on',b.dataset.hb===k))});famLine();
+  on('ph1',phoneStart);on('binb',binDialog);on('sb1',buttonDialog);on('hb',async e=>{const k=e.target.dataset.hb;if(!k)return;await keepOpt({opens:k});$$('#hb button').forEach(b=>b.classList.toggle('on',b.dataset.hb===k))});famLine();
   $$('[data-ch]').forEach(s=>s.onclick=guard(async e=>{const v=e.target.dataset.v,k=s.dataset.ch;if(!v)return;await keepOpt({[k]:v});await again();$(`[data-ch=${k}] .on`)?.focus({preventScroll:true})}));
   on('sc',async e=>{const v=+e.target.dataset.v;if(!v)return;await keepOpt({scale:v});applyScale();if(railOn()!==!!$('.rail'))return again();$$('#sc button').forEach(b=>b.classList.toggle('on',+b.dataset.v===v))});
   $$('[data-opt]').forEach(c=>c.onchange=guard(async()=>{await keepOpt({[c.dataset.opt]:c.checked});if(/^use/.test(c.dataset.opt)){await again();$(`[data-opt=${c.dataset.opt}]`)?.focus({preventScroll:true})}}));$$('[data-w]').forEach(b=>b.onclick=guard(()=>api('show',{what:b.dataset.w})));
@@ -198,7 +201,7 @@ const TOURS=[['home','','Welcome to Recipe Box','This short tour shows you where
  ['home','.sb','Finding one again','Type part of a name, or something that goes in it. Filter and sort can also narrow the list by person, time, score or where it came from.'],
  ['home','[data-go=shop]','The shopping list','Open a recipe and press Add to shopping list. What to buy is then here.'],
  ['home','[data-go=book]','Make a cookbook','Print recipes for a binder, for yourself or as a gift. Later, it prints only the pages that are new or changed.'],
- ['home','[data-go=help]','Settings','Make the words bigger, hide what you do not use, set up backups, or tell us what you think. You can take this tour again from Help.']];
+ ['home','[data-go=help]','Settings','Put your recipes on your phone, make the words bigger, hide what you do not use, set up backups, or tell us what you think. You can take this tour again from Help.']];
 let TOUR=TOURS;
 let tourAt=0;
 async function tour(){await flush();tourAt=0;TOUR=TOURS.filter(t=>!(t[1]==='[data-go=shop]'&&!opt('useShop')||t[1]==='[data-go=book]'&&!opt('useBooks')));$('#tour').hidden=false;await tourStep()}

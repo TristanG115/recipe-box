@@ -181,7 +181,7 @@ def test_cookbook_prints_only_what_changed(page):
     assert len(go()) == 5; g.wait_for_function("document.querySelector('#kp').disabled")                                             # nothing left to print
     lines = lambda t: dict(zip(*[iter([x for x in t.split('\n') if x.strip() and x not in ('Contents', 'Bread', 'Dessert', 'Soup')])] * 2)); assert lines(first[1]) == {'Zucchini Bread': '1', 'Apple Cake': '2', 'Bean Soup': '3'}
     # one changes and grows, one is added before the others by type, and one leaves
-    api('save', {**next(r for r in api('recipes') if r['id'] == a['id']), 'steps': ['Stir well for a long time. ' * 40] * 9}); mk('Almond Buns', 'Bread'); g.click('#kx'); g.wait_for_selector('.r:has-text("For Pat")'); assert '1 changed' in g.inner_text('.r'); g.click('.r >> text=Open')
+    api('save', {**next(r for r in api('recipes') if r['id'] == a['id']), 'steps': ['Stir well for a long time. ' * 40] * 9, 'session': 'another day'}); mk('Almond Buns', 'Bread'); g.click('#kx'); g.wait_for_selector('.r:has-text("For Pat")'); assert '1 changed' in g.inner_text('.r'); g.click('.r >> text=Open')
     g.check('.pickg label:has-text("Almond Buns") input'); g.uncheck('.pickg label:has-text("Bean Soup") input'); p = go(); slip = p[0].replace('\n', ' ')
     assert 'How to update this book' in slip and 'Zucchini Bread' in slip and '1, 1b' in slip and 'Bean Soup' in slip and 'Apple' not in ' '.join([p[0], *p[2:]]) and lines(p[1]) == {'Almond Buns': '4', 'Zucchini Bread': '1', 'Apple Cake': '2'}
     assert any('\n1b' in x or x.strip().startswith('1b') or '1b\n' in x for x in p[2:]); b = api('books')[0]; assert {v['no'] for v in b['sent'].values()} == {1, 2, 4} and b['next'] == 5
@@ -286,6 +286,12 @@ def test_a_recipe_opens_to_be_read(page):
     g.click('#rm'); assert not {'Print it', 'Change it', 'Follow along'} & set(g.locator('#menu button').all_inner_texts()); g.keyboard.press('Escape')
     g.click('#rs'); g.click('#kd1'); g.wait_for_function("document.querySelector('#shb').textContent==='Shopping list (2)'"); g.click('#shb'); g.wait_for_selector('.buyl >> text=Flour'); g.click('#kz1'); g.wait_for_function("document.querySelector('#shb').textContent==='Shopping list'"); look(g, homeAs='side')
 
+def test_a_press_is_not_lost_when_the_list_is_drawn_again(page):
+    """News from the family can arrive while a button is held down."""
+    g = page; api('save', {'title': 'Pressed Pie', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'milk'}], 'steps': ['Stir.']}); look(g, homeAs='side'); g.click('.r:has-text("Pressed Pie") .n'); g.wait_for_selector('.rs h1:has-text("Pressed Pie")'); g.wait_for_timeout(300)
+    g.focus('.r .n'); b = g.locator('#rf').bounding_box(); g.mouse.move(b['x'] + 20, b['y'] + 20); g.mouse.down(); g.evaluate('homeQuiet()'); g.mouse.up(); g.wait_for_selector('#cm'); g.click('#cx'); g.wait_for_selector('#ls')
+    api('save', {'title': 'Arrived Later', 'ingredients': [], 'steps': ['Stir.']}); g.evaluate('homeQuiet()'); g.wait_for_selector('.r:has-text("Arrived Later")')      # and it is drawn again once the button is let go
+
 def test_the_list_says_who_made_it_and_when(page):
     """Both looks on a computer: who made it and when, who changed it last and when, unless that is turned off."""
     g = page; i = api('save', {'title': 'Sunday Dumplings', 'author': 'Rose', 'made': '1962', 'updated': 'May 4, 2026', 'editors': [{'name': 'Bob', 'date': 'May 4, 2026'}], 'ingredients': [{'amount': '2', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Mix.']})['id']; row = '#ls .r:has-text("Sunday Dumplings")'
@@ -312,8 +318,8 @@ def test_the_shopping_list_and_cookbooks_can_be_hidden(page):
 
 def test_settings_are_short(page):
     """One group at a time, and nothing about versions or paper sizes to choose."""
-    g = page; home(g); g.click('[data-go=help]'); g.wait_for_selector('[data-gr]:visible'); assert g.locator('[data-gr]:visible').count() == 1 and g.locator('[data-sg]').all_inner_texts() == ['Screen', 'Family', 'Adding recipes', 'Backups', 'Help']
-    for k in ('screen', 'family', 'adding', 'backups', 'help'): g.click(f'[data-sg={k}]'); assert g.locator('[data-gr]:visible').get_attribute('data-gr') == k and g.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    g = page; home(g); g.click('[data-go=help]'); g.wait_for_selector('[data-gr]:visible'); assert g.locator('[data-gr]:visible').count() == 1 and g.locator('[data-sg]').all_inner_texts() == ['Screen', 'Family', 'On your phone', 'Adding recipes', 'Backups', 'Help']
+    for k in ('screen', 'family', 'phone', 'adding', 'backups', 'help'): g.click(f'[data-sg={k}]'); assert g.locator('[data-gr]:visible').get_attribute('data-gr') == k and g.evaluate('document.documentElement.scrollWidth<=innerWidth')
     t = g.locator('main').text_content(); assert 'New versions arrive by themselves' in t and not re.search('paper size|earlier version|Food database key', t, re.I); home(g)
 
 def test_a_paper_size_can_be_saved_and_removed_where_it_is_used(page):
