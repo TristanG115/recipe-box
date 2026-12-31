@@ -498,9 +498,6 @@ def family_do(q):
         d = f.ask('/v2/devices', {'easy': True}) if q.get('me') else f.ask('/v2/invites', {'kind': 'join', 'easy': True})
         if len(d['code']) > 8: raise ValueError('The server of this family is too old for codes. Use the link for now.')
         return {'code': d['code'][:4] + '-' + d['code'][4:], 'until': d['until']}
-    if do == 'helpers': return f.ask('/v2/helpers')
-    if do == 'helperadd': return {**f.ask('/v2/helpers', {}), 'host': host}
-    if do == 'helperoff': return f.ask('/v2/helpers', {'remove': q['who']})
     if do == 'mail': return f.ask('/v2/invites/mail', {'code': q['link'].rsplit('/', 1)[-1], 'email': q['email']})
     if do == 'answer': return f.ask('/v2/asks/answer', {'id': q['id'], 'yes': q.get('yes') is True})
     if do in ('trash', 'restore'): d = f.ask(f"/v2/recipes/{rid(q['id'])}/{do}", {}); f.bin(); return d
@@ -694,10 +691,10 @@ def api(path, q):
     if path == 'history': return history(rid(q['id']))
     if path == 'import': return bring_in(base64.b64decode(q['data']), q.get('name', ''))
     if path == 'news': return U.news(None if q.get('all') else option().get('seen', '1.0.0'))
-    if path.startswith('home/'):                          # a post that did not open here: the computer at home that reads posts for the family can try
+    if path.startswith('home/'):                          # a post that did not open here: the helper of the family's server can try
         f = next((f for f in families if conf(f.id).get('home')), None)
-        if not f: raise ValueError('No computer at home is set up yet.')
-        if path == 'home/new': return f.ask('/v2/home', {'url': q['url']})
+        if not f: raise ValueError('That does not work right now.')
+        if path == 'home/new': return f.ask('/v2/home', {'url': q['url'], 'id': str(q.get('id') or '')})
         if path == 'home/list': return f.ask('/v2/home')
         if path == 'home/clear': return f.ask('/v2/home/clear', {'id': q['id']})
         if path == 'home/page': d = f.ask('/v2/home/' + rid(q['id'])); return {'url': d.get('final') or d['url'], 'html': unpacked(d['page'])}
