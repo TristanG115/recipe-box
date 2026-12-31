@@ -2,6 +2,18 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 1.26.0 - 2026-12-30
+- Translate a recipe into 19 languages, or an old one into English. Open the recipe, press the three dots, then Translate. On a computer there is also a button beside the recipe while you write it.
+- Your first recipe is never changed. You see both, and can print the translation or save it as a recipe of its own.
+- Every number in a translation is compared with the first recipe. If one does not match, that part stays in the first language and Recipe Box tells you where.
+- Your family's server does the translating, for free, and does not keep the words. Without one, Edge and Chrome on a computer can often do it by themselves.
+- Find old recipes is much faster on computers with many files, and thousands of ordinary photos no longer slow it down.
+- Directions that came as one long block are split into clear steps. For a recipe you already have, open it for writing and press Split it into shorter steps.
+- When a Facebook or Instagram post has the recipe only in its video, Recipe Box listens to the video and writes it down.
+- Was a recipe read wrong from a link? One press reports it.
+- A link that does not work is now reported by itself, without your name, so it can be fixed. You can turn this off in Settings.
+- Recipes in Arabic run from right to left, on the screen and on paper. Recipes in other languages no longer print with English words such as Makes and Takes.
+
 ## 1.25.4 - 2026-12-30
 - Facebook links work much better: links from the Share button, posts in public groups, and long posts to their end.
 - When a recipe is in the comments of a Facebook or Instagram post, Recipe Box finds it there.
