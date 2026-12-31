@@ -13,6 +13,14 @@ const FROM={links:['Any link',r=>!!cameFrom(r)],posts:['A post or video',isPost]
 const fromOK=(r,v)=>FROM[v]?FROM[v][1](r):cameFrom(r)===v;
 const fromList=(L,count)=>[...Object.entries(FROM).map(([k,v])=>[k,`${v[0]} (${L.filter(v[1]).length})`]).filter(([,t])=>!/\(0\)$/.test(t)),...count(r=>cameFrom(r)?[[cameFrom(r),cameFrom(r)]]:[])];
 
+/* ---- a link that did not work, or was read wrong. One press tells the maker of the app, with what helps to find out why. Nothing is sent without that press. ---- */
+const reported=new Set,REPORT=t=>`<div class="row rpl"><button data-report>${t}</button><small>Sends this link, what Recipe Box could read there, and your name and family to the person who makes the app.</small></div>`;
+function reportable(at,url,why,more){const b=$('[data-report]',at);if(!b)return;const done=()=>{b.disabled=true;b.textContent='Reported. Thank you!'};if(reported.has(url))return done();
+  b.onclick=guard(async()=>{b.disabled=true;const was=b.textContent;b.textContent='Sending…';const no=[...crypto.getRandomValues(new Uint8Array(6))].map(x=>'23456789ABCDEFGHJKMNPQRSTUVWXYZ'[x%31]).join(''),{words='',recipe=null}=more?.()||{},f=homeFam();
+    const info=[`Screen: ${NAMES[view]||view}`,`Version: ${set.version||''}`,`Device: ${ONWEB?gadget()+', web app':'computer app'}`,`Helper: ${f?homeAwake()?'reading':'quiet':'none'}`].join('\n');
+    try{const r=await api('feedback',{text:`${recipe?'A link was read wrong':'A link did not work'}: ${url}\n\nRecipe Box said: ${why}`,screen:NAMES[view]||view,info,image:'',kind:'wrong',reply:'',no,details:[`Report ${no}`,`Link: ${url}`,`Kind: ${Post.appOf(url)||siteOf(url)}`,`Recipe Box said: ${why}`,words&&'What it could read there\n'+words.slice(0,6000),recipe&&'The recipe it made\n'+JSON.stringify({title:recipe.title,web:recipe.web,ingredients:recipe.ingredients,steps:recipe.steps},null,1)].filter(Boolean).join('\n\n')});
+      reported.add(url);done();toast(r.sent?'Sent. Thank you!':r.why||'Saved. It is sent later.')}catch(e){b.disabled=false;b.textContent=was;throw e}})}
+
 /* ---- what is said in a video that someone has saved ---- */
 async function hear(file,say){if(file.size>400e6)throw Error('That video is too large. A video of up to 10 minutes works best.');say('Opening the video…');let b;
   try{const A=window.OfflineAudioContext||window.webkitOfflineAudioContext;b=await new A(1,16000,16000).decodeAudioData(await file.arrayBuffer())}catch{throw Error('The sound of that file could not be opened. Try the original video, or paste the words instead.')}
