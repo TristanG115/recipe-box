@@ -36,7 +36,7 @@ def api(path, b={}): return json.load(urllib.request.urlopen(urllib.request.Requ
 def rec(t): return next(r for r in api('recipes') if r['title'] == t)
 def size(g, i): return g.evaluate("async i=>{const m=await loadPic(picUrl(i));return[m.width,m.height,(await(await fetch(picUrl(i))).blob()).size]}", i)
 def home(g): g.evaluate("document.querySelector('#dlg').close();home()"); g.wait_for_selector('#ls')
-def saved(g): g.wait_for_function("!dirty"); g.wait_for_timeout(300)
+def saved(g): g.wait_for_function("!dirty&&!saving"); g.wait_for_timeout(100)      # a slow computer is still writing after dirty is cleared
 
 def test_photos_from_the_page_of_a_link(g):
     g.evaluate("webView()"); g.evaluate("u=>webGet(u)", g.site + '/stew.html'); g.wait_for_function("(L=>L.length===3&&L.every(b=>!b.hidden))([...document.querySelectorAll('#pkg1 button')])")
