@@ -286,6 +286,12 @@ def test_a_recipe_opens_to_be_read(page):
     g.click('#rm'); assert not {'Print it', 'Change it', 'Follow along'} & set(g.locator('#menu button').all_inner_texts()); g.keyboard.press('Escape')
     g.click('#rs'); g.click('#kd1'); g.wait_for_function("document.querySelector('#shb').textContent==='Shopping list (2)'"); g.click('#shb'); g.wait_for_selector('.buyl >> text=Flour'); g.click('#kz1'); g.wait_for_function("document.querySelector('#shb').textContent==='Shopping list'"); look(g, homeAs='side')
 
+def test_a_press_is_not_lost_when_the_list_is_drawn_again(page):
+    """News from the family can arrive while a button is held down."""
+    g = page; api('save', {'title': 'Pressed Pie', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'milk'}], 'steps': ['Stir.']}); look(g, homeAs='side'); g.click('.r:has-text("Pressed Pie") .n'); g.wait_for_selector('.rs h1:has-text("Pressed Pie")'); g.wait_for_timeout(300)
+    b = g.locator('#rf').bounding_box(); g.mouse.move(b['x'] + 20, b['y'] + 20); g.mouse.down(); g.evaluate('homeQuiet()'); g.mouse.up(); g.wait_for_selector('#cm'); g.click('#cx'); g.wait_for_selector('#ls')
+    api('save', {'title': 'Arrived Later', 'ingredients': [], 'steps': ['Stir.']}); g.evaluate('homeQuiet()'); g.wait_for_selector('.r:has-text("Arrived Later")')      # and it is drawn again once the button is let go
+
 def test_the_list_says_who_made_it_and_when(page):
     """Both looks on a computer: who made it and when, who changed it last and when, unless that is turned off."""
     g = page; i = api('save', {'title': 'Sunday Dumplings', 'author': 'Rose', 'made': '1962', 'updated': 'May 4, 2026', 'editors': [{'name': 'Bob', 'date': 'May 4, 2026'}], 'ingredients': [{'amount': '2', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Mix.']})['id']; row = '#ls .r:has-text("Sunday Dumplings")'
