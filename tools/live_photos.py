@@ -29,6 +29,7 @@ def main(folder, most):
         for t in DISHES:
             x = g.evaluate("async t=>{const q=dishName(t);try{const L=await similar(q),ok=await Promise.all(L.map(x=>webPhoto(x.url).then(()=>1,e=>e.message)));const b=L[0]?await larger(L[0]).catch(()=>null):null;return{q,n:ok.filter(x=>x===1).length,no:ok.filter(x=>x!==1),big:b?.w,L:L.map(x=>x.title+' | '+x.by)}}catch(e){return{q,n:0,no:[e.message],L:[]}}}", t)
             good += x['n'] > 2; print(f"{t} -> {x['q']}: {x['n']} photos, the first {x.get('big')} wide {x['no'] or ''}\n   " + '\n   '.join(x['L']))
+            if not x['n']: r = api('web/page', {'url': g.evaluate("q=>`${COMMONS}&generator=search&gsrnamespace=6&gsrlimit=2&iiurlwidth=500&gsrsearch=${encodeURIComponent(q)}`", x['q'])}); print('   It said:', (r.get('html') or r.get('no'))[:1500])
         some = 0
         for u, page in pages:
             n = g.evaluate("async([u,h])=>{const L=photosIn(h,u).slice(0,4),ok=await Promise.all(L.map(x=>webPhoto(x).then(()=>1,()=>0)));return ok.filter(Boolean).length}", [u, page]); some += bool(n)

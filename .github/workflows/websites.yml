@@ -16,14 +16,14 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install playwright
+      - name: Photos, looked up now
+        run: python tools/live_photos.py pages 40
+        env: { BROWSER: chrome }
       - name: Saved pages
         run: python tools/check_reader.py pages --show 40 --floor 85
         env: { BROWSER: chrome }
       - name: Links, opened now
         run: python tools/live_sites.py pages 260
-        env: { BROWSER: chrome }
-      - name: Photos, looked up now
-        run: python tools/live_photos.py pages 40
         env: { BROWSER: chrome }
       - name: Posts, opened now
         run: python tools/live_posts.py
