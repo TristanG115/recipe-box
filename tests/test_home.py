@@ -1,5 +1,5 @@
 """A post that only opens from a home: the phone sends the link, a helper at home reads it, and the recipe fills itself in."""
-import html, json, os, subprocess, sys, threading, time, urllib.request, urllib.error, pytest, family as Y
+import html, json, os, re, subprocess, sys, threading, time, urllib.request, urllib.error, pytest, family as Y
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from test_family import HELPER as KEY, host, two, invite, PC, WR, FILES
 from test_web import browser, iphone, until, ROOT
@@ -74,6 +74,11 @@ def test_the_share_button_and_who_may_do_what(iphone, two, host, helper):
     with pytest.raises(ValueError): fa.ask('/v2/helpers', {})                                                   # nobody sets one up from the app
     k = fa.ask('/v2/share/new', {})['key']
     p = helper(); ready(fa); g.evaluate('syncNow()')
+    # the ready-made shortcut comes without an address, and the page hands out one that works
+    g.evaluate("webApi('family/sync')"); g.wait_for_function("webApi('family').then(f=>f.families.some(x=>x.home))"); g.evaluate('home()'); g.wait_for_function('!!homeFam()'); g.evaluate('shareDialog()'); g.wait_for_selector('#sa1'); at = g.input_value('#sa1'); assert at.startswith(host + '/v2/share?k=') and g.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    assert re.fullmatch(r'https://www\.icloud\.com/shortcuts/[0-9a-f]{32}', g.get_attribute('#dlg a:has-text("Get the shortcut")', 'href')); g.screenshot(path=os.environ['SHOT']) if os.environ.get('SHOT') else None; g.click('#kx1')
+    with pytest.raises(urllib.error.HTTPError) as no: call(at.split('k=')[1], 'nothing to save here')
+    assert no.value.code != 401
     for bad in ('http://192.168.1.1/', 'https://example.com/', 'https://instagram.com.evil.example/', 'https://user@www.instagram.com/x', 'file:///etc/passwd'):
         with pytest.raises(urllib.error.HTTPError): call(k, bad)
     with pytest.raises(urllib.error.HTTPError): call('wrong-key-that-is-long-enough', 'https://www.instagram.com/reel/x1/')
