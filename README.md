@@ -229,7 +229,7 @@ Feedback goes to one person: whoever makes this app. Anyone who uses it can pres
 
 1. Make a free account at [Resend](https://resend.com) **with the email address that should get the feedback**. Without a domain, Resend delivers only to that address.
 2. In Resend, open **API Keys**, choose **Create API Key**, and copy it.
-3. In Cloudflare, open your server's Worker, then **Settings**, then **Variables and Secrets**. Add two, both of the type **Secret**: `RESEND_KEY` with the key, and `FEEDBACK_EMAIL` with the same email address.
+3. In Cloudflare, open your server's Worker, then **Settings**, then **Variables and Secrets**. Add two, both of the type **Secret**: `RESEND_KEY` with the key, and `FEEDBACK_EMAIL` with the same email address. Then press **Deploy**. The variables under **Settings**, then **Build** are something else, and the server cannot see those. If something is missing, Recipe Box names it when you send feedback from the computer that made the server.
 
 4. Put the address of that server, such as `https://name.account.workers.dev`, in [`feedback.json`](feedback.json) in this project. Every copy of the app looks there, so nothing else has to change.
 

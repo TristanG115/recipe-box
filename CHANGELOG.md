@@ -4,7 +4,12 @@ Plain words, one line each. The app shows these after an update.
 
 ## 1.25.0 - 2026-12-30
 - Links to posts that do not open, such as Instagram, now fill in for everyone, with nothing to set up. Read posts at home is gone from the menu.
-- If you run a server: the helper is set up once for the whole server, and an update no longer removes settings typed in Cloudflare.
+- If you run a server: the helper is set up once for the whole server.
+
+## 1.24.1 - 2026-12-30
+- Fixed: Send feedback said it was waiting for the internet when something else was wrong. Your note is still kept and sent later.
+- If you run a server and it cannot send feedback yet, Recipe Box tells you which setting is missing.
+- Updating a server no longer removes settings typed in Cloudflare.
 
 ## 1.24.0 - 2026-12-30
 - Every shared recipe in the list says who it is from: the author or the website, and who added it. Older recipes had left that out.

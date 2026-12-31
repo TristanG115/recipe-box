@@ -700,7 +700,7 @@ def api(path, q):
         if not q.get('text', '').strip(): raise ValueError('Type a few words first.')
         d = F.keep(NOTES, q['text'].strip(), q.get('image'), q.get('screen', ''), str(q.get('info') or ''))
         left = send_notes()
-        return {'sent': left == 0, 'can': bool(F._to[1] or by_family()), 'folder': d, 'why': F.why if 'email service' in F.why else ''}
+        return {'sent': left == 0, 'can': bool(F._to[1] or by_family()), 'folder': d, 'offline': F.offline, 'why': F.why if 'email service' in F.why or 'cannot send feedback' in F.why else ''}
     if path == 'line': return P.parse_line(q['text'])
     if path == 'parse':
         got = P.parse_any(q['text']) if not q.get('title') else []

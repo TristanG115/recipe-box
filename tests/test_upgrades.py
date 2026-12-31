@@ -1,6 +1,6 @@
 """No update may ever lose a recipe. Every release there has been fills a server and a computer, and is then updated to the code of today.
 Nothing here may be made easier to get a release out. If one of these fails, the release is wrong, not the test."""
-import base64, glob, hashlib, io, json, os, re, shutil, signal, socket, sqlite3, subprocess, sys, tarfile, time, urllib.error, urllib.request, zipfile, pytest
+import base64, glob, hashlib, io, json, os, pathlib, re, shutil, signal, socket, sqlite3, subprocess, sys, tarfile, time, urllib.error, urllib.request, zipfile, pytest
 import app, family as Y
 from version import VERSION
 from test_family import PC, CODE, PHONE, WR, HERE
@@ -35,7 +35,7 @@ class Server:
     def update(s, fresh=HERE):
         """The real thing: the same checks and the same copying as the updater that runs on GitHub."""
         js = "import(process.argv[1]).then(m=>{const[a,b]=process.argv.slice(2),r=m.check(a,b);if(!r.same)m.put(a,b,r.settings);console.log(JSON.stringify({a:r.a,b:r.b}))}).catch(e=>{console.error(e.message);process.exit(1)})"
-        r = subprocess.run(['node', '-e', js, 'file://' + os.path.join(os.path.abspath(HERE), 'tools', 'update.mjs'), s.d, os.path.abspath(fresh)], capture_output=True, text=True)
+        r = subprocess.run(['node', '-e', js, pathlib.Path(HERE, 'tools', 'update.mjs').resolve().as_uri(), s.d, os.path.abspath(fresh)], capture_output=True, text=True)
         w = os.path.join(s.d, 'wrangler.jsonc'); t = open(w, encoding='utf-8').read(); open(w, 'w', encoding='utf-8').write(re.sub(r'"ai"\s*:\s*\{[^}]*\},?', '', t)); return r
     def start(s):
         s.p = subprocess.Popen([os.path.abspath(WR), 'dev', '--port', str(s.n), '--ip', '127.0.0.1', '--local'], cwd=s.d, stdout=open(s.d + '.log', 'w'), stderr=subprocess.STDOUT, env={**os.environ, 'CI': '1', 'WRANGLER_SEND_METRICS': 'false'}, start_new_session=True)
@@ -46,7 +46,7 @@ class Server:
         pytest.fail(open(s.d + '.log').read()[-2000:])
     def stop(s, how=signal.SIGTERM):
         if s.p:
-            try: os.killpg(s.p.pid, how)
+            try: subprocess.run(['taskkill', '/T', '/F', '/PID', str(s.p.pid)], capture_output=True) if os.name == 'nt' else os.killpg(s.p.pid, how)
             except ProcessLookupError: pass
             s.p.wait(); s.p = None
             for _ in range(60):
@@ -139,7 +139,7 @@ def test_the_database_itself_refuses(server):
 def test_the_power_goes_off_during_an_update(server):
     s = server; s.use(V2[0]).start(); c, R = fill(s, V2[0]); s.stop(); before = s.rows(); r = s.update(); assert not r.returncode, r.stderr
     for wait in (0, .02, .1, .3):
-        s.start(); p = subprocess.Popen([sys.executable, '-c', f'import urllib.request as u;u.urlopen("{s.url}/version",timeout=5)'], stderr=subprocess.DEVNULL); time.sleep(wait); s.stop(signal.SIGKILL); p.wait(); nothing_lost(before, s.rows())
+        s.start(); p = subprocess.Popen([sys.executable, '-c', f'import urllib.request as u;u.urlopen("{s.url}/version",timeout=5)'], stderr=subprocess.DEVNULL); time.sleep(wait); s.stop(getattr(signal, 'SIGKILL', signal.SIGTERM)); p.wait(); nothing_lost(before, s.rows())
     s.start(); assert VER(s)['guarded']; reads(s, c, R)
 
 @wr

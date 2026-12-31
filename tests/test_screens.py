@@ -104,6 +104,13 @@ def test_feedback_shows_what_is_sent(page):
     note = g.evaluate("api('feedback',{text:'x',info:'I',image:''}).then(r=>r.folder)"); d = os.path.dirname(note); n = sorted(os.listdir(d))[0]
     with open(os.path.join(d, n, 'note.txt'), encoding='utf-8') as f: assert 'Window:' in f.read()
     with open(os.path.join(d, n, 'picture.png'), 'rb') as f: assert f.read(2) == b'\xff\xd8'
+def test_feedback_says_why_it_waits(page):
+    """Only a note that nobody answered waits for the internet."""
+    g = page
+    for r, want in (({'offline': True}, 'when the internet is back'), ({'offline': False}, 'could not be sent now'), ({'offline': False, 'why': 'RESEND_KEY is missing'}, 'RESEND_KEY is missing')):
+        g.evaluate("r=>{window.api1=window.api1||api;api=(p,q)=>p==='feedback'?Promise.resolve({sent:false,can:true,...r}):api1(p,q)}", r); g.click('.fbk >> nth=0'); g.fill('#ft2', 'Hi'); g.click('#fg'); g.wait_for_function("w=>document.querySelector('#toast').textContent.includes(w)", arg=want)
+        assert 'internet' in g.inner_text('#toast') or not r['offline']; assert r['offline'] or 'internet' not in g.inner_text('#toast')
+    g.evaluate('api=api1;0')
 def test_the_start_code_is_not_lost(page):
     g = page; g.evaluate("createServer(()=>{})"); g.wait_for_selector('#sc1'); code = g.input_value('#sc1'); assert len(code) == 28
     with g.expect_download() as d: g.click('#scs')
