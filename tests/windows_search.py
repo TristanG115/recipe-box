@@ -14,6 +14,7 @@ def look(exe, d, bad=''):
         if not s['running']: break
         assert time.time() < end, f'the search does not end: { {k: v for k, v in s.items() if k != "found"} }'
         time.sleep(.2)
+    s['found'] = [f for n in range(0, s['total'], 200) for f in api('scan', {'since': n})['found']]      # it tells 200 at a time
     snap('4 after a search' + (' with a crash' if bad else '')); assert seen == {(h,)}, f'other windows during the search: {seen}, {windows()}'; assert not browsers() - before, 'the search opened a browser'
     until(lambda: len(pids()) == alone, 30, 'the programs of the search going away'); assert answers() and its_own(before) == h; kill(); return s, alone, most
 
