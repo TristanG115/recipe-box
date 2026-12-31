@@ -79,7 +79,7 @@ def test_dragged_into_the_windows_app(browser, tmp_path):
         for _ in range(60):
             try: urllib.request.urlopen(url + 'hello', timeout=1); break
             except OSError: time.sleep(.5)
-        g.goto(url); g.click('#ap2'); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann',toured:true})"); g.reload(); g.wait_for_selector('[data-way=photo]')
+        g.goto(url); g.wait_for_selector('#ap2, .tip'); g.evaluate("$('#ap2')?.click()"); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann',toured:true})"); g.reload(); g.wait_for_selector('[data-way=photo]')
         if os.environ.get('SHOTS'): g.screenshot(path=os.environ['SHOTS'] + '/ways.png')
         g.evaluate(drop, base64.b64encode(card(browser)['buffer']).decode()); g.wait_for_selector('#php img'); assert not g.locator('#ph1').count() and 'sends it nowhere' in g.inner_text('main')
         if os.environ.get('SHOTS'): g.screenshot(path=os.environ['SHOTS'] + '/drop.png')
