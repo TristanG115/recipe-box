@@ -1,5 +1,5 @@
 # Send each release to the Microsoft Store by itself
-Status: working
-Files: tools/to_store.py, .github/workflows/store.yml, tests/test_to_store.py, README.md
+Status: done
+Files: .github/workflows/store.yml, README.md, tests/test_to_store.py, tools/to_store.py
 
 ## What's new
