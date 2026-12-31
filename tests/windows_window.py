@@ -55,8 +55,10 @@ def main():
         g.evaluate("goOut('https://example.com/')"); until(lambda: browsers() - before, 20, 'a link in the browser'); assert g.url.startswith(U); time.sleep(2); before = browsers()
         # typed, and closed at once
         g.evaluate("open({...fresh(),title:'Typed at the last moment',ingredients:[{amount:'1',unit:'cup',item:'rice'}],steps:['Boil.']})"); u32.PostMessageW(h, 0x10, 0, 0)
-        until(lambda: not windows(), 15, 'closing'); assert any(r['title'] == 'Typed at the last moment' for r in api('recipes')), 'what was typed last is lost'
-    t = time.time(); run().wait(30); h = its_own(before); print('opened once more after', round(time.time() - t, 1), 's')
+        until(lambda: not windows(), 15, 'closing'); until(lambda: any(r['title'] == 'Typed at the last moment' for r in api('recipes')), 9, 'saving what was typed last'); until(lambda: not pids('msedgewebview2.exe'), 15, 'the end of the window')
+    def timed(what):
+        t = time.time(); run(); W = until(windows, 60, 'a window'); a = time.time() - t; until(lambda: windows() and not [x for w, _ in windows() for _, x in inside(w) if 'Opening' in x], 60, 'the page'); print(f'{what}: a window after {a:.1f} s, the recipes after {time.time() - t:.1f} s')
+    timed('opened while it still runs'); its_own(before); kill(); timed('opened from nothing')
     # after an update it comes back, but only if it was open
     kill(); p = os.path.expanduser(r'~\Documents\Recipe Box\App data\settings.json'); s = json.load(open(p, encoding='utf8')); json.dump({**s, 'reopen': True}, open(p, 'w', encoding='utf8'))
     run('--updated'); its_own(before); assert not json.load(open(p, encoding='utf8')).get('reopen'); kill(); run('--updated'); until(answers, 40, 'starting'); time.sleep(4); assert not windows(); kill()
