@@ -1,0 +1,27 @@
+# Sends each release to the Microsoft Store, where Microsoft still looks at it first. It runs after every build of main and once a day,
+# and does nothing unless the Store is behind. The daily run is for a release that came while Microsoft was busy with the one before.
+name: Microsoft Store
+on:
+  workflow_run: { workflows: [Build], types: [completed], branches: [main] }
+  schedule: [{ cron: '23 14 * * *' }]
+  workflow_dispatch:
+    inputs:
+      look: { type: boolean, default: true, description: Only say what it would do }
+permissions: { contents: read, actions: read }
+concurrency: { group: microsoft-store }                    # never two at the same time
+jobs:
+  send:
+    # the last part keeps out a pull request from a copy of this project whose branch is also called main
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python tools/to_store.py ${{ inputs.look && '--look' || '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
