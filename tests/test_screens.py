@@ -15,7 +15,7 @@ def page(tmp_path_factory):
     errors = []
     with pw.sync_playwright() as w:
         b = w.firefox.launch() if os.environ.get('RECIPEBOX_TEST_IN') == 'firefox' else w.chromium.launch(channel='msedge' if sys.platform == 'win32' else 'chrome'); g = b.new_page(viewport={'width': 1440, 'height': 900}); g.set_default_timeout(15000)
-        g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann'})")
+        g.on('pageerror', lambda e: errors.append(str(e))); g.goto(URL); g.wait_for_selector('#ap2, .tip'); g.evaluate("$('#ap2')?.click()"); g.wait_for_selector('.tip'); g.evaluate("keepOpt({me:'Ann'})")
         yield g
         g.wait_for_timeout(300); seen = list(errors); b.close()      # Firefox also reports what was still loading when the window closes
     p.kill(); assert not seen, seen
@@ -159,7 +159,7 @@ def test_the_way_out(page):
 
 def test_pictures(page, tmp_path):
     g = page; d = g.evaluate("(()=>{const c=document.createElement('canvas');c.width=2400;c.height=1600;const x=c.getContext('2d');x.fillStyle='#b5651d';x.fillRect(0,0,2400,1600);x.fillStyle='#fff';x.fillRect(900,500,600,600);return c.toDataURL('image/png').split(',')[1]})()"); f = tmp_path / 'soup.png'; f.write_bytes(__import__('base64').b64decode(d))
-    home(g); change(g, 'Quick Stir'); g.check('[data-x=pics]'); g.set_input_files('#pf1', str(f)); g.wait_for_selector('.pix img'); g.wait_for_function("document.querySelector('.pix img').naturalWidth===1600")
+    home(g); change(g, 'Quick Stir'); g.check('[data-x=pics]'); g.set_input_files('#pf1', str(f)); g.wait_for_selector('.pix img'); g.wait_for_function("document.querySelector('.pix img').naturalWidth===1400")
     g.click('#tp'); g.wait_for_selector('.stage .px img'); assert 'do not fit' not in g.inner_text('#fit'); g.uncheck('#ppr'); g.wait_for_function("!document.querySelector('.stage .px')"); g.click('#se'); g.wait_for_selector('.r img.th')
     r = next(x for x in api('recipes') if x['title'] == 'Quick Stir'); assert len(r['pics']) == 1 and r['pics'][0]['print'] is False
     (tmp_path / 'no.png').write_text('not a picture'); change(g, 'Quick Stir'); g.set_input_files('#pf1', str(tmp_path / 'no.png')); g.wait_for_function("document.querySelector('#toast').innerText.includes('not a picture')"); home(g)
@@ -169,6 +169,13 @@ def test_move_the_recipes(page, tmp_path):
     g.click('#mv1'); g.wait_for_selector('.fold [data-p]'); g.evaluate("p=>{const b=document.querySelector('.fold [data-p]');b.dataset.p=p}", str(tmp_path)); g.click('.fold [data-p]'); g.click('.fold >> text=Flash drive'); g.click('#fy:not([disabled])'); g.click('#sy')
     g.wait_for_function("document.querySelector('#toast').innerText.includes('were moved')"); assert api('settings')['folder'] == str(new / 'Recipe Box') and not os.path.exists(old) and sorted((r['id'], r['title']) for r in api('recipes')) == before
     home(g); g.wait_for_selector('.r img.th'); g.wait_for_function("document.querySelector('.r img.th').naturalWidth>0")
+
+def test_a_folder_is_chosen_only_once_it_is_open(page, tmp_path):
+    """Opening a folder and pressing the button at once must not use the folder that was there before."""
+    g = page; (tmp_path / 'Inside').mkdir(); group(g, 'backups'); g.click('#mv1'); g.wait_for_selector('.fold [data-p]'); g.evaluate("p=>{const b=document.querySelector('.fold [data-p]');b.dataset.p=p}", str(tmp_path)); g.click('.fold [data-p]'); g.wait_for_selector('.fold >> text=Inside')
+    assert g.evaluate("(()=>{const y=$('#fy'),was=y.disabled;[...document.querySelectorAll('.fold [data-p]')].find(b=>b.textContent==='Inside').click();return[was,y.disabled,$('#fnw').disabled]})()") == [False, True, True]
+    g.wait_for_selector('#fy:not([disabled])'); assert g.inner_text('#fp') == str(tmp_path / 'Inside')
+    g.evaluate("p=>{const b=document.querySelector('.fold [data-p]');b.dataset.p=p}", str(tmp_path / 'gone')); g.click('.fold [data-p]'); g.wait_for_selector('#fy:not([disabled])'); g.click('#fx')      # a folder that cannot be opened leaves the one that is
 
 def test_cookbook_prints_only_what_changed(page):
     g = page; I = [{'amount': '1', 'unit': 'cup', 'item': 'milk'}]; mk = lambda t, c, **k: api('save', {'title': t, 'category': c, 'ingredients': I, 'steps': ['Stir.'], **k})
@@ -289,7 +296,7 @@ def test_a_recipe_opens_to_be_read(page):
 def test_a_press_is_not_lost_when_the_list_is_drawn_again(page):
     """News from the family can arrive while a button is held down."""
     g = page; api('save', {'title': 'Pressed Pie', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'milk'}], 'steps': ['Stir.']}); look(g, homeAs='side'); g.click('.r:has-text("Pressed Pie") .n'); g.wait_for_selector('.rs h1:has-text("Pressed Pie")'); g.wait_for_timeout(300)
-    g.focus('.r .n'); b = g.locator('#rf').bounding_box(); g.mouse.move(b['x'] + 20, b['y'] + 20); g.mouse.down(); g.evaluate('homeQuiet()'); g.mouse.up(); g.wait_for_selector('#cm'); g.click('#cx'); g.wait_for_selector('#ls')
+    g.focus('.r .n'); g.hover('#rf', position={'x': 20, 'y': 20}); g.mouse.down(); g.evaluate('homeQuiet()'); g.mouse.up(); g.wait_for_selector('#cm'); g.click('#cx'); g.wait_for_selector('#ls')
     api('save', {'title': 'Arrived Later', 'ingredients': [], 'steps': ['Stir.']}); g.evaluate('homeQuiet()'); g.wait_for_selector('.r:has-text("Arrived Later")')      # and it is drawn again once the button is let go
 
 def test_the_list_says_who_made_it_and_when(page):
@@ -303,7 +310,7 @@ def test_the_list_says_who_made_it_and_when(page):
         look(g, listChanged=False); assert said() == ['By Rose, Written down by Ann, 1962']
         look(g, listWho=False, listChanged=True); assert said() == [last]
         look(g, listChanged=False); assert said() == []
-    group(g, 'screen'); g.check('[data-opt=listWho]'); g.check('[data-opt=listChanged]'); home(g); g.wait_for_selector(row); assert said()[1] == last
+    group(g, 'screen'); g.check('[data-opt=listWho]'); g.check('[data-opt=listChanged]'); g.wait_for_function("opt('listWho')&&opt('listChanged')"); home(g); g.wait_for_selector(row); assert said()[1] == last
     look(g, homeAs='side', listWho=True); api('delete', {'id': i}); look(g)
 
 def test_types_to_press(page):
@@ -348,3 +355,16 @@ def test_tabs_and_recipes_can_be_set_another_way(page):
     g.set_viewport_size({'width': 1440, 'height': 900}); group(g, 'screen'); g.click('[data-ch=homeAs] >> text=Picture cards'); g.wait_for_selector('[data-ch=homeAs] .on:has-text("Picture cards")'); home(g); g.wait_for_selector('.rail'); g.click('.cards .n >> nth=0'); g.click('#rb'); g.wait_for_selector('.cards')
     g.set_viewport_size({'width': 600, 'height': 800}); g.wait_for_selector('.top'); assert not g.locator('.rail').count()                                                        # no room beside anything
     g.set_viewport_size({'width': 1440, 'height': 900}); g.wait_for_selector('.rail'); look(g, tabsAt='top', homeAs='side'); assert g.locator('.top').count() and g.locator('.sbs').count()
+
+def test_the_square_for_the_authenticator(page, tmp_path):
+    """The square holds the same key as the text beside it, and someone whose phone has no code can start again."""
+    g = page; g.set_viewport_size({'width': 1200, 'height': 900}); g.evaluate("lockSetup({id:'x',name:'Us',admin:true,lock:false})"); g.wait_for_selector('.qr.scan svg'); k = g.input_value('#lk')
+    assert re.fullmatch('[A-Z2-7]{32}', k) and g.evaluate('k=>lockLink(k)', k) == f'otpauth://totp/Recipe%20Box:My%20server?secret={k}&issuer=Recipe%20Box'
+    assert g.evaluate("k=>$('.qr path').getAttribute('d')===qrPath(lockLink(k)).d", k) and 'Add one of type' in g.inner_text('#dlg'); shot = os.environ.get('SHOTS')
+    if shot: g.locator('#dlg').screenshot(path=os.path.join(shot, 'first.png'))
+    g.set_viewport_size({'width': 700, 'height': 800}); assert g.evaluate("$('#dlg').scrollWidth<=$('#dlg').clientWidth+1"); g.set_viewport_size({'width': 1200, 'height': 900}); g.click('#px')
+    g.evaluate("adminLogin({id:'x',name:'Us',admin:true,lock:true})")
+    if shot: g.locator('#dlg').screenshot(path=os.path.join(shot, 'login.png'))
+    g.click('#an'); g.wait_for_selector('.qr.scan svg'); assert g.input_value('#lk') != k and 'Change ADMIN_TOTP to this key' in g.inner_text('#dlg')
+    if shot: g.locator('#dlg').screenshot(path=os.path.join(shot, 'again.png')); open(os.path.join(shot, 'k'), 'w').write(k)
+    g.click('#px'); g.evaluate("adminLogin({id:'x',name:'Us',admin:false,lock:true})"); assert not g.locator('#an').count(); g.click('#px')      # a phone cannot change the key

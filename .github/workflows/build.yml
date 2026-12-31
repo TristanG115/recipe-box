@@ -46,7 +46,7 @@ jobs:
         run: python tools/work.py trial
       - run: pip install -r requirements.txt pytest playwright
       - name: Get Firefox, and start again if the download stands still
-        run: for n in 1 2 3; do timeout -k 5 100 playwright install --with-deps firefox && exit 0; done; exit 1
+        run: for n in 1 2 3; do timeout -k 5 180 playwright install --with-deps firefox && exit 0; sudo pkill -x apt-get; sleep 3; sudo dpkg --configure -a; done; exit 1      # an install that was stopped still holds the lock, and every next try would fail on it
       - name: Every screen again, in Firefox
         run: python -m pytest -q -rs tests/test_screens.py tests/test_save.py tests/test_reader.py
         env: { RECIPEBOX_TEST_IN: firefox }

@@ -5,10 +5,11 @@
 // Only the person who created a family can delete a recipe. It waits 30 days in the trash first, and can be put back.
 // The server owner can manage families but never sees recipes, and needs both their own key and a code from their phone.
 import { VERSION } from './version.js';
-import { KitchenTimer, getPage, getVideo, pushKeys, pushHost, food, nutrition, canNote, needs, sendNote, extraOf, makerAt, passOn, missedOf, keepMissed, mailMissed, canAI, readPost, listen, readPhotos, translate, TONGUES, LINES, purse } from './extras.js';
+import { KitchenTimer, getPage, getPicture, getVideo, pushKeys, pushHost, food, nutrition, canNote, needs, sendNote, extraOf, makerAt, passOn, missedOf, keepMissed, mailMissed, canAI, readPost, listen, readPhotos, translate, TONGUES, LINES, purse } from './extras.js';
 export { KitchenTimer };
 const MAX_SIZE = 100_000, SHELF_SIZE = 600_000, PER_DAY = 3000, MAX_FAMILIES = 500, MAX_PEOPLE = 200, DAYS = 7, TRASH_DAYS = 30, SERVER = 7;
-const PIC_SIZE = 900_000, PICS_PER_RECIPE = 30, PICS_PER_FAMILY = 800;      // the free database holds 500 MB
+// The free database holds 500 MB. The app makes a picture about 100 to 200 KB, so this is room for a few thousand. When 400 MB are in use, no more pictures go in, and recipes always still fit.
+const PIC_SIZE = 900_000, PICS_PER_RECIPE = 100, PICS_PER_FAMILY = 2000, PICS_FULL = 400_000_000;
 const APP = 'https://github.com/TristanG115/recipe-box/releases/latest/download/RecipeBoxSetup.exe';
 const html = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), inDays = n => new Date(Date.now() + n * 864e5).toISOString();
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -320,6 +321,11 @@ async function handle(req, env) {
     if (!await perDay(db, 'page1:' + await from(), 30) || !await perDay(db, 'page1:all', 400)) return fail(429, 'That is a lot of websites for one day. Try again tomorrow.');
     const r = await getPage(env, clean(b.url, 2000)); return r.res || fail(r.status, r.error, { blocked: r.blocked });
   }
+  if (post && p === '/v2/open/picture') {
+    if (req.headers.get('Origin') !== url.origin && !env.TEST_HOSTS) return fail(403, 'Not allowed');
+    if (!await perDay(db, 'pic1:' + await from(), 150) || !await perDay(db, 'pic1:all', 2000)) return fail(429, 'That is a lot of photos for one day. Try again tomorrow.');
+    return await getPicture(env, clean(b.url, 3000)) || fail(502, 'That photo could not be opened.');
+  }
   // what is in a food, for people without a family on a server. What is already kept here costs nothing; new foods are few for each address.
   if (post && p === '/v2/open/nutrition') {
     const w = 'net' + await from(); if (!await perDay(db, 'eat1:' + w, 400)) return fail(429, 'That is a lot for one day. Try again tomorrow.');
@@ -449,6 +455,7 @@ async function handle(req, env) {
   // a few things are limited to so many a day for each person, so a stolen key could not be used to bother anyone else
   const spare = async (what, max) => { const id = `${what}:${me.id}${now().slice(0, 10)}`; await db.prepare('INSERT OR IGNORE INTO guard (id, n, until) VALUES (?1, 0, ?2)').bind(id, inDays(2)).run(); return !!(await db.prepare('UPDATE guard SET n = n + 1 WHERE id = ?1 AND n < ?2').bind(id, max).run()).meta.changes; };
   if (post && p === '/v2/page') { if (!await spare('page', 150)) return fail(429, 'That is a lot of websites for one day. Try again tomorrow.'); const r = await getPage(env, clean(b.url, 2000)); return r.res || fail(r.status, r.error, { blocked: r.blocked }); }
+  if (post && p === '/v2/picture') { if (!await spare('picture', 600)) return fail(429, 'That is a lot of photos for one day. Try again tomorrow.'); return await getPicture(env, clean(b.url, 3000)) || fail(502, 'That photo could not be opened.'); }
   if (get && p === '/v2/food') return json(await food(env, db, clean(url.searchParams.get('q'), 80), n => some(db, 'food:' + me.id, n, 300)));
   if (post && p === '/v2/nutrition') return json(await nutrition(env, db, b.foods, n => some(db, 'food:' + me.id, n, 300)));
   // reading a post a second time, and hearing what is said in a video. The day's limits are for the whole server, so it stays inside what Cloudflare gives for free.
@@ -542,9 +549,10 @@ async function handle(req, env) {
     if (!text.startsWith('/9j/') || !/^[A-Za-z0-9+/]+={0,2}$/.test(text) || (await print(text)).slice(0, 32) !== pic[2]) return fail(400, 'That is not a picture this server can keep.');
     if (await db.prepare('SELECT 1 FROM trash WHERE family = ?1 AND id = ?2 UNION SELECT 1 FROM gone WHERE family = ?1 AND id = ?2').bind(F, pic[1]).first()) return fail(410, 'That recipe was deleted from this family.');
     if (await db.prepare('SELECT 1 FROM pictures WHERE family = ?1 AND recipe = ?2 AND id = ?3').bind(F, pic[1], pic[2]).first()) return json({});
-    const n = await db.prepare('SELECT COUNT(*) AS f, COALESCE(SUM(recipe = ?2), 0) AS r FROM pictures WHERE family = ?1').bind(F, pic[1]).first();
+    const q = await db.prepare('SELECT COUNT(*) AS f, COALESCE(SUM(recipe = ?2), 0) AS r FROM pictures WHERE family = ?1').bind(F, pic[1]).all(), n = q.results[0];
     const few = await db.prepare('SELECT 1 FROM visitors WHERE family = ?1').bind(F).first();
     if (n.f >= (few ? 120 : PICS_PER_FAMILY) || n.r >= PICS_PER_RECIPE) return fail(403, 'This family has no room for more pictures.');
+    if ((q.meta?.size_after || 0) > (Number(env.TEST_PICS_FULL) || PICS_FULL)) return fail(403, 'The family’s server has no room for more pictures. Recipes still go through.');
     await db.prepare('INSERT OR IGNORE INTO pictures (family, recipe, id, member, at, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(F, pic[1], pic[2], me.id, now(), text).run(); return json({});
   }
   const x = p.match(/^\/v2\/recipes\/([a-z0-9]{6,40})\/(trash|restore)$/);

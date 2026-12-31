@@ -100,12 +100,13 @@ def _part(L):
 
 class Scan:
     """First makes a list of every file, which takes seconds, and then reads the ones that could hold a recipe. So it knows how much is left."""
-    def __init__(s, roots, own, known=(), rejected=(), keep=None):
-        s.clear(); s.roots = roots; s.own = {os.path.normcase(os.path.abspath(o)) for o in own}; s.stop = False; s.running = True
+    def __init__(s, roots, own, known=(), rejected=(), keep=None, same=None, done=None):
+        """same: tells whether a recipe is one that someone already has. done: gets the files of those, when the search ends."""
+        s.clear(); s.same = same; s.done = done; s.roots = roots; s.own = {os.path.normcase(os.path.abspath(o)) for o in own}; s.stop = False; s.running = True
         s.seen = set(known); s.had = set(known); s.no = set(rejected); s.keep = keep
         threading.Thread(target=s.run, daemon=True).start()
     def clear(s):
-        s.files = s.unreadable = s.already = s.listed = s.todo = 0; s.where = ''; s.found = []; s.closed = []; s.step = 'list'; s.part = 0.; s.lock = threading.RLock(); s.kinds = {}; s.busy = 1; s.drives = {}; s.seen = set(); s.had = set(); s.no = set(); s.late = {}; s.twins = set(); s.want = s.hit = None; s.shy = {}; s.crew = 0
+        s.files = s.unreadable = s.already = s.listed = s.todo = 0; s.where = ''; s.found = []; s.closed = []; s.step = 'list'; s.part = 0.; s.lock = threading.RLock(); s.kinds = {}; s.busy = 1; s.drives = {}; s.seen = set(); s.had = set(); s.no = set(); s.late = {}; s.twins = set(); s.want = s.hit = None; s.shy = {}; s.crew = 0; s.same = s.done = None; s.again = {}
     @classmethod
     def saved(c, found):                                   # a list left over from last time
         s = c.__new__(c); s.clear(); s.stop = True; s.running = False; s.found = found; s.part = 1.; s.seen = {f['hash'] for f in found}
@@ -129,7 +130,11 @@ class Scan:
         h = hashlib.md5(h.encode('utf-8', 'replace')).hexdigest()
         with s.lock:
             if h in s.had and late: s.late[h] = {**late, **s.late.get(h, {})}
+            if h in s.had: s.again.setdefault(h, {**k, 'hash': h})
             if h in s.seen or twin and twin in s.twins: s.already += 1; return
+            ids, maybe = s.same(k['recipe'], k['path']) if s.same and k.get('recipe') else ([], None)
+            if ids: s.seen.add(h); s.again[h] = {**k, 'hash': h, 'ids': ids}; s.already += 1; return
+            if maybe: k['maybe'] = maybe
             if k.get('quiet'):                             # a folder full of photos of dinner does not push out the scans
                 g = os.path.basename(k.get('inner') or k['path']); w = os.path.splitext(g)[1].lower() in PICS and not _SCANNED.match(g); s.shy[w] = s.shy.get(w, 0) + 1
                 if s.shy[w] > SHY: return
@@ -163,7 +168,8 @@ class Scan:
             s.each([work] * s.busy)
         finally:
             if s.keep and not (s.stop and not s.found): s.keep(s.found)
-            s.running = False
+            try: s.done and s.done(s.again)
+            finally: s.running = False
     def share(s, todo, n):
         """Lets n processes read the files. Gives back what they did not get to, when they cannot be used here."""
         from concurrent.futures import wait, FIRST_COMPLETED; from concurrent.futures.process import BrokenProcessPool
@@ -426,6 +432,8 @@ class Scan:
             date = f.get('date', '') if not again else f['recipe'].get('made', ''); dated = bool(date and not r['made'])
             if dated: r['made'] = date
             s.typed(r, f.get('inner') or f['path']); r['unsure'] = ['This was read from a picture. Handwriting is not read. Compare every amount with the original picture.'] + [u for u in (post or {}).get('unsure') or [] if r is not got[0]][:5]
-            if not n: f.update(recipe=r, title=r['title'], dated=dated)
+            if not n:
+                f.update(recipe=r, title=r['title'], dated=dated); ids, maybe = s.same(r, f['path']) if s.same and f['status'] == 'new' else ([], None)
+                if ids or maybe: f['maybe'] = ids[0] if ids else maybe      # words in a picture are never read well enough to be certain
             else: s.add(f"{f['hash']}#{n}", type='picture', title=r['title'], path=f['path'], pics=f['pics'], recipe=r, dated=dated, read=True, poor=False, sure=True, text=f['text'], quiet=False, **({'inner': f['inner']} if f.get('inner') else {}))
         return f

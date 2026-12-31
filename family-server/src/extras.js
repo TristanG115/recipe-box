@@ -32,6 +32,21 @@ export async function getPage(env, url) {
   return { status: 502, error: 'That page kept sending Recipe Box somewhere else.' };
 }
 
+/* a photo that is on the page of a recipe, or in a free collection. The phone makes it small, and only what someone picks is kept. */
+const PICTURE = 15_000_000;
+export async function getPicture(env, url) {
+  let u = url;
+  for (let n = 0; n < 5; n++) {
+    if (!allowedPage(u, env)) return null;
+    let r; try { r = await fetch(u, { redirect: 'manual', headers: { 'User-Agent': NAMES[0], Accept: 'image/webp,image/jpeg,image/png,image/*;q=0.5' }, signal: AbortSignal.timeout(20000) }); } catch { return null; }
+    if (r.status >= 300 && r.status < 400 && r.headers.get('Location')) { try { u = new URL(r.headers.get('Location'), u).href; } catch { return null; } continue; }
+    if (r.status !== 200 || !/^image\/(?!svg)/i.test(r.headers.get('Content-Type') || '') || Number(r.headers.get('Content-Length')) > PICTURE) return null;
+    let seen = 0; const cap = new TransformStream({ transform(c, t) { seen += c.byteLength; if (seen > PICTURE) t.error(new Error('too large')); else t.enqueue(c); } });
+    return new Response(r.body.pipeThrough(cap), { headers: { 'Content-Type': 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' } });
+  }
+  return null;
+}
+
 /* the video of a post, so that the phone can take out what is said. Only from the places where Facebook and Instagram keep them. */
 const VIDEO = 40_000_000;
 export async function getVideo(env, url) {
