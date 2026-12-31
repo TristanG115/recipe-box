@@ -301,6 +301,20 @@ def test_a_press_is_not_lost_when_the_list_is_drawn_again(page):
     g.focus('.r .n'); g.hover('#rf', position={'x': 20, 'y': 20}); g.mouse.down(); g.evaluate('homeQuiet()'); g.mouse.up(); g.wait_for_selector('#cm'); g.click('#cx'); g.wait_for_selector('#ls')
     api('save', {'title': 'Arrived Later', 'ingredients': [], 'steps': ['Stir.']}); g.evaluate('homeQuiet()'); g.wait_for_selector('.r:has-text("Arrived Later")')      # and it is drawn again once the button is let go
 
+def test_hunt(page):
+    """For now only: finds out why a press is lost on Windows."""
+    g = page; bad = []; t0 = time.time(); n = 0
+    g.evaluate("""()=>{window.LOG=[];const w=e=>e===window?'window':e===document?'document':(e.id||e.className||e.tagName),put=(...a)=>LOG.push([Math.round(performance.now()),...a,pressing,quiet,view]);
+      for(const k of['pointerdown','pointerup','click','blur','focus','pointercancel','lostpointercapture','dragstart','scroll','resize','visibilitychange'])addEventListener(k,e=>put(k,w(e.target),e.clientX,e.clientY),true);
+      new MutationObserver(M=>{for(const m of M)for(const x of[...m.addedNodes,...m.removedNodes])if(x.nodeType===1)put([...m.addedNodes].includes(x)?'added':'removed',w(x),w(m.target))}).observe(document.body,{childList:true,subtree:true})}""")
+    while time.time() - t0 < 100 and len(bad) < 3:
+        n += 1; api('save', {'title': f'Hunt {n}x', 'ingredients': [{'amount': '1', 'unit': 'cup', 'item': 'milk'}], 'steps': ['Stir.']}); look(g, homeAs='side'); g.click(f'.r:has-text("Hunt {n}x") .n'); g.wait_for_selector(f'.rs h1:has-text("Hunt {n}x")'); g.wait_for_timeout(300)
+        g.evaluate("LOG.length=0"); g.focus('.r .n'); g.hover('#rf', position={'x': 20, 'y': 20}); g.mouse.down(); g.evaluate('homeQuiet()'); g.mouse.up()
+        try: g.wait_for_selector('#cm', timeout=3000); g.click('#cx')
+        except pw.TimeoutError: bad.append([n, g.evaluate("JSON.stringify([LOG.slice(0,60),view,$('#cook').hidden,$('#dlg').open,$('#toast').innerText,$('#rf')?.getBoundingClientRect(),document.activeElement?.id])")])
+        g.wait_for_selector('#ls')
+    print('HUNT', n, 'presses'); [print('HUNT', *b) for b in bad]; assert not bad and False, f'{n} presses, {len(bad)} lost'
+
 def test_the_list_says_who_made_it_and_when(page):
     """Both looks on a computer: who made it and when, who changed it last and when, unless that is turned off."""
     g = page; i = api('save', {'title': 'Sunday Dumplings', 'author': 'Rose', 'made': '1962', 'updated': 'May 4, 2026', 'editors': [{'name': 'Bob', 'date': 'May 4, 2026'}], 'ingredients': [{'amount': '2', 'unit': 'cup', 'item': 'flour'}], 'steps': ['Mix.']})['id']; row = '#ls .r:has-text("Sunday Dumplings")'
