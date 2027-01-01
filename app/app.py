@@ -8,7 +8,9 @@ sys.path[:0] = [HERE, os.path.join(HERE, 'lib')]
 import rparser as P, scan as S, apart
 
 import webimport as W, again as K, updater as U, feedback as F, family as Y, calories as C, folderhost as G, alarm as A, store, window as D
+import net
 from version import VERSION
+net.ready()
 
 PORT = int(os.environ.get('RECIPEBOX_PORT', 8737))
 WEB = os.path.join(HERE, 'web')
@@ -459,6 +461,17 @@ def deleted():
     return [{'id': r['id'], 'title': r.get('title') or '', 'at': int(t)} for r, t in sorted((x for x in L if isinstance(x[0], dict) and x[0].get('id')), key=lambda x: -x[1])]
 
 families = []
+def unreached(q):
+    """Joining did not work because the server was not reached. The maker of the app hears why, without the link or a name. If this program cannot send it, the page tries: it connects the way the browser does."""
+    if not option().get('missed', True): return {'off': True}
+    host = re.match(r'https://[a-z0-9.-]+|http://127\.0\.0\.1:\d+', str(q.get('host') or ''), re.I); host = host[0] if host else F.maker() or ''
+    way = net.look(host) if host else 'No address is known'
+    d = F.keep(NOTES, 'Recipe Box could not join a family. It sent this by itself.\n\n' + F.tidy(str(q.get('why') or ''))[:400] + '\n\n' + way, None, 'Join a family', more={'details': way + '\n\n' + F.about(DATA, os.path.join(APP, 'problem.txt'), len(recipes()), DATA != FIRST, Y.state['last'])})
+    note = F.pack(d); go = F.straight('', '')
+    try:
+        if go: go(note); os.remove(os.path.join(d, 'not sent yet')); return {'sent': True}
+    except (OSError, ValueError): pass
+    return {'sent': False, 'to': F.maker() or host, 'note': note}      # it also stays here, and goes out by itself when the way is free
 def by_family(can='feedback', path='/v2/feedback'):
     """Asks the first family whose server can do this."""
     f = next((f for f in families if next((c for c in confs() if c['id'] == f.id), {}).get(can)), None); return f and (lambda q: f.ask(path, q))
@@ -832,6 +845,7 @@ def api(path, q):
             if not any(c['id'] == x['family']['id'] for c in confs()): one = join({**q, 'made': {**Y.settled(q['host'], x), 'device': True}}); got = got or one
         if not got: raise ValueError('This computer is already in that family.')
         return got
+    if path == 'family/unreached': return unreached(q)
     if path == 'family/peek': return peek(q.get('link'))
     if path == 'calories': return calories(q)
     if path == 'nutrition': return nutrition(q)
