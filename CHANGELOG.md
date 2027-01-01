@@ -2,6 +2,15 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 2.1.1 - 2026-12-31
+- On a computer, Recipe Box opens in a window of its own. The taskbar shows its name and picture, and you can pin it there.
+- Looking for old recipes no longer freezes Recipe Box on a computer with thousands of photos. If the search gets stuck in a folder, it leaves that one out, tells you which, and carries on.
+- The Buy me a coffee button is back at the top right of the main pages, on phones and on the computer.
+- If Recipe Box ever gets stuck, its window says so and can start it again, instead of staying blank.
+- Fixed: bringing back a deleted family recipe failed now and then.
+- Fixed: Write it in Gmail opens Gmail again when you invite someone.
+- Fixed: a recipe photo no longer gets a name such as "Category: Main Dish", and "Serves 0" is left out.
+
 ## 2.1.0 - 2026-12-31
 - Get a recipe from a link, and pick one or more photos from that page. The first one shows in your list.
 - Accept an old recipe that is a picture, and that picture becomes its photo. The original file stays with the recipe: press See the original at any time.
