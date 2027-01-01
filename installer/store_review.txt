@@ -10,4 +10,6 @@ Photos: when the user presses Look for photos, the name of the dish is sent to W
 
 The "Buy me a coffee" button, at the top right of the main pages and in Settings under Help, opens the Ko-fi website for an optional tip. Nothing in the app is sold or unlocked by it.
 
+When joining a family fails because its server cannot be reached, the app tells the developer what went wrong, without the user's name, invitation or recipes. A box in Settings turns this off.
+
 Sharing with a family is optional and invitation-only. There is no public content. This copy does not update itself; the Store does that.
