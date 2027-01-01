@@ -468,10 +468,11 @@ def unreached(q):
     way = net.look(host) if host else 'No address is known'
     d = F.keep(NOTES, 'Recipe Box could not join a family. It sent this by itself.\n\n' + F.tidy(str(q.get('why') or ''))[:400] + '\n\n' + way, None, 'Join a family', more={'details': way + '\n\n' + F.about(DATA, os.path.join(APP, 'problem.txt'), len(recipes()), DATA != FIRST, Y.state['last'])})
     note = F.pack(d); go = F.straight('', '')
+    os.remove(os.path.join(d, 'not sent yet'))             # notes that wait go out later with a name, and this one never has one
     try:
-        if go: go(note); os.remove(os.path.join(d, 'not sent yet')); return {'sent': True}
+        if go: go(note); return {'sent': True}
     except (OSError, ValueError): pass
-    return {'sent': False, 'to': F.maker() or host, 'note': note}      # it also stays here, and goes out by itself when the way is free
+    return {'sent': False, 'to': F.maker() or host, 'note': note}
 def by_family(can='feedback', path='/v2/feedback'):
     """Asks the first family whose server can do this."""
     f = next((f for f in families if next((c for c in confs() if c['id'] == f.id), {}).get(can)), None); return f and (lambda q: f.ask(path, q))
