@@ -2,6 +2,11 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 2.1.2 - 2027-01-01
+- Fixed: on some Windows computers Recipe Box could not join or reach a family, although the same link opened in the browser.
+- If a family cannot be reached, Recipe Box now says what is wrong, and tells the maker of the app, without your invitation. You can turn that off in Settings.
+- A code to join or connect says how long it works, such as for the next 24 hours.
+
 ## 2.1.1 - 2026-12-31
 - On a computer, Recipe Box opens in a window of its own. The taskbar shows its name and picture, and you can pin it there.
 - Looking for old recipes no longer freezes Recipe Box on a computer with thousands of photos. If the search gets stuck in a folder, it leaves that one out, tells you which, and carries on.
