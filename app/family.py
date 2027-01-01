@@ -2,6 +2,7 @@
 Nothing is ever lost: the server keeps every version, and if two people change the same recipe
 the other version is kept here as a separate recipe."""
 import os, re, json, hashlib, threading, time, urllib.request, urllib.error
+import net
 from version import VERSION
 from folderhost import Folder
 TEXT = ('title', 'intro', 'servings', 'time', 'category', 'sub', 'notes', 'nutrition', 'calories', 'author', 'made', 'updated', 'web', 'seen', 'wrote', 'wid')      # wrote and wid are the person who wrote it down, by name and by number; seen is the post that led to the page in web
@@ -68,7 +69,7 @@ def call(host, path, body=None, key='', method=None, more=None):
         if d.get('login'): raise Login(d['error'])
         if d.get('same'): raise Same(d['error'])
         raise (Gone if d.get('gone') else ValueError)(d.get('error') or 'The family server had a problem. It will try again later.')
-    except (OSError, ValueError): raise ValueError('The family recipes could not be reached. It will try again later.')
+    except (OSError, ValueError) as e: raise ValueError(net.why(e))
 
 def accept(link, me, name='', keys=None, pid=''):
     """Turns an invitation into this person's own key."""

@@ -1,0 +1,28 @@
+"""Reaching a server when Windows lacks its certificate, and saying what went wrong."""
+import shutil, socket, subprocess, threading, urllib.error, urllib.request, pytest, family as Y
+
+def test_a_server_whose_certificate_windows_does_not_have(tmp_path, monkeypatch):
+    """The browser opens the link, and the app could not: Python only knows the certificates that Windows already fetched."""
+    import net, ssl, http.server
+    if not shutil.which('openssl'): pytest.skip('needs openssl')
+    c, k = str(tmp_path / 'c.pem'), str(tmp_path / 'k.pem'); old = urllib.request._opener
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', k, '-out', c, '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'], check=True, capture_output=True)
+    class Answer(http.server.BaseHTTPRequestHandler):
+        def do_GET(s): b = b'{"ok": 1}' if s.path == '/v2/me' else b'<h1>Please sign in</h1>'; s.send_response(200); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b)
+        def log_message(s, *a): pass
+    v = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Answer); t = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); t.load_cert_chain(c, k); v.socket = t.wrap_socket(v.socket, server_side=True)
+    threading.Thread(target=v.serve_forever, daemon=True).start(); at = f'https://localhost:{v.server_port}'
+    try:
+        net.ready()
+        with pytest.raises(ValueError, match='could not be reached, because this computer does not trust'): Y.call(at, '/v2/me')
+        monkeypatch.setattr(net.certifi, 'where', lambda: c); net.ready(); assert Y.call(at, '/v2/me') == {'ok': 1}
+        with pytest.raises(ValueError, match='could not be reached, because something else answered'): Y.call(at, '/v2/other')
+        def broken(*a, **k): raise ssl.SSLError('nested asn1 error')
+        monkeypatch.setattr(ssl, 'create_default_context', broken); net.ready(); assert Y.call(at, '/v2/me') == {'ok': 1}
+    finally: urllib.request.install_opener(old); v.shutdown()
+
+def test_why_a_family_could_not_be_reached():
+    import net, ssl
+    late = ssl.SSLCertVerificationError('x'); late.verify_code = 10
+    for e, says in ((urllib.error.URLError(late), 'date and time'), (TimeoutError(), 'too long'), (urllib.error.URLError(socket.gaierror(11001, 'x')), 'address was not found'), (ConnectionResetError(), 'closed'), (OSError(), 'Try again later')):
+        assert 'could not be reached' in net.why(e) and says in net.why(e)      # the page and the notes look for the first words

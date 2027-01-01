@@ -8,7 +8,9 @@ sys.path[:0] = [HERE, os.path.join(HERE, 'lib')]
 import rparser as P, scan as S, apart
 
 import webimport as W, again as K, updater as U, feedback as F, family as Y, calories as C, folderhost as G, alarm as A, store, window as D
+import net
 from version import VERSION
+net.ready()
 
 PORT = int(os.environ.get('RECIPEBOX_PORT', 8737))
 WEB = os.path.join(HERE, 'web')

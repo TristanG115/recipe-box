@@ -124,6 +124,8 @@ jobs:
           python tests/windows_window.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" shots
       - name: Make sure a big search opens no other windows
         run: python tests/windows_search.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" shots
+      - name: Make sure it connects when Windows lacks the certificate
+        run: python tests/windows_certificate.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe"
       - name: Make sure it can update itself
         run: python tests/windows_update.py "$env:USERPROFILE\Recipe Box Program\Recipe Box.exe" dist\RecipeBoxSetup.exe
       - name: Make sure older ones update to this one, and what people see then
