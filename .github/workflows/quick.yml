@@ -1,0 +1,12 @@
+name: Quick look at the certificate
+on: { push: { branches: [claude/project-thread-rm3fw1] } }
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q certifi==2026.11.20
+      - run: python tests/windows_certificate.py
