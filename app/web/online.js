@@ -170,5 +170,12 @@ function homeTip(){const e=$('#up');if(!e||!onPhone||installed()||set.tipOff)ret
    and changes over only on the first screen, never in the middle of a recipe. */
 let reg=null,newer=false;const lookForNew=()=>reg?.update().catch(()=>{});
 function freshen(){if(newer&&atHome()&&!dirty&&!$('#dlg').open&&$('#cook').hidden&&!$('#q')?.value){newer=false;location.reload()}}
+/* someone asked. True when a newer one was found, and then the page opens again with it. */
+async function newerPage(found){const no=()=>Error('Could not check for a new version. Check the internet connection.');if(!reg)throw no();
+  if(!newer){try{await reg.update()}catch{throw no()}
+    const w=navigator.serviceWorker.controller&&(reg.installing||reg.waiting);if(!w&&!newer)return false;found();
+    if(w)await new Promise((ok,bad)=>{const see=()=>w.state==='activated'?ok():w.state==='redundant'&&bad(Error('The new version did not arrive. Check the internet connection and try again.'));w.addEventListener('statechange',see);see()})}
+  await flush();newer=false;try{sessionStorage.updated=1}catch{}location.reload();return true}
+addEventListener('load',()=>{try{if(sessionStorage.updated){delete sessionStorage.updated;toast('Recipe Box is up to date now.')}}catch{}});
 addEventListener('visibilitychange',()=>{if(document.hidden)flush?.();else{if(set.joined)syncSoon(true);lookForNew();freshen()}});setInterval(lookForNew,36e5);
-if('serviceWorker'in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had){newer=true;freshen()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{reg=r}).catch(()=>{}))}
+if('serviceWorker'in navigator){let had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had){newer=true;freshen()}had=true});addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{reg=r}).catch(()=>{}))}

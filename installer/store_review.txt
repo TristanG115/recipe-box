@@ -12,4 +12,4 @@ The "Buy me a coffee" button, at the top right of the main pages and in Settings
 
 When joining a family fails because its server cannot be reached, the app tells the developer what went wrong, without the user's name, invitation or recipes. A box in Settings turns this off.
 
-Sharing with a family is optional and invitation-only. There is no public content. This copy does not update itself; the Store does that.
+Sharing with a family is optional and invitation-only. There is no public content. This copy does not update itself; the Store does that. Check for updates, in Settings under Help, opens the page of Recipe Box in the Store.
