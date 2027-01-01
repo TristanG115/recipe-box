@@ -59,6 +59,13 @@ def test_change_calories(page):
     g = page; g.click('#cw1'); g.fill('[data-r1="1"]', '100'); g.click('#cds'); g.wait_for_function("cur.est&&cur.est.rows[1].kcal===100"); g.click('#cw1'); g.fill('#cma', '150'); g.click('#cds'); g.wait_for_function("document.querySelector('#calb').innerText.includes('150 calories')")
     g.click('#cw1'); g.fill('#cma', ''); g.click('#cds'); g.wait_for_function("document.querySelector('#calb').innerText.includes('About')")
 
+def test_a_join_that_cannot_reach_the_server_is_reported(page):
+    """The program is blocked and the page is not: the reason shows, and the page sends it, without the invitation."""
+    g = page; to = 'http://127.0.0.1:9'; got = []; g.route(to + '/feedback', lambda r: (got.append(r.request.post_data), r.fulfill(body='{}')))
+    g.evaluate(f"joinDialog(()=>{{}},'{to}/join/SecretSecret_123')"); g.fill('#mn', 'David'); g.click('#jn'); g.wait_for_selector('#de:has-text("connection was closed")'); g.wait_for_selector('#de:has-text("has been told")', timeout=40000)
+    n = json.loads(got[0]); assert len(got) == 1 and 'Connection: ' in n['text'] and 'Secret' not in got[0] and 'David' not in got[0]
+    g.click('#jx'); g.unroute(to + '/feedback')
+
 @pytest.mark.parametrize('style', ['classic', 'cookbook', 'card', 'large', 'gingham', 'hand'])
 def test_every_page_fits(page, style):
     g = page

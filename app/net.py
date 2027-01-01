@@ -27,3 +27,32 @@ def why(e):
     if isinstance(e, json.JSONDecodeError): return f'{t}, because something else answered. Some internet connections want you to sign in on a web page first.'
     if isinstance(e, (ConnectionError, ssl.SSLError)): return f'{t}, because the connection was closed. An antivirus program or a firewall can cause this. ({type(e).__name__})'
     return f'{t}. Try again later. ({type(e).__name__})'
+
+def issuer(der):
+    """Who signed a certificate. An antivirus program that looks into connections puts its own name here."""
+    import os, tempfile
+    f, p = tempfile.mkstemp('.pem')
+    try:
+        with os.fdopen(f, 'w') as o: o.write(ssl.DER_cert_to_PEM_cert(der))
+        d = ssl._ssl._test_decode_cert(p); return ', '.join(v for x in d['issuer'] for k, v in x if k in ('organizationName', 'commonName')) + f", {d['notBefore']} to {d['notAfter']}"
+    finally: os.remove(p)
+def look(host):
+    """Goes the way to a server step by step and writes down how far it gets, for a report. Nothing is sent but the hello of a secure connection."""
+    import time, urllib.parse
+    u = urllib.parse.urlsplit(host); name = u.hostname; port = u.port or (443 if u.scheme == 'https' else 80); out = [f'Way to {name}', 'Clock here (UTC): ' + time.strftime('%Y-%m-%d %H:%M', time.gmtime()), 'Own certificates: ' + (certifi.__version__ if certifi else 'missing')]
+    def step(what, f):
+        t = time.time()
+        try: r = f()
+        except Exception as e: r = f'{type(e).__name__}: {e}'
+        out.append(f'{what}: {str(r)[:300]} ({time.time() - t:.1f} s)')
+    def hello(c):
+        with socket.create_connection((name, port), 6) as s, c.wrap_socket(s, server_hostname=name) as t: return t
+    def seen():
+        c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE      # only to read who signed it. Nothing is asked over this connection
+        with socket.create_connection((name, port), 6) as s, c.wrap_socket(s, server_hostname=name) as t: return issuer(t.getpeercert(True))
+    step('Address', lambda: ', '.join(sorted({a[4][0] for a in socket.getaddrinfo(name, port, type=socket.SOCK_STREAM)})))
+    step('Connection', lambda: socket.create_connection((name, port), 6).close() or 'works')
+    if u.scheme == 'https':
+        step('Certificate signed by', seen); step('With the certificates of this computer', lambda: hello(ssl.create_default_context()) and 'works'); step('With those of Recipe Box', lambda: hello(trust()) and 'works')
+    step('Proxy', lambda: ', '.join(sorted(urllib.request.getproxies())) or 'none')
+    return '\n  '.join(out)

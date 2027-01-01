@@ -36,6 +36,7 @@ def tidy(t):
     h = os.path.expanduser('~')
     for x in {h, h.replace('\\', '\\\\'), h.replace('\\', '/')}:
         if len(x) > 3: t = re.sub(re.escape(x), '~', t, flags=re.I)
+    t = re.sub(r'/(join|start)/[\w-]+', r'/\1/(code)', t)    # an invitation lets someone in
     return re.sub(r'(https?://[^\s?#]+)[?#]\S*', r'\1', t)
 def slip(path, e):
     at = ' < '.join(f'{os.path.basename(f.filename)}:{f.lineno} {f.name}' for f in reversed(traceback.extract_tb(e.__traceback__)[-6:]))

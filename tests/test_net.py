@@ -26,3 +26,12 @@ def test_why_a_family_could_not_be_reached():
     late = ssl.SSLCertVerificationError('x'); late.verify_code = 10
     for e, says in ((urllib.error.URLError(late), 'date and time'), (TimeoutError(), 'too long'), (urllib.error.URLError(socket.gaierror(11001, 'x')), 'address was not found'), (ConnectionResetError(), 'closed'), (OSError(), 'Try again later')):
         assert 'could not be reached' in net.why(e) and says in net.why(e)      # the page and the notes look for the first words
+
+def test_a_report_of_the_way_to_a_server_holds_no_invitation(tmp_path, monkeypatch):
+    import app as M, feedback as F, net
+    s = socket.socket(); s.bind(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close(); at = f'http://127.0.0.1:{port}'      # nobody is there
+    monkeypatch.setattr(M, 'NOTES', str(tmp_path)); monkeypatch.setattr(M, 'recipes', lambda: []); monkeypatch.setattr(F, 'maker', lambda: at); monkeypatch.setattr(M, 'option', lambda **k: {'me': 'David'})
+    r = M.unreached({'why': f'{at}/join/SecretSecret_123 could not be reached', 'host': f'{at}/join/SecretSecret_123'}); said = r['note']['text'] + r['note']['details']
+    assert not r['sent'] and r['to'] == at and 'Connection: ConnectionRefusedError' in said and 'Secret' not in said and 'David' not in said
+    got = []; monkeypatch.setattr(F, 'straight', lambda who, family: got.append); r = M.unreached({'why': 'x', 'host': at}); assert r == {'sent': True} and len(got) == 1
+    monkeypatch.setattr(M, 'option', lambda **k: {'missed': False}); assert M.unreached({'why': 'x', 'host': at}) == {'off': True} and len(got) == 1
