@@ -2,6 +2,9 @@
 
 Plain words, one line each. The app shows these after an update.
 
+## 2.1.3 - 2027-01-01
+- Check for updates is back, in Settings under Help, and on a phone under More, then Help. It says if you have the newest version.
+
 ## 2.1.2 - 2027-01-01
 - Fixed: on some Windows computers Recipe Box could not join or reach a family, although the same link opened in the browser.
 - If a family cannot be reached, Recipe Box now says what is wrong, and tells the maker of the app, without your invitation. You can turn that off in Settings.
