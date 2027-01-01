@@ -1,0 +1,25 @@
+name: Quick look at the certificate
+on: { push: { branches: [claude/project-thread-rm3fw1] } }
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q certifi==2026.11.20
+      - run: python tests/windows_certificate.py
+      - name: Does a request of PowerShell bring the certificate back
+        run: |
+          @"
+          import json, subprocess, sys
+          sys.path.insert(0, 'tests')
+          from windows_certificate import *
+          to = json.load(open('feedback.json'))['to']; h = to.split('//')[1]
+          while r := root_of(h): take(r)
+          env = {k: v for k, v in os.environ.items() if k.upper() != 'PSMODULEPATH'}
+          p = subprocess.run(['powershell', '-NoProfile', '-Command', f'(iwr {to}/version -UseBasicParsing).Content'], capture_output=True, text=True, env=env); print('PS:', p.stdout[:300], p.stderr[:600])
+          print('AFTER POWERSHELL:', 'works' if root_of(h) else 'still missing')
+          "@ | Set-Content ../q.py
+          Copy-Item ../q.py q_tmp.py; python q_tmp.py
