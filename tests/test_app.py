@@ -176,6 +176,10 @@ def test_a_copy_from_the_store(monkeypatch):
     monkeypatch.setattr(U, 'PACKAGE', 'x'); monkeypatch.setitem(U.state, 'version', '99.0.0')
     assert app.api('update', {'force': True})['newer'] == ''
     with pytest.raises(ValueError, match='Microsoft Store'): app.api('update/install', {})
+    went = []; monkeypatch.setattr(app.store, 'PACKAGE', 'x'); monkeypatch.setattr(os, 'startfile', went.append, raising=False); app.api('update/store', {})
+    assert went == ['ms-windows-store://pdp/?ProductId=9MSQ97HMGR5T'] and app.store.PRODUCT in open(os.path.join(os.path.dirname(__file__), '..', 'tools', 'to_store.py'), encoding='utf-8').read()
+    monkeypatch.setattr(app.store, 'PACKAGE', '')
+    with pytest.raises(ValueError, match='did not come from'): app.api('update/store', {})
 def test_page_never_sees_keys():
     app.option(families=[{'id': 'abc', 'name': 'X', 'host': 'http://127.0.0.1:9', 'key': 'SECRET', 'role': 'owner', 'admin': True, 'me': 'Ann'}], foodKey='SECRET', feedbackLink='SECRET', setup={'code': 'SECRET'}); app.open_families()
     try: assert 'SECRET' not in json.dumps([app.api('settings', {}), app.api('family', {}), app.api('settings', {'families': []})]) and len(app.confs()) == 1

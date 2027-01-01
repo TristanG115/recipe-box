@@ -330,6 +330,17 @@ def test_a_short_list_or_the_full_details(iphone, two):
     g.click('#rb'); g.click('#tabs >> text=More'); g.click('.gl >> text=Screen'); g.check('[data-opt=listWho]'); g.click('#mb'); g.wait_for_selector('.szc'); g.click('#tabs >> text=Recipes'); until(g, "[...document.querySelectorAll('.r')].some(e=>e.innerText.includes('Long Stew')&&e.innerText.includes('By Rose'))"); g.evaluate('keepOpt({listWho:false}).then(()=>home())')
 
 @pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
+def test_look_for_a_new_version(iphone, host):
+    g = iphone; until(g, 'navigator.serviceWorker.controller!==null'); g.reload(); g.wait_for_selector('.r'); d = FILES[host] / 'public' / 'app'; js, sw = (d / 'art.js').read_text(encoding='utf-8'), (d / 'sw.js').read_text(encoding='utf-8')
+    def press(): g.click('#tabs >> text=More'); g.click('.gl >> text=Help'); g.click('#hu2')
+    press(); g.wait_for_selector('#hus:has-text("You are up to date")')
+    g.evaluate("reg.update=()=>Promise.reject(TypeError());0"); g.click('#hu2'); g.wait_for_selector('#hus:has-text("Check the internet connection")'); g.evaluate('delete reg.update')      # what a browser says without a signal
+    try:
+        change(host, {d / 'art.js': js + '\nwindow.NEWER=1;\n', d / 'sw.js': sw.replace("NAME='recipe-box-", "NAME='recipe-box-next-")})
+        g.click('#hu2'); until(g, 'window.NEWER===1'); g.wait_for_selector('#toast:has-text("up to date now")'); press(); g.wait_for_selector('#hus:has-text("You are up to date")')
+    finally: change(host, {d / 'art.js': js, d / 'sw.js': sw})
+
+@pytest.mark.skipif(not os.path.exists(WR), reason='wrangler is not installed')
 def test_settings_in_groups_and_everything_in_reach(iphone, two):
     a, b, fa, fb = two; g = iphone; low = lambda s: (lambda x: x['y'] + x['height'] <= 844)(g.locator(s).bounding_box())
     for k in ('Screen', 'Timers and lists', 'Adding recipes', 'Backups', 'Help'):

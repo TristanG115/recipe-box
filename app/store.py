@@ -9,3 +9,10 @@ def _ask(name):
     except (OSError, AttributeError): return ''
 PACKAGE = os.environ.get('RECIPEBOX_STORE') or (_ask('GetCurrentPackageFullName') if sys.platform == 'win32' else '')
 ALARMS = _ask('GetCurrentApplicationUserModelId') if PACKAGE and sys.platform == 'win32' else ''
+PRODUCT = '9MSQ97HMGR5T'
+def updates():
+    """Opens the page of Recipe Box in the Microsoft Store, which has an Update button when there is a newer version."""
+    if not PACKAGE: raise ValueError('This copy did not come from the Microsoft Store.')
+    try: os.startfile('ms-windows-store://pdp/?ProductId=' + PRODUCT)
+    except (OSError, AttributeError): raise ValueError('The Microsoft Store did not open. Open it from the Start menu, and look for Recipe Box there.')
+    return {}

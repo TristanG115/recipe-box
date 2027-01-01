@@ -354,6 +354,14 @@ def test_settings_are_short(page):
     for k in ('screen', 'family', 'phone', 'adding', 'backups', 'help'): g.click(f'[data-sg={k}]'); assert g.locator('[data-gr]:visible').get_attribute('data-gr') == k and g.evaluate('document.documentElement.scrollWidth<=innerWidth')
     t = g.locator('main').text_content(); assert 'New versions arrive by themselves' in t and not re.search('paper size|earlier version|Food database key', t, re.I); home(g)
 
+def test_look_for_a_new_version(page):
+    g = page; home(g); group(g, 'help'); said = lambda t: g.wait_for_selector(f'#hus:has-text("{t}")'); new = {'current': '2.0.0', 'newer': '', 'notes': '', 'error': '', 'auto': False, 'ask': False, 'items': []}; asked = []
+    g.click('#hu2'); said('Check the internet connection')                    # the tests have no way to GitHub
+    def answer(r): asked.append(r.request.post_data_json); r.fulfill(json=new)
+    g.route('**/api/update', answer); g.click('#hu2'); said('You are up to date. Version 2.0.0 is the newest.'); assert asked == [{'force': True}]      # it really looks, also when it looked an hour ago
+    new.update(newer='99.0.0', items=['Something good.']); g.click('#hu2'); g.wait_for_selector('#dlg >> text=Something good.'); assert g.locator('#u1').is_visible() and not g.locator('#u3').is_visible(); g.click('#u2'); said('Version 99.0.0 is ready.')
+    g.unroute('**/api/update'); g.route('**/api/update/store', lambda r: r.fulfill(json={})); g.evaluate('set.store=true'); g.click('#hu2'); said('The Microsoft Store is open'); g.unroute('**/api/update/store'); home(g)
+
 def test_a_paper_size_can_be_saved_and_removed_where_it_is_used(page):
     g = page; home(g); change(g); g.click('#tp'); g.click('[data-z=custom]'); g.fill('#cw', '6'); g.locator('#cw').blur(); g.click('#sz'); g.fill('#dlg input', 'Big card'); g.keyboard.press('Enter'); g.wait_for_selector('[data-pp]:has-text("Big card")')
     g.click('#szx'); g.wait_for_selector('[data-pp]', state='detached'); assert api('settings')['papers'] == []; g.click('[data-z=letter]'); home(g)

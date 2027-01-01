@@ -853,6 +853,7 @@ def api(path, q):
         u['auto'] = bool(u['newer']) and how == 'auto' and o.get('tried') != u['newer']
         u['ask'] = bool(u['newer']) and (how == 'ask' and o.get('skipped') != u['newer'] or how == 'auto' and not u['auto']); u['items'] = U.lines(u['notes'])
         return u
+    if path == 'update/store': return store.updates()
     if path == 'update/install':
         if q.get('back'):                                  # stay there: neither this version nor the older one should update by itself
             got = U.install(q['back']); option(updates='stay', autoUpdate=False, seen=q['back'], ran=q['back']); return got          # and when it moves on again, a new copy is made first
