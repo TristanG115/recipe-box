@@ -285,7 +285,8 @@ def test_a_code_connects_the_computer(iphone, browser, two, host, tmp_path):
             try: urllib.request.urlopen(url + 'hello', timeout=1); break
             except OSError: time.sleep(.3)
         api('settings', {'toured': True}); c = browser.new_context(viewport={'width': 1300, 'height': 850}); p = c.new_page(); p.set_default_timeout(12000); bad = []; p.on('pageerror', lambda e: bad.append(str(e)))
-        g.click('#tabs >> text=Family'); g.click('[data-do=share]'); g.click('[data-k=me]'); g.click('#cd2'); g.wait_for_selector('.code'); code = g.inner_text('.code'); assert __import__('re').fullmatch(r'\w{4}-\w{4}', code) and g.evaluate('document.documentElement.scrollWidth') <= 394; g.click('#px')
+        assert g.evaluate('lasting(Date.now()+864e5)') == 'for the next 24 hours'
+        g.click('#tabs >> text=Family'); g.click('[data-do=share]'); g.click('[data-k=me]'); g.click('#cd2'); g.wait_for_selector('.code'); code = g.inner_text('.code'); assert __import__('re').fullmatch(r'\w{4}-\w{4}', code) and g.evaluate('document.documentElement.scrollWidth') <= 394 and 'for the next hour' in g.inner_text('#dlg'); g.click('#px')
         p.goto(url); p.click('text=I was invited, or I already use'); p.fill('#fl1', 'ZZZZ-ZZZZ'); p.wait_for_selector('#jh:has-text("run out")'); p.fill('#fl1', code.lower().replace('-', ' ')); p.wait_for_selector('#jh:has-text("as Ann")'); assert not p.locator('#mn').is_visible() and p.inner_text('#jn') == 'Connect'
         p.click('#jn'); p.wait_for_selector('.r:has-text("Pumpkin Loaf")'); st = api('settings'); assert st['me'] == 'Ann' and st['pid'] == fa.ask('/v2/me')['person'] and len(fa.ask('/v2/people')['people']) == 2
         # what is written there arrives as hers
@@ -363,7 +364,7 @@ def test_sharing_the_app_and_a_phone_first(browser, bare, tmp_path):
         n.goto(link); n.fill('#mn', 'Sam'); assert '${' not in n.inner_text('main') and 'Add to Home Screen' in n.inner_text('main'); shot(n, 'first'); n.click('#i4'); n.wait_for_selector('#tabs'); assert n.evaluate("webApi('family').then(f=>f.families.length+f.recipes.length)") == 0
         n.click('#tabs >> text=Family'); n.click('#fc'); n.click('[data-k=open]'); n.fill('#fn1', 'The Lees'); n.click('#cg'); until(n, "webApi('family').then(f=>f.families.map(x=>x.name).join()==='The Lees')"); assert len(o.ask('/v2/people')['people']) == 1
         # the phone makes a private place, and shows a code
-        g.click('#pc1'); g.click('#pg'); g.wait_for_selector('.code'); shot(g, 'code'); code = g.inner_text('.code'); assert g.evaluate('document.documentElement.scrollWidth') <= 391
+        g.click('#pc1'); g.click('#pg'); g.wait_for_selector('.code'); shot(g, 'code'); code = g.inner_text('.code'); assert 'for the next hour' in g.inner_text('#dlg'); assert g.evaluate('document.documentElement.scrollWidth') <= 391
         # closing the question is not an answer
         c = browser.new_context(viewport={'width': 1280, 'height': 800}, device_scale_factor=2 if pic else 1); p = page(c); p.goto(url); p.wait_for_selector('#ap1'); shot(p, 'ask'); p.keyboard.press('Escape'); p.click('#tk'); p.wait_for_selector('#tour', state='hidden'); p.reload(); p.click('#ap1')
         p.fill('#cf1', 'hello'); p.click('#cf2'); p.wait_for_selector('#de:has-text("8 letters")'); p.fill('#cf1', 'ZZZZ-ZZZZ'); p.click('#cf2'); p.wait_for_selector('#de:has-text("not right")'); p.fill('#cf1', code); shot(p, 'type'); p.click('#cf2'); p.wait_for_selector('.r:has-text("Plum Cake")', timeout=30000); shot(p, 'in')

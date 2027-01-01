@@ -116,6 +116,13 @@ def test_feedback_shows_what_is_sent(page):
     note = g.evaluate("api('feedback',{text:'x',info:'I',image:''}).then(r=>r.folder)"); d = os.path.dirname(note); n = sorted(os.listdir(d))[0]
     with open(os.path.join(d, n, 'note.txt'), encoding='utf-8') as f: assert 'Window:' in f.read()
     with open(os.path.join(d, n, 'picture.png'), 'rb') as f: assert f.read(2) == b'\xff\xd8'
+def test_a_join_that_cannot_reach_the_server_is_reported(page):
+    """The program is blocked and the page is not: the reason shows, and the page sends it, without the invitation."""
+    g = page; s = __import__('socket').socket(); s.bind(('127.0.0.1', 0)); to = f'http://127.0.0.1:{s.getsockname()[1]}'; s.close(); got = []      # nobody answers there
+    g.route('**/feedback', lambda r: r.continue_() if '/api/' in r.request.url else (got.append(r.request.post_data), r.fulfill(body='{}')))
+    g.evaluate(f"joinDialog(()=>{{}},'{to}/join/SecretSecret_123')"); g.fill('#mn', 'David'); g.click('#jn'); g.wait_for_selector('#de:has-text("connection was closed")'); g.wait_for_selector('#de:has-text("has been told")', timeout=40000)
+    n = json.loads(got[0]); assert len(got) == 1 and 'Connection: ' in n['text'] and 'Secret' not in got[0] and 'David' not in got[0]
+    g.click('#jx'); g.unroute('**/feedback')
 def test_feedback_has_what_it_takes_to_fix_it(page):
     """The buttons and where it went wrong, but never the name of a recipe unless that recipe is sent, and nothing that was typed."""
     g = page; g.evaluate("api('save',{title:'Hidden Pie',ingredients:[{amount:'1',unit:'cup',item:'flour'}],steps:['Bake.']}).then(()=>home())"); change(g, 'Hidden Pie'); g.evaluate("guard(()=>api('nothing-here'))()"); g.wait_for_function('troubles.some(t=>t.asked)')
